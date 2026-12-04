@@ -1,0 +1,11 @@
+# Render 무료(싱가포르) 배포용. GitHub 저장소에 이 폴더를 올리고 Render에서 New → Blueprint로 연결.
+# 무료 인스턴스는 15분 동안 요청이 없으면 잠들고, 다시 켜질 때 기록 파일이 사라질 수 있어 연습·시연용이에요.
+services:
+  - type: web
+    name: onchain-clash
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: node --version
+    startCommand: node server.js --online --port $PORT
+    healthCheckPath: /

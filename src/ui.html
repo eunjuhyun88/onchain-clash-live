@@ -1,0 +1,1601 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Onchain Clash 경기 데모</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+<style>
+/* VOICE work: the match console and on-air graphics of a live trading league
+   IDEA the league's own broadcast console: one scoreboard bar, then each seat's screen behind a tab
+   PICTURE the 1280×720 on-air board: live leaderboard, event clock, prices and the newest big moment
+   COLOUR white or night #0b1726, sky #4fb3e8 scoreboard field, ink #10223a, orange #ff7a1a for events, green and red for money
+   TYPE Outfit 600–700 for clocks and figures, Pretendard for Korean text
+   LAYOUT sky band with clock, controls and tabs; the chosen seat below in one or two columns; one column under 860px */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1726);--ink:light-dark(#10223a,#e7eff8);--mut:light-dark(#4e6379,#9db2c8);--sky:light-dark(#4fb3e8,#1a527d);--on:light-dark(#0b1726,#f1f8ff);--pan:light-dark(#f1f7fc,#10233a);--line:light-dark(#cfdeea,#24405e);--or:#ff7a1a;--up:light-dark(#0a8547,#3fd585);--dn:light-dark(#d4283a,#ff6f78)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;overflow-x:clip}
+.wrap{width:min(100%,1272px);margin:0 auto;padding:0 16px}
+.num{font-family:Outfit,"Pretendard Variable",Pretendard,system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+button,select,input{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--pan);cursor:pointer}
+button:hover:not(:disabled){border-color:var(--ink)}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+.up{color:var(--up)}
+.dn{color:var(--dn)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.top{background:var(--sky);color:var(--on);padding-top:14px}
+.bar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px 28px}
+.brand b{display:block;font:700 25px/1.05 Outfit,sans-serif;letter-spacing:-.02em}
+.brand span{font-size:13px;font-weight:600}
+.board{display:flex;align-items:center;gap:10px 20px;flex-wrap:wrap}
+.bm b{display:block;font-size:17px;font-weight:800;line-height:1.25}
+.bm span{font-size:13px;font-weight:600}
+.bc{font:700 44px/1 Outfit,sans-serif;font-variant-numeric:tabular-nums}
+.be{font-size:14px;font-weight:700;padding:6px 12px;border-radius:8px;background:color-mix(in srgb,var(--on) 12%,transparent);white-space:nowrap}
+.be.on{background:var(--or);color:#0b1726}
+.ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.ctl #play{background:var(--on);color:var(--sky);border-color:var(--on);font-weight:800;min-width:96px}
+.seg{display:flex;border-radius:10px;overflow:hidden;background:var(--bg)}
+.seg button{border:0;border-radius:0;background:transparent;min-width:46px;padding:0 10px;color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:800}
+.tabs{display:flex;gap:4px;margin-top:12px;overflow-x:auto;scrollbar-width:none}
+.tabs a{flex:none;display:flex;align-items:center;min-height:44px;padding:0 14px;color:var(--on);text-decoration:none;font-weight:700;border-radius:10px 10px 0 0}
+.tabs a[aria-current]{background:var(--bg);color:var(--ink)}
+.note{margin:12px auto 0;font-size:14px;color:var(--mut)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);width:max-content;max-width:min(92vw,520px);padding:12px 16px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:700;font-size:15px;z-index:9}
+@media(max-width:760px){.bar{grid-template-columns:minmax(0,1fr) auto}.board{grid-column:1/-1;order:3}.bc{font-size:36px}}
+@media(max-width:560px){.bar{grid-template-columns:minmax(0,1fr)}.ctl{justify-content:flex-start}}
+</style>
+<header class="top">
+  <div class="wrap">
+    <div class="bar">
+      <div class="brand"><b>Onchain Clash</b><span>서울 경기 시스템 데모 0.2 · 생존전</span></div>
+      <div class="board" id="board"></div>
+      <div class="ctl"><button id="play" type="button">일시정지</button><div class="seg" id="speed" role="group" aria-label="진행 속도"><button type="button" data-sp="1">1×</button><button type="button" data-sp="2">2×</button><button type="button" data-sp="5">5×</button><button type="button" data-sp="20">20×</button></div></div>
+    </div>
+    <nav class="tabs" id="tabs" aria-label="화면"><a href="#admin">관리자</a><a href="#player">선수</a><a href="#broadcast-ko">방송 KO</a><a href="#broadcast-en">방송 EN</a><a href="#referee">심판석</a><a href="#rules">규칙 기본안</a></nav>
+  </div>
+</header>
+<p class="note wrap" id="note">가짜 시세·가짜 호가(데모)와 봇 선수로 돌아가는 화면이에요. 실제 주문·지갑·자금은 없어요. 처음 화면은 8명 생존전 1라운드 막바지예요. 선수 탭에서 아무 선수나 골라 직접 주문해 볼 수 있어요.</p>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<style>
+.bwrap{overflow-x:auto;margin-top:14px;border-radius:14px}
+.bbox{position:relative;border-radius:14px;overflow:hidden;background:#0b1726}
+.bwrap:fullscreen{display:grid;place-items:center;background:#05101c;margin:0;border-radius:0}
+.bfoot{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:12px 0 0;font-size:14px;color:var(--mut)}
+.stage{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0;overflow:hidden;color:#f2f7fc;background:radial-gradient(110% 80% at 100% 0,#17436b 0,#0b1726 62%);font-family:"Pretendard Variable",Pretendard,system-ui,sans-serif;line-height:1.3}
+.stage .n{font-family:Outfit,"Pretendard Variable",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stage .up{color:#64e7a0}
+.stage .dn{color:#ff8d94}
+.s-top{position:absolute;left:0;right:0;top:0;height:92px;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:28px;padding:0 36px;background:#4fb3e8;color:#0b1726}
+.s-brand{font:700 30px/1 Outfit,sans-serif;letter-spacing:-.02em}
+.s-match{font-size:27px;font-weight:800;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s-match small{display:block;font-size:20px;font-weight:600}
+.s-clk{font:700 62px/1 Outfit,sans-serif;font-variant-numeric:tabular-nums}
+.s-ev{font-size:23px;font-weight:800;padding:10px 18px;border-radius:12px;background:#0b1726;color:#cfe9f8;white-space:nowrap}
+.s-ev.on{background:#ff7a1a;color:#0b1726}
+.s-main{position:absolute;left:36px;right:36px;top:112px;bottom:56px;display:grid;grid-template-columns:minmax(0,1fr) 344px;gap:28px}
+.s-lb{list-style:none;margin:0;padding:0;display:grid;align-content:start;gap:8px}
+.s-row{display:grid;grid-template-columns:48px minmax(0,1fr) 168px 96px;align-items:center;gap:14px;height:62px;padding:0 14px;border-radius:12px;background:rgba(255,255,255,.06)}
+.s-row.first{background:rgba(79,179,232,.24)}
+.s-row.cut{box-shadow:inset 0 -4px 0 #ff7a1a}
+.s-rk{font:700 34px/1 Outfit,sans-serif;text-align:center}
+.s-l1,.s-l2{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
+.s-l2{margin-top:3px}
+.s-nm{font-size:25px;font-weight:800;line-height:1.2;overflow:hidden;text-overflow:ellipsis;margin-right:4px}
+.s-tg{font-size:19px;font-weight:600;color:#9fd8f7;margin-right:4px}
+.ch{flex:none;font-size:18px;font-weight:700;padding:0 7px;border-radius:6px;background:rgba(255,255,255,.1);line-height:1.45}
+.ch.l{color:#64e7a0}
+.ch.s{color:#ff8d94}
+.ch.q{background:transparent;color:#7d95ab;font-weight:600;padding:0}
+.ch.iv{background:#cfe9f8;color:#0b1726}
+.ch.used{background:transparent;color:#7d95ab;text-decoration:line-through}
+.ch.bn{background:#ff7a1a;color:#0b1726}
+.s-eq{text-align:right;line-height:1.1}
+.s-eq b{display:block;font:700 29px/1.1 Outfit,sans-serif;font-variant-numeric:tabular-nums}
+.s-eq span{font:600 21px/1.2 Outfit,sans-serif;font-variant-numeric:tabular-nums}
+.s-sp{width:96px;height:44px}
+.stage .bl{stroke:#55708c;stroke-dasharray:3 5;vector-effect:non-scaling-stroke}
+.stage polyline{fill:none;stroke-width:2.5;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.stage .pu{stroke:#64e7a0}
+.stage .pd{stroke:#ff8d94}
+.s-side{display:grid;align-content:start;gap:14px;overflow:hidden}
+.s-card{background:rgba(255,255,255,.07);border-radius:14px;padding:14px 18px}
+.s-card h4{margin:0 0 6px;font-size:19px;font-weight:700;color:#9fd8f7}
+.s-alert{border-radius:14px;padding:14px 18px;background:#cfe9f8;color:#0b1726}
+.s-alert small{font:600 19px Outfit,sans-serif}
+.s-alert b{display:block;font-size:25px;line-height:1.25}
+.k-liq{background:#ff5a64}
+.k-ban,.k-x2,.k-x500,.k-big{background:#ff7a1a}
+.k-lead,.k-end{background:#fff}
+.s-gap b{display:block;font:700 40px/1.1 Outfit,sans-serif}
+.s-gap span{font-size:20px;color:#cfe0ee}
+.s-px{display:grid;grid-template-columns:66px minmax(0,1fr) auto 96px;align-items:baseline;gap:8px;font-size:21px;line-height:1.55}
+.s-px b{font-weight:800}
+.s-px i{font-style:normal;font-size:17px;font-weight:800;background:#ff7a1a;color:#0b1726;border-radius:5px;padding:0 5px;margin-right:4px}
+.s-px em,.s-tm em{font-style:normal;text-align:right}
+.s-feed p{margin:0;font-size:19px;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s-feed time{font:600 17px Outfit,sans-serif;color:#9fd8f7;margin-right:10px}
+.s-tm{display:grid;grid-template-columns:26px minmax(0,1fr) auto 96px;gap:10px;align-items:baseline;font-size:22px;line-height:1.55}
+.s-foot,.s-demo{position:absolute;bottom:16px;font-size:18px;color:#8fb0c9}
+.s-foot{left:36px}
+.s-demo{right:36px}
+.s-duel{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto minmax(0,1fr);gap:16px}
+.s-pl{background:rgba(255,255,255,.07);border-radius:14px;padding:16px 20px;border-top:6px solid #4fb3e8;display:grid;gap:4px;align-content:start}
+.s-pl.b{border-top-color:#ff7a1a}
+.s-pl .nm{font-size:34px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s-pl .rl{font-size:20px;font-weight:600;color:#9fd8f7}
+.s-pl .eq{font:700 50px/1.05 Outfit,sans-serif}
+.s-pl .rr{font:600 24px Outfit,sans-serif}
+.s-pl .ps{font-size:20px;line-height:1.5;min-height:60px}
+.s-tug{grid-column:1/-1;position:relative;height:30px;border-radius:15px;background:#ff7a1a;overflow:hidden}
+.s-tug i{display:block;height:100%;background:#4fb3e8}
+.s-tug span{position:absolute;inset:0;display:grid;place-items:center;font:700 19px Outfit,sans-serif;color:#0b1726}
+.s-dc{grid-column:1/-1;position:relative;min-height:120px}
+.s-dc svg{position:absolute;inset:0;width:100%;height:100%}
+.stage .ca{stroke:#4fb3e8;stroke-width:3}
+.stage .cb{stroke:#ff7a1a;stroke-width:3}
+.s-res{position:absolute;left:0;right:0;top:92px;bottom:0;background:rgba(6,16,28,.94);padding:26px 36px;display:grid;grid-template-columns:minmax(0,1fr) 344px;gap:18px 28px;align-content:start}
+.s-res h2{grid-column:1/-1;margin:0;font-size:44px;line-height:1.05}
+.s-res ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.s-res li{display:grid;grid-template-columns:48px minmax(0,1fr) 170px 120px 100px;align-items:center;gap:12px;height:56px;padding:0 14px;border-radius:12px;background:rgba(255,255,255,.07);font-size:26px}
+.s-res li.adv{background:rgba(255,122,26,.28)}
+.s-res li b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s-res li small{font-size:19px;color:#9fd8f7;font-weight:600}
+.s-res li em{font-style:normal;text-align:right}
+.s-res li span.n{text-align:right}
+.s-res i{font-style:normal;font-size:19px;font-weight:800;background:#ff7a1a;color:#0b1726;border-radius:6px;padding:2px 8px;text-align:center}
+.s-why{margin:0;font-size:21px;line-height:1.45;color:#dbe8f3}
+.bfoot p{margin:0;flex-basis:100%}
+.bfoot .camst{font-weight:700;color:var(--ink)}
+.s-main.pv{grid-template-columns:760px minmax(0,1fr);gap:24px}
+.s-main.sgm{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;align-content:start;gap:10px}
+.s-main.itm{grid-template-columns:minmax(0,1fr);align-content:start;gap:12px}
+.pov{position:relative;overflow:hidden;background:rgba(255,255,255,.05);border-radius:14px;padding:12px 16px 16px;display:grid;gap:8px;align-content:start}
+.pov.a{box-shadow:inset 0 6px 0 #4fb3e8}
+.pov.b{box-shadow:inset 0 6px 0 #ff7a1a}
+.pov-h{display:flex;align-items:center;gap:12px;white-space:nowrap;overflow:hidden;min-height:40px}
+.pov-live{font-size:17px;font-weight:800;padding:3px 10px;border-radius:6px;background:#ff5a64;color:#fff}
+.pov-h b{font-size:30px;font-weight:800;overflow:hidden;text-overflow:ellipsis}
+.pov-h small{font-size:20px;color:#9fd8f7;font-weight:600}
+.pov-why{margin-left:auto;font-size:18px;font-weight:700;padding:3px 10px;border-radius:6px;background:rgba(255,255,255,.12)}
+.pov-why.k-undo,.pov-why.k-pick{background:#cfe9f8;color:#0b1726}
+.pov-why.k-liq,.pov-why.k-ban,.pov-why.k-big{color:#0b1726}
+.pov-mk{display:flex;gap:6px;white-space:nowrap;overflow:hidden}
+.pov-mk span{flex:1;font-size:17px;padding:4px 10px;border-radius:8px;background:rgba(255,255,255,.06);overflow:hidden}
+.pov-mk span.on{background:rgba(79,179,232,.25);box-shadow:inset 0 -3px 0 #4fb3e8}
+.pov-mk span.bn{opacity:.55;text-decoration:line-through}
+.pov-mk i,.pov-mk em{font-style:normal}
+.pov-ch{position:relative;border-radius:10px;background:#0d1520;overflow:hidden}
+.pov-ps{display:grid;gap:2px;min-height:62px;align-content:start}
+.pr{display:grid;grid-template-columns:190px minmax(0,1fr) minmax(0,1fr) 230px;gap:12px;font-size:20px;line-height:1.5;white-space:nowrap}
+.pr span:last-child{text-align:right}
+.pr.q{display:block;color:#7d95ab}
+.dv-g .pr{grid-template-columns:170px minmax(0,1fr) 210px}
+.dv-g .pr .lqx{display:none}
+.pov-ac{display:flex;align-items:center;gap:12px;font-size:20px;white-space:nowrap;overflow:hidden}
+.pov-ac b{font-size:24px}
+.pov-ac em{font-style:normal}
+.pov-bar{position:absolute;left:0;right:0;bottom:0;height:5px;background:rgba(255,255,255,.08)}
+.pov-bar i{display:block;height:100%;background:#ff7a1a}
+.dv-g{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.stamp{position:absolute;right:136px;top:10px;padding:4px 12px;border-radius:8px;font-size:21px;font-weight:900;color:#0b1726;background:#cfe9f8;transform:rotate(-3deg);white-space:nowrap}
+.g-cell .stamp{right:8px;top:8px;font-size:18px}
+.lock{position:absolute;left:-10px;right:-10px;top:42%;padding:8px 0;text-align:center;font-size:40px;font-weight:900;color:#0b1726;background:rgba(255,122,26,.92);transform:rotate(-4deg)}
+.s-cl{list-style:none;margin:0;padding:0;display:grid;gap:6px;align-content:start}
+.s-cl li{display:grid;grid-template-columns:30px minmax(0,1fr) 124px 96px;align-items:center;gap:10px;height:42px;padding:0 12px;border-radius:10px;background:rgba(255,255,255,.06);font-size:21px}
+.s-cl.t8 li{height:36px;font-size:19px}
+.s-cl li.cam{background:rgba(255,122,26,.24);box-shadow:inset 5px 0 0 #ff7a1a}
+.s-cl li.cut{box-shadow:inset 0 -3px 0 #ff7a1a}
+.s-cl li.cam.cut{box-shadow:inset 5px 0 0 #ff7a1a,inset 0 -3px 0 #ff7a1a}
+.s-cl b{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s-cl b small{font-size:17px;color:#9fd8f7;font-weight:600;margin-left:6px}
+.s-cl .n,.s-cl em{text-align:right;font-style:normal}
+.g-teams{display:flex;gap:10px}
+.g-teams span{flex:1;font-size:20px;padding:4px 12px;border-radius:8px;background:rgba(255,255,255,.07);white-space:nowrap;overflow:hidden}
+.g-teams i,.g-teams em{font-style:normal}
+.g-grid{display:grid;gap:12px}
+.g-cell{position:relative;display:grid;gap:6px;align-content:start;padding:10px;border-radius:12px;background:rgba(255,255,255,.06);overflow:hidden}
+.g-cell.lead{box-shadow:inset 0 0 0 2px #4fb3e8}
+.g-h{display:flex;align-items:baseline;gap:8px;white-space:nowrap;overflow:hidden;font-size:20px}
+.g-rk{font:700 22px Outfit,sans-serif;color:#9fd8f7}
+.g-h b{font-size:22px;font-weight:800;overflow:hidden;text-overflow:ellipsis}
+.g-h small{font-size:17px;color:#9fd8f7}
+.g-eq{margin-left:auto;font-weight:700}
+.g-h em{font-style:normal}
+.g-ch{position:relative;border-radius:8px;background:#0d1520;overflow:hidden}
+.g-ps{font-size:18px;line-height:1.35;min-height:48px;white-space:nowrap;overflow:hidden}
+.g-ps .q{color:#7d95ab}
+.g-it{display:flex;gap:6px;min-height:26px;overflow:hidden}
+.st-race{background:rgba(255,255,255,.05);border-radius:14px;padding:10px 14px;overflow:hidden}
+.st-race h4,.st-t h4{margin:0 0 4px;font-size:19px;font-weight:700;color:#9fd8f7}
+.st-race .rl{font-weight:800}
+.st-race .cn{stroke-width:1.5;stroke-dasharray:2 3}
+.st-g{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,minmax(0,1fr));gap:12px}
+.st-t{background:rgba(255,255,255,.07);border-radius:14px;padding:12px 14px;display:grid;align-content:start;gap:6px;overflow:hidden}
+.st-t b{font:700 36px/1.1 Outfit,sans-serif;white-space:nowrap}
+.st-t span{font-size:18px;color:#cfe0ee;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-bar{height:12px;border-radius:6px;background:#ff8d94;overflow:hidden}
+.st-bar i{display:block;height:100%;background:#64e7a0}
+.it-ban{display:flex;align-items:center;gap:18px;height:64px;padding:0 22px;border-radius:14px;background:#cfe9f8;color:#0b1726;white-space:nowrap;overflow:hidden}
+.it-ban span{font-size:22px;font-weight:900;padding:4px 12px;border-radius:8px;background:#0b1726;color:#fff}
+.it-ban b{font-size:30px;font-weight:900;overflow:hidden;text-overflow:ellipsis}
+.it-ban small{margin-left:auto;font-size:19px;font-weight:700}
+.it-u{display:grid;grid-template-columns:760px minmax(0,1fr);gap:24px}
+.it-ba{display:grid;gap:6px;align-content:start}
+.it-ba b{font:700 40px/1.1 Outfit,sans-serif}
+.it-ba .n.up,.it-ba .n.dn{font:700 30px Outfit,sans-serif}
+.it-ba p{margin:8px 0 0;font-size:20px;line-height:1.45;color:#dbe8f3}
+.it-tab{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.it-tab li{display:grid;grid-template-columns:minmax(0,1fr) 220px 220px minmax(0,1fr);gap:14px;align-items:center;height:52px;padding:0 16px;border-radius:12px;background:rgba(255,255,255,.06);font-size:22px;white-space:nowrap;overflow:hidden}
+.it-tab b{font-weight:800}
+.it-tab .no{color:#7d95ab}
+.s-main.rnd{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:14px}
+.rb-head{display:flex;align-items:baseline;gap:18px;white-space:nowrap;overflow:hidden}
+.rb-head b{font-size:38px;font-weight:900}
+.rb-head span{font-size:22px;color:#9fd8f7;font-weight:700}
+.rb-cols{display:grid;grid-template-columns:1.15fr 1fr 1fr .9fr;gap:22px;min-height:0}
+.rb-col{display:flex;flex-direction:column;justify-content:space-around;gap:8px;min-height:0}
+.rb-col h4{margin:0;font-size:19px;font-weight:800;color:#9fd8f7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rb-p{position:relative;display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:8px;height:46px;padding:0 12px;border-radius:10px;background:rgba(255,255,255,.08);font-size:21px}
+.rb-p b{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rb-p em{font-style:normal;font-size:19px}
+.rb-p.ok{background:rgba(79,179,232,.22);box-shadow:inset 4px 0 0 #4fb3e8}
+.rb-p.outp{opacity:.55}
+.rb-p.outp b{text-decoration:line-through}
+.rb-p.tbd{background:transparent;border:2px dashed rgba(255,255,255,.18);color:#7d95ab}
+.rb-p.champ{height:66px;font-size:27px;background:#ff7a1a;color:#0b1726;box-shadow:none}
+.rb-p .x{position:absolute;right:-6px;top:-10px;font-size:13px;font-weight:900;padding:1px 6px;border-radius:5px;background:#ff5a64;color:#fff;transform:rotate(4deg)}
+.rb-next{display:flex;align-items:center;gap:16px;height:58px;padding:0 20px;border-radius:12px;background:#cfe9f8;color:#0b1726;font-size:23px;font-weight:800;white-space:nowrap;overflow:hidden}
+.rb-next span{font-size:19px;font-weight:900;padding:3px 10px;border-radius:7px;background:#0b1726;color:#fff}
+.s-row.outp,.s-cl li.outp,.g-cell.outp{opacity:.5}
+.k-sweep{background:#ffd166}
+.k-out{background:#ff5a64}
+.k-rend,.k-rstart,.k-champ,.k-start{background:#fff}
+body.obs{background:#000}
+body.obs header.top,body.obs .note,body.obs .bfoot,body.obs .toast{display:none!important}
+body.obs #v-broadcast{max-width:none;padding:0;margin:0}
+body.obs .bwrap{margin:0;border-radius:0;overflow:hidden;height:100vh;display:grid;place-items:center}
+body.obs .bbox{border-radius:0}
+.login{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(5,12,20,.72)}
+.login form{background:var(--pan);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:22px;display:grid;gap:10px;width:min(92vw,340px)}
+.login h3{margin:0;font-size:20px}
+.login p{margin:0;font-size:14px;color:var(--mut)}
+</style>
+<section class="view wrap" id="v-broadcast" hidden>
+  <div class="bwrap" id="bwrap"><div class="bbox" id="bbox"><div class="stage" id="stage"></div></div></div>
+  <div class="bfoot">
+    <div class="sg" role="group" aria-label="방송 장면"><button type="button" data-scene="auto">자동 연출</button><button type="button" data-scene="grid">전체</button><button type="button" data-scene="pov">선수</button><button type="button" data-scene="stats">지표</button><button type="button" data-scene="item">아이템전</button><button type="button" data-scene="board">순위표</button><button type="button" data-scene="round">라운드</button></div>
+    <button type="button" data-camstep="-1" aria-label="이전 선수">◀</button><button type="button" data-camstep="1" aria-label="다음 선수">▶</button>
+    <button type="button" id="bfull">크게 보기</button>
+    <p class="camst" data-camst></p>
+    <p>자동 연출은 전체 화면 → 선수 화면 둘 → 경기 지표를 돌아요. 코인 밴·거래 취소권이 나오면 아이템전으로, 강제청산·100배 이상 진입은 그 선수 화면으로, 손익 2배·500배가 열리면 전체 화면으로, 호가를 크게 쓸어 담으면 그 선수 화면으로 넘어가요. 생존전은 라운드가 끝나면 라운드 결과(대진표)를 띄워요. 1280×720 기준이라 폰에서는 옆으로 밀어 보세요.</p>
+  </div>
+</section>
+
+<style>
+.view{padding-bottom:56px}
+.card{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h3{margin:0 0 10px;font-size:18px;line-height:1.3}
+.hint,.empty{color:var(--mut);font-size:14px;margin:8px 0 0}
+.f{display:grid;gap:4px;margin-bottom:10px}
+.f label,.lb{font-size:14px;font-weight:700}
+.f2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+.f3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 10px}
+input,select{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px;width:100%}
+input[type=checkbox]{width:22px;min-height:22px;margin:0;accent-color:var(--or)}
+input[type=range]{padding:0;border:0;background:none;accent-color:var(--or)}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.pri{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:800}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-size:13px;color:var(--mut);font-weight:700;text-align:left;padding:6px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.num,th.num{text-align:right}
+.scroll{overflow-x:auto}
+.tag{font-size:13px;font-weight:800;padding:1px 6px;border-radius:6px;background:var(--or);color:#0b1726}
+.warn{color:var(--dn);font-weight:700;font-size:14px}
+.log{max-height:340px;overflow:auto;font-size:14px}
+.log p{margin:0;padding:5px 0;border-bottom:1px solid var(--line)}
+.log time{font-family:Outfit,sans-serif;color:var(--mut);margin-right:8px}
+.ag{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;margin-top:16px;align-items:start}
+.ag .wide{grid-column:1/-1}
+.ev{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.ev p{margin:2px 0 0;font-size:14px;color:var(--mut)}
+.ev .ctrl{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.ev .hint{grid-column:1/-1;margin:0}
+.sw{display:flex;align-items:center;gap:8px;font-weight:700;min-height:44px}
+.sg{display:inline-flex;max-width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:10px;vertical-align:middle;scrollbar-width:none}
+.sg button{flex:none;border:0;border-radius:0;background:var(--pan);padding:0 12px}
+.sg button+button{border-left:1px solid var(--line)}
+.sg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:800}
+.camst{font-weight:700}
+.mv{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:10px;margin-top:12px}
+.mvc{display:grid;gap:6px;padding:10px;min-height:0;text-align:left;border-radius:12px;border:2px solid #22324a;background:#0d1520;color:#e8f0f8;position:relative;overflow:hidden}
+.mvc:hover:not(:disabled){border-color:#4fb3e8}
+.mvc.on{border-color:#ff7a1a}
+.mvh{display:flex;gap:8px;align-items:baseline;white-space:nowrap;overflow:hidden;font-size:14px}
+.mvh b{font-size:15px;overflow:hidden;text-overflow:ellipsis;margin-right:auto}
+.mvh .up{color:#2fd27c}
+.mvh .dn{color:#ff6f78}
+.mvg{position:relative;display:block;height:84px;border-radius:8px;overflow:hidden;background:#0f1b29}
+.mvg svg{width:100%;height:84px}
+.mvg .stamp{position:absolute;right:6px;top:6px;padding:2px 8px;border-radius:6px;font-size:13px;font-weight:900;color:#0b1726;background:#cfe9f8;transform:rotate(-3deg)}
+.mvp{font-size:13px;color:#8fa3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mvc i{position:absolute;right:10px;bottom:8px;font-style:normal;font-size:13px;font-weight:800;padding:1px 7px;border-radius:6px;background:#ff7a1a;color:#0b1726}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;align-items:center;gap:12px;border:0}.stack td::before{content:attr(data-l);color:var(--mut);font-weight:700;flex:none}.stack td input,.stack td select{max-width:60%}}
+</style>
+<section class="view wrap" id="v-admin" hidden>
+  <div class="ag" id="ag"></div>
+</section>
+
+<style>
+.pv-top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:16px}
+.pv-top label{font-weight:700}
+.pv-top select{width:auto;min-width:190px}
+.term{margin-top:12px;background:#0d1520;color:#e8f0f8;border:1px solid #22324a;border-radius:14px;overflow:hidden}
+.t-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;padding:12px 16px;border-bottom:1px solid #22324a}
+.t-who b{font-size:19px}
+.t-who span{font-size:13px;color:#8fa3b8;margin-left:8px}
+.t-kv{display:grid;line-height:1.25}
+.t-kv small{font-size:13px;color:#8fa3b8;font-weight:600}
+.t-kv b{font:700 18px Outfit,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.t-ev{font-size:13px;font-weight:800;padding:5px 10px;border-radius:8px;background:#1b2a3d;color:#cfe9f8;white-space:nowrap}
+.t-ev.on{background:#ff7a1a;color:#0d1520}
+.t-clk{margin-left:auto;font:700 30px/1 Outfit,sans-serif;font-variant-numeric:tabular-nums}
+.t-mk{display:flex;overflow-x:auto;border-bottom:1px solid #22324a;scrollbar-width:none}
+.t-mk button{flex:none;display:grid;text-align:left;min-height:58px;padding:6px 18px;border:0;border-right:1px solid #22324a;border-radius:0;background:transparent;color:#e8f0f8;line-height:1.25}
+.t-mk button b{font-size:14px}
+.t-mk button span{font:600 15px Outfit,sans-serif;font-variant-numeric:tabular-nums}
+.t-mk button small{font-size:13px;color:#8fa3b8}
+.t-mk button[aria-pressed=true]{background:#16263a;box-shadow:inset 0 -3px 0 #4fb3e8}
+.t-mk button.banned small{color:#ff8d94;font-weight:700}
+.t-main{display:grid;grid-template-columns:minmax(0,1fr) 236px 320px}
+.t-chart{position:relative;min-height:380px;border-right:1px solid #22324a;overflow:hidden}
+.t-chart>svg{position:absolute;left:0;top:0}
+.t-over{position:absolute;left:0;right:0;bottom:0;padding:5px 12px;font-size:13px;color:#8fa3b8;background:#0d1520;border-top:1px solid #22324a;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t-stamp{position:absolute;right:100px;top:10px;max-width:60%;padding:8px 12px;border-radius:10px;font-size:14px;font-weight:800;color:#0b1726;background:#cfe9f8}
+.t-order{padding:14px 16px}
+.t-book{border-right:1px solid #22324a;padding:10px 0;font-variant-numeric:tabular-nums;font-size:12.5px;display:flex;flex-direction:column;min-width:0}
+.t-book h3{margin:0 12px 6px;font-size:13px;color:#8fa3b8;display:flex;justify-content:space-between;gap:8px}
+.ob-r{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:1.5px 12px;font-family:Outfit,"Pretendard Variable",sans-serif}
+.ob-r i{position:absolute;top:0;bottom:0;right:0;opacity:.2;pointer-events:none}
+.ob-a i{background:#ff6f78}
+.ob-b i{background:#2fd27c}
+.ob-a b{color:#ff8d94;font-weight:600}
+.ob-b b{color:#5fe39a;font-weight:600}
+.ob-r span{color:#c9d6e2;text-align:right}
+.ob-r.hit{box-shadow:inset 3px 0 0 #ffd166;background:rgba(255,209,102,.08)}
+.ob-m{display:flex;justify-content:space-between;gap:8px;padding:5px 12px;border-block:1px solid #22324a;margin:3px 0;color:#e8f0f8;font:700 14px Outfit,sans-serif}
+.ob-m small{color:#8fa3b8;font-weight:500}
+.ob-n{margin:8px 12px 0;color:#8fa3b8;font-size:12px;line-height:1.45}
+.t-rd{font-size:13px;font-weight:800;padding:5px 10px;border-radius:8px;background:#16263a;color:#9fd8f7;white-space:nowrap}
+.t-rd.out{background:#ff5a64;color:#0d1520}
+.t-order h3,.t-sec h3{margin:0 0 10px;font-size:14px;color:#8fa3b8}
+.t-bot{display:grid;grid-template-columns:minmax(0,1fr) 320px;border-top:1px solid #22324a}
+.t-sec{padding:12px 16px}
+.t-sec+.t-sec{border-left:1px solid #22324a}
+.term table{font-size:14px}
+.term th{color:#8fa3b8;border-color:#22324a}
+.term td{border-color:#22324a}
+.term .up{color:#2fd27c}
+.term .dn{color:#ff6f78}
+.term button{background:#16263a;border-color:#2a3d57;color:#e8f0f8}
+.term button:hover:not(:disabled){border-color:#8fa3b8}
+.term input,.term select{background:#0f1b29;border-color:#2a3d57;color:#e8f0f8}
+.term .hint,.term .empty,.term .lb{color:#8fa3b8}
+.seg2{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.seg2 button{font-weight:700}
+.term .seg2 button[aria-pressed=true][data-side=long]{background:#1f9d5c;border-color:#1f9d5c;color:#fff}
+.term .seg2 button[aria-pressed=true][data-side=short]{background:#d93a4b;border-color:#d93a4b;color:#fff}
+.lb{display:block;font-size:14px;font-weight:700;margin-top:4px}
+.qk{display:flex;gap:6px;margin:6px 0 10px}
+.qk button{flex:1;padding:0 6px}
+.est{font-size:14px;color:#8fa3b8;margin:6px 0 10px}
+.go{width:100%;min-height:52px;font-size:18px;font-weight:800;border:0}
+.term .go.l{background:#1f9d5c;color:#fff}
+.term .go.s{background:#d93a4b;color:#fff}
+.it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;padding:10px 0;border-top:1px solid #22324a}
+.it p{margin:2px 0 0;font-size:14px;color:#8fa3b8}
+.it .row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.chip{display:inline-block;font-size:13px;font-weight:700;padding:2px 8px;border-radius:6px;margin:2px 4px 2px 0;background:#16263a;border:1px solid #2a3d57}
+.chip.ban{background:#ff7a1a;color:#0b1726;border-color:#ff7a1a}
+tr.undone td{text-decoration:line-through;color:#8fa3b8}
+.fin{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.fin li{display:grid;grid-template-columns:28px minmax(0,1fr) auto auto 44px;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:#131e2b}
+.fin li.me{outline:2px solid #4fb3e8}
+.fin i{font-style:normal;font-size:13px;font-weight:800;background:#ff7a1a;color:#0b1726;border-radius:6px;padding:1px 6px;text-align:center}
+.tv svg{display:block}
+.tv text{paint-order:stroke;stroke:#0d1520;stroke-width:3px}
+.tv .k1{fill:#2fd27c;stroke:#2fd27c}
+.tv .k0{fill:#ff5c6c;stroke:#ff5c6c}
+.tv .gl{stroke:rgba(255,255,255,.07)}
+.tv .ax{fill:#8fa3b8;font-family:Outfit,sans-serif}
+.tv .w2{fill:rgba(255,122,26,.15)}
+.tv .w5{fill:rgba(255,92,108,.14)}
+.tv .le{stroke:#4fb3e8;stroke-dasharray:6 5;stroke-width:1.5}
+.tv .ll{fill:#9fd8f7;font-weight:700}
+.tv .lq{stroke:#ff5c6c;stroke-dasharray:3 4;stroke-width:1.5}
+.tv .lqt{fill:#ff8d94;font-weight:700}
+.tv .lc{stroke:rgba(255,255,255,.5);stroke-dasharray:2 3}
+.tv .tc{fill:#e8f0f8}
+.tv .tg{fill:#0d1520;stroke:none;font-family:Outfit,sans-serif;font-weight:700}
+.tv .ti{fill:#cfe9f8;font-weight:800}
+.tv .ml{fill:#2fd27c;stroke:#0d1520;stroke-width:1.5}
+.tv .ms{fill:#ff5c6c;stroke:#0d1520;stroke-width:1.5}
+.tv .mc{fill:#e8f0f8;stroke:#0d1520;stroke-width:1.5}
+.tv .mq{fill:none;stroke:#ff7a1a;stroke-width:3}
+.tv .mu{fill:none;stroke:#8fa3b8;stroke-width:1.5}
+@media(max-width:900px){.t-book{border-right:0;border-bottom:1px solid #22324a}.ob-as .ob-r:nth-child(-n+2),.ob-bs .ob-r:nth-child(n+7){display:none}.t-main,.t-bot{grid-template-columns:minmax(0,1fr)}.t-chart{border-right:0;border-bottom:1px solid #22324a;min-height:300px}.t-sec+.t-sec{border-left:0;border-top:1px solid #22324a}.t-clk{font-size:26px}.t-stamp{right:76px}}
+@media(max-width:600px){.term .stack tr{border-color:#22324a}.term .stack td::before{color:#8fa3b8}}
+</style>
+<section class="view wrap" id="v-player" hidden>
+  <div class="pv-top" id="pv-top"></div>
+  <div class="term tv">
+    <div class="t-head" id="t-head"></div>
+    <div class="t-mk" id="t-mk" role="group" aria-label="코인 고르기"></div>
+    <div class="t-main">
+      <div class="t-chart" id="t-chart"></div>
+      <div class="t-book" id="t-book" aria-label="호가"></div>
+      <div class="t-order"><form id="of" novalidate></form><div id="pv-end" hidden></div></div>
+    </div>
+    <div class="t-bot">
+      <div class="t-sec"><h3>포지션</h3><div id="pv-pos"></div><h3 style="margin-top:16px">최근 체결</h3><div id="pv-fill"></div></div>
+      <div class="t-sec" id="pv-items"></div>
+    </div>
+  </div>
+  <p class="hint">선수 PC에 뜨는 거래 화면이에요. 방송의 선수 화면·전체 화면·아이템전은 이 화면을 같은 경기 데이터로 다시 그려서 보여 줘요.</p>
+</section>
+
+<section class="view wrap" id="v-referee" hidden>
+  <div class="ag">
+    <div class="card wide"><h3>순위와 정산</h3><div class="scroll" id="r-tab"></div><div id="r-team"></div><p class="hint" id="r-st"></p></div>
+    <div class="card"><h3>판정 도구</h3><div class="btns"><button type="button" id="rchk" class="pri">기록으로 다시 계산</button><button type="button" id="rcopy">기록 복사(JSON)</button><button type="button" id="rre">재경기</button></div><p class="hint" id="r-chk"></p></div>
+    <div class="card"><h3>지난 경기</h3><div id="r-arc"></div></div>
+    <div class="card wide"><h3>전체 기록</h3><div class="log" id="r-log"></div></div>
+  </div>
+</section>
+
+<style>
+.h2{font-size:clamp(28px,4vw,40px);line-height:1.08;letter-spacing:-.02em;margin:28px 0 8px;text-wrap:balance}
+.lead{font-size:17px;max-width:68ch;margin:0 0 18px}
+.rules{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+.rules li{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.rules b{display:flex;gap:10px;align-items:baseline;font-size:17px}
+.rules b span{font:700 15px Outfit,sans-serif;color:var(--bg);background:var(--ink);border-radius:6px;padding:0 7px}
+.rules p{margin:6px 0 0;font-size:15px}
+#v-rules h3{margin:28px 0 10px;font-size:20px}
+.chg{margin:0;padding-left:20px;max-width:78ch}
+.chg li{margin:6px 0}
+</style>
+<section class="view wrap" id="v-rules" hidden>
+  <h2 class="h2">구현 전에 확정할 규칙 7가지와 데모 기본안</h2>
+  <p class="lead">12/2 요구사항 문서가 열어 둔 일곱 가지에 이 데모는 아래처럼 답했어요. 다르게 가고 싶은 줄만 정해 주면 규칙 팩에서 바꾸고, 엔진과 화면은 그대로 써요.</p>
+  <ol class="rules" id="rules"></ol>
+  <h3>0.2에서 더한 규칙 · 생존전과 호가 체결</h3>
+  <ol class="rules" id="rules2"></ol>
+  <h3>경기 다섯 가지 설정</h3>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>경기</th><th>인원</th><th>시간</th><th>손익 2배·핫마켓</th><th>500배</th><th>아이템</th><th>결과</th></tr></thead>
+    <tbody>
+      <tr><td>생존전</td><td>8명 · 3라운드</td><td>8분 · 6분 · 6분</td><td>2라운드 내내 핫마켓 코인 손익 2배</td><td>3라운드 마지막 2분</td><td>팬 투표 1위 +$10,000(1라운드만) · 2위 거래 취소권 · 3위 코인 밴</td><td>8→4→2→1 · 마지막 한 명 우승</td></tr>
+      <tr><td>챌린저전</td><td>6명씩 2개 조</td><td>20분</td><td>10:00부터 2분 · 관객 투표 코인</td><td>마지막 2분</td><td>팬 투표 1위 +$10,000 · 2위 거래 취소권 · 3위 코인 밴</td><td>조별 상위 2명 진출</td></tr>
+      <tr><td>올스타 팀전</td><td>8명 · 2명씩 4팀</td><td>20분</td><td>10:00부터 2분 · 관객 투표 코인</td><td>마지막 2분</td><td>전원 거래 취소권</td><td>팀 평가자산 합산</td></tr>
+      <tr><td>챌린저 대 크리에이터 1대1</td><td>2명 · 4경기</td><td>10분</td><td>4:00부터 2분 · 팬 투표 1위가 고른 코인</td><td>마지막 2분</td><td>둘 다 거래 취소권과 경기 전 코인 밴</td><td>이긴 선수 진출</td></tr>
+      <tr><td>그랜드 파이널</td><td>4명</td><td>20분</td><td>10:00부터 2분 · 타이틀 파트너 코인 고정</td><td>마지막 2분</td><td>팬 투표 아이템</td><td>우승 1명</td></tr>
+    </tbody>
+  </table></div>
+  <h3>실제 현장으로 옮길 때 바뀌는 것</h3>
+  <ul class="chg">
+    <li><b>시세와 호가</b> 가짜 시세 대신 현장용 서버가 거래소 공개 시세와 호가를 받아 모든 화면에 같은 값을 나눠 줘요(Aster는 공개 웹소켓, Variational은 크기별 견적). 주문은 그 순간 호가로 체결하고, 그 호가를 기록에 같이 남겨요.</li>
+    <li><b>생존전</b> 라운드 사이에는 방송이 라운드 결과(대진표)를 띄우고, 운영자가 다음 라운드를 눌러 시작해요. 데모는 15초 뒤 자동으로 넘어가요.</li>
+    <li><b>선수</b> 봇 대신 현장 PC에서 이 데모의 선수 화면을 열어요. 좌석 하나에 선수 한 명이에요.</li>
+    <li><b>방송</b> 방송 KO·EN 화면 주소를 OBS 브라우저 소스로 띄워요. 1280×720 기준이라 1920×1080으로 키워도 배치가 같아요.</li>
+    <li><b>서버</b> 운영 노트북 한 대가 경기를 돌리고 예비 노트북이 기록을 따라 받아요. 현장 LAN 안에서만 돌아요.</li>
+    <li><b>방송 연출</b> 자동 연출이 전체 화면 → 선수 화면 → 경기 지표를 돌고, 코인 밴·거래 취소권은 아이템전 장면으로, 강제청산·100배 이상 진입은 그 선수 화면으로 바로 넘어가요. 연출자는 관리자 탭에서 아무 선수 화면이나 골라 고정할 수 있어요.</li>
+    <li><b>선수 화면 중계</b> 방송의 선수 화면은 선수 PC를 캡처하지 않고 같은 경기 데이터로 그 화면을 다시 그려요. 캡처 장비 없이 8명 화면을 오갈 수 있고, 마우스 움직임과 입력 중인 주문 금액은 보이지 않아요.</li>
+    <li><b>판정</b> 모든 입력이 순서대로 남아서, 심판석에서 처음부터 다시 계산해 결과를 확인할 수 있어요.</li>
+  </ul>
+</section>
+
+<script>
+/*@ENGINE@*/
+</script>
+<script>
+/*@SIM@*/
+</script>
+<script>
+{
+const E = window.ClashEngine, S = window.ClashSim, COINS = E.COINS, LIVE = window.CLASH_LIVE || null;
+const CO = () => G.s.cfg.coins;
+const $ = (q, el = document) => el.querySelector(q);
+const $$ = (q, el = document) => [...el.querySelectorAll(q)];
+const NAMES = [['불개미', 'FireAnt'], ['숏장인', 'ShortSmith'], ['존버킹', 'HodlKing'], ['익절요정', 'ProfitFairy'], ['풀레버', 'FullSend'], ['단타왕', 'ScalpKing'], ['물타기', 'Averager'], ['새벽코인', 'NightOwl']];
+const TEAMS = [['불장', 'Bulls'], ['곰장', 'Bears'], ['횡보', 'Crabs'], ['펌핑', 'Pumps']];
+const TEN = Object.fromEntries(TEAMS);
+const ROLE = { 챌린저: 'Challenger', 크리에이터: 'Creator' };
+const DUEL = [['불개미', 'FireAnt', '챌린저'], ['달빛차트', 'MoonChart', '크리에이터']];
+const STAT = { ko: { setup: '경기 전', running: '경기 중', paused: '일시정지', ended: '종료', aborted: '중단' }, en: { setup: 'Pre-match', running: 'Live', paused: 'Paused', ended: 'Final', aborted: 'Stopped' } };
+const L = {
+  ko: { entry: '진입', liq: '청산가', eq: '평가자산', cash: '잔고', pov: '선수 화면', ls: '롱 대 숏', open: '열린 포지션 합계', danger: '청산까지 남은 거리', mover: '1분 최대 변동', avgLev: '평균 레버리지', openN: '열린 포지션', liqItems: '강제청산 · 아이템', race: '평가자산 레이스', itemBattle: '아이템전', itemNone: '아직 쓴 아이템이 없어요 · 보유 현황', noItem: '없음', used: '씀', ready: '있음', blocked: '막힘', banN: '코인 밴', banT: '경기 끝까지 새 진입 불가 · 닫기만 가능', by: '밴 건 선수', target: '밴 당한 선수', undoN: '거래 취소권', openW: '진입 되돌림', closeW: '청산 되돌림', undoT2: '마지막 체결 하나를 없던 일로', before: '쓰기 전 평가자산', after: '쓴 뒤 평가자산', undoT: '그 코인의 마지막 체결 하나를 되돌려요. 뒤이은 강제청산과 수수료까지 함께 돌아와요.', long: '롱', short: '숏', undo: '취소권', ban: '밴', adv: '진출', champ: '우승', final: '최종 결과', stopped: '경기 중단 · 재경기 예정', x2: '손익 2배', x500: '마지막 2분', upto: '최대', teams: '팀 순위', px: '시세 · 시작 대비', feed: '실시간 기록', gap: '1위와 2위 차이', demo: '데모 · 가짜 시세', none: '포지션 없음', wait: '첫 거래를 기다려요', why: '순위 기준', whyT: '종료 순간 시세로 열린 포지션까지 평가한 평가자산 순이에요. 동점이면 경기 중 최고 평가자산이 높은 선수가 앞서요.' },
+  en: { entry: 'Entry', liq: 'Liq.', eq: 'Equity', cash: 'Cash', pov: 'Player cam', ls: 'Long vs short', open: 'Open notional', danger: 'Distance to liquidation', mover: 'Biggest 1-min swing', avgLev: 'Avg leverage', openN: 'Open positions', liqItems: 'Liquidations · items', race: 'Equity race', itemBattle: 'Item battle', itemNone: 'No items used yet · who holds what', noItem: 'none', used: 'used', ready: 'ready', blocked: 'Blocked', banN: 'Coin ban', banT: 'No new entries until the final bell · close only', by: 'Banned by', target: 'Banned player', undoN: 'Trade Undo', openW: 'entry rewound', closeW: 'close rewound', undoT2: 'Last fill erased', before: 'Equity before', after: 'Equity after', undoT: 'The last fill on that coin is erased, along with any liquidation that followed and its fees.', long: 'Long', short: 'Short', undo: 'Undo', ban: 'Ban', adv: 'Advances', champ: 'Champion', final: 'Final standings', stopped: 'Match stopped · rematch next', x2: 'Double PnL', x500: 'Final 2 min', upto: 'up to', teams: 'Teams', px: 'Prices · since start', feed: 'Live log', gap: 'Gap, 1st to 2nd', demo: 'Demo · simulated prices', none: 'No position', wait: 'Waiting for the first trade', why: 'How it was decided', whyT: 'Equity at the final bell, with open positions marked to the last price. Ties go to the higher peak during the match.' }
+};
+const WHY = { status: '지금은 주문을 받지 않아요', banned: '코인 밴으로 막힌 코인이에요. 열린 포지션은 닫을 수 있어요', lev: '레버리지 한도를 넘었어요', margin: '증거금은 $1 이상이에요', opposite: '반대 방향 포지션이 있어요. 먼저 닫아 주세요', cash: '잔고가 모자라요', noitem: '남은 아이템이 없어요', nofill: '되돌릴 체결이 없어요', prematch: '1대1 코인 밴은 경기 시작 전에만 써요', eventcoin: '이벤트 코인은 밴할 수 없어요', already: '이미 막힌 코인이에요', player: '선수를 확인해 주세요', coin: '코인을 확인해 주세요', started: '경기 시작 전에만 바꿀 수 있어요', fixed: '파이널의 손익 2배 코인은 타이틀 파트너 코인으로 고정이에요', x2: '손익 2배가 이미 시작됐어요', x500: '500배 구간이 이미 시작됐어요', ranks: '서로 다른 선수 세 명을 골라 주세요', minutes: '경기 시간은 2–60분이에요', amount: '금액을 확인해 주세요', nopos: '열린 포지션이 없어요', ended: '끝난 경기예요', prices: '시세가 아직 없어요', side: '방향을 골라 주세요', ev: '알 수 없는 이벤트예요' };
+const BIG = new Set(['liq', 'undo', 'ban', 'x2', 'x2end', 'x500', 'lead', 'big', 'end', 'abort', 'start', 'rend', 'rstart', 'out', 'sweep', 'champ']);
+Object.assign(STAT.ko, { break: '라운드 사이' }); Object.assign(STAT.en, { break: 'Between rounds' });
+Object.assign(L.ko, { hot: '핫마켓', out: '탈락', alive: '생존', recap: '라운드 결과', nextR: '다음', runner: '준우승', live: '실시간 시세', champ1: '마지막 생존자', starts: '뒤 시작', wait2: '운영자가 시작해요', outR: '라운드 탈락', tbd: '대기' });
+Object.assign(L.en, { hot: 'Hot market', out: 'Out', alive: 'Alive', recap: 'Round recap', nextR: 'Next', runner: 'Runner-up', live: 'Live prices', champ1: 'Last one standing', starts: 'to go', wait2: 'Starts on the operator cue', outR: 'out in R', tbd: 'TBD' });
+Object.assign(WHY, { locked: '코드를 너무 많이 틀렸어요. 5분 뒤 다시 해 주세요', slow: '너무 빨리 누르고 있어요. 잠깐 뒤 다시 눌러 주세요', json: '요청을 읽지 못했어요', type: '모르는 경기 형식이에요', out: '탈락한 선수는 주문할 수 없어요', depth: '보이는 호가 깊이가 너무 얕아 체결하지 못했어요', book: '호가를 읽지 못했어요. 잠시 뒤 다시 눌러 주세요', rounds: '생존전은 라운드 설정을 따라요', stale: '이 코인 시세가 늦게 들어와 잠시 주문을 막았어요', code: '코드가 맞지 않아요', role: '이 화면에서는 할 수 없는 일이에요', ft: '시세 시계가 맞지 않아요', feed: '시세가 아직 안 들어왔어요' });
+const DEC = { BTC: 1, ETH: 2, SOL: 3, ASTER: 5 };
+const DCH = { BTC: 0, ETH: 1, SOL: 2, ASTER: 4 };
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const fmt = (x, d = 0) => Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const usd = (x) => (x <= -0.5 ? '−' : '') + '$' + fmt(x);
+const usdS = (x) => (x >= 0.5 ? '+' : x <= -0.5 ? '−' : '') + '$' + fmt(x);
+const pct = (x) => (x >= 0.00005 ? '+' : x <= -0.00005 ? '−' : '') + fmt(x * 100, 2) + '%';
+const tone = (x) => (x > 1e-9 ? 'up' : x < -1e-9 ? 'dn' : '');
+const decOf = (c, v) => (DEC[c] != null ? DEC[c] : v >= 1000 ? 1 : v >= 100 ? 2 : v >= 1 ? 3 : 5);
+const pxf = (c, v) => fmt(v, decOf(c, v));
+const pxc = (c, v) => fmt(v, DCH[c] != null ? DCH[c] : Math.max(0, decOf(c, v) - 1));
+const usdK = (x) => (Math.abs(x) >= 1e6 ? '$' + fmt(x / 1e6, 2) + 'M' : Math.abs(x) >= 1e4 ? '$' + fmt(x / 1e3, 1) + 'K' : usd(x));
+const mmss = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+const left = (ms) => mmss(Math.ceil(Math.max(0, ms) / 1000) * 1000);
+const ago = (ms) => (ms < 60000 ? Math.max(1, Math.round(ms / 1000)) + '초 전' : Math.floor(ms / 60000) + '분 전');
+const sideKo = (sd) => (sd === 'long' ? '롱' : '숏');
+
+const G = { round: 0, speed: 2, view: 'broadcast-ko', me: 'p1', cd: {}, ft: 0, ftStart: 0, cam: { mode: 'auto', scene: 'grid', pid: null, why: 'auto', item: null, lastItem: null, pend: null, at: 0, dur: 10000, seq: 0, lastN: 0 }, of: { coin: 'BTC', side: 'long', margin: 5000, lev: 20 }, ib: { target: '', coin: 'BTC' }, archive: [], hist: {}, lastS: -1e9, seen: new Map(), keys: {}, fseed: 20270129, bseed: 130, chk: '', p0: {}, lastRound: 0, brk: 0, autoNext: true, books: null, feed: null, conn: true };
+const isHuman = (id) => !!(G.B && G.B.b[id] && G.B.b[id].human);
+
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => { el.hidden = true; }, 2600);
+}
+
+// 데모: 이 화면 안의 엔진에 바로 넣는다(주문에는 그 순간 가짜 호가를 붙인다). 현장용: 서버로 보내고 결과는 서버 기록으로 돌아온다.
+function act(ev, okMsg) {
+  if (LIVE) { send(ev, okMsg); return true; }
+  if (G.F && G.F.levels && (ev.type === 'order' || ev.type === 'close')) E.attachBook(G.s, ev, G.F.levels);
+  const before = G.s.status;
+  const r = E.apply(G.s, ev);
+  if (!r.ok) { toast(WHY[r.reason] || '처리하지 못했어요 (' + r.reason + ')'); G.keys = {}; }
+  else { if (okMsg) toast(okMsg); afterStep(before); syncRound(); }
+  return r.ok;
+}
+
+const code = () => (LIVE && (LIVE.code || sessionStorage.getItem('clash-code-' + LIVE.role + (LIVE.seat || '')))) || '';
+function send(ev, okMsg) {
+  fetch('/api/act', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code(), seat: LIVE.seat || null, ev }) })
+    .then((r) => r.json())
+    .then((r) => { if (!r.ok) { toast(WHY[r.reason] || '처리하지 못했어요 (' + r.reason + ')'); if (r.reason === 'code') askCode(); } else if (okMsg) toast(okMsg); })
+    .catch(() => toast('서버에 닿지 않아요. 운영 노트북과 같은 네트워크인지 확인해 주세요'));
+}
+
+function sample(force) {
+  const s = G.s;
+  if (!force && s.t - G.lastS < 5000) return;
+  G.lastS = s.t;
+  for (const id of s.order) {
+    if (s.players[id].out != null) continue;
+    const a = G.hist[id] || (G.hist[id] = []);
+    a.push(Math.round(E.equity(s, s.players[id])));
+    if (a.length > 400) a.shift();
+  }
+}
+
+function stepOnce() {
+  const before = G.s.status;
+  S.step(E, G.s, G.F, G.B, 250, G.ft + 250);
+  G.ft += 250;
+  addTick(G.ft, G.s.prices);
+  afterStep(before);
+}
+
+// 한 걸음 뒤 정리: 평가자산 기록. 생존전 라운드 사이(데모는 실제 시간 15초 뒤 자동으로 다음 라운드)는 frame()이 잰다
+const BRK = 15000;
+function afterStep(before) {
+  const st = G.s.status;
+  if (st === 'running') sample(false);
+  else if (before === 'running' && (st === 'ended' || st === 'break')) sample(true);
+  if (st !== 'break') G.brk = 0;
+}
+
+// 라운드가 바뀌면 레이스·시작 대비 변동을 새로 잰다
+function syncRound() {
+  const s = G.s;
+  if (s.round === G.lastRound) return;
+  G.lastRound = s.round;
+  G.hist = {}; G.lastS = -1e9; G.p0 = Object.assign({}, s.prices); G.ftStart = G.ft;
+  if (s.status === 'running') sample(true);
+}
+
+function playersFor(type, n) {
+  if (type === 'duel') return DUEL.map((d, i) => ({ id: 'p' + (i + 1), name: d[0], en: d[1], role: d[2] }));
+  return NAMES.slice(0, n).map((x, i) => ({ id: 'p' + (i + 1), name: x[0], en: x[1], team: type === 'allstar' ? TEAMS[i >> 1][0] : null }));
+}
+
+function newMatch(o) {
+  const pr = E.PRESETS[o.type];
+  G.opts = { type: o.type, players: (o.players || playersFor(o.type, pr.n)).map((q) => Object.assign({}, q)), prices: G.F.now(), minutes: o.minutes || pr.min, baseLev: o.baseLev || 50, startCapital: o.capital || 100000, x2Coin: 'ASTER', x500Coin: 'BTC' };
+  G.s = E.createMatch(G.opts);
+  G.round++;
+  G.B = S.bots(G.bseed + G.round, G.s.order);
+  G.p0 = Object.assign({}, G.s.prices);
+  G.hist = {};
+  G.lastS = -1e9;
+  G.seen = new Map();
+  G.keys = {};
+  G.chk = '';
+  G.lastRound = 0; G.brk = 0;
+  Object.assign(G.cam, { scene: 'grid', pid: null, why: 'auto', item: null, lastItem: null, pend: null, at: performance.now(), dur: 10000, seq: 0, lastN: 0 });
+  if (!G.s.players[G.me]) G.me = G.s.order[0];
+  for (const ev of o.setup || []) E.apply(G.s, ev);
+}
+
+function startNow() {
+  if (act({ type: 'start' })) { G.p0 = Object.assign({}, G.s.prices); G.ftStart = G.ft; sample(true); if (G.cam.mode === 'auto') { G.cam.seq = 0; camCut('grid', performance.now(), 'auto'); } }
+}
+
+function setupEvents() {
+  const out = [];
+  for (const ev of G.s.log) { if (ev.type === 'start') break; if (ev.type !== 'tick') out.push(ev); }
+  return out;
+}
+
+function archiveNow() {
+  const s = G.s;
+  G.archive.unshift({ round: G.round, label: mlabel('ko'), status: s.status, t: s.t, n: s.log.length, rows: E.standings(s).slice(0, 3).map((r) => ({ name: r.name, eq: r.equity })) });
+  G.archive = G.archive.slice(0, 6);
+}
+
+function liveNew(type, capital) {
+  fetch('/api/new', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code(), type, capital }) })
+    .then((r) => r.json()).then((r) => toast(r.ok ? '새 경기를 열었어요. 모든 화면이 새 경기로 바뀌어요' : WHY[r.reason] || '새 경기를 열지 못했어요 (' + r.reason + ')'))
+    .catch(() => toast('서버에 닿지 않아요'));
+}
+
+function rematch() {
+  if (LIVE) return liveNew(G.s.cfg.type, G.s.cfg.startCapital);
+  const s = G.s, o = G.opts;
+  if (s.status === 'setup') return toast('아직 시작하지 않은 경기예요');
+  if (s.status === 'running' || s.status === 'paused' || s.status === 'break') E.apply(s, { type: 'abort' });
+  const setup = setupEvents();
+  archiveNow();
+  newMatch({ type: o.type, players: o.players, minutes: s.cfg.durationMs / 60000, baseLev: s.cfg.baseLev, capital: s.cfg.startCapital, setup });
+  toast('같은 설정으로 재경기를 준비했어요. 지난 기록은 심판석에 남아 있어요');
+}
+
+function adminNew() {
+  const type = $('#aty').value, minutes = +$('#amin').value, baseLev = +$('#alev').value, capital = +$('#acap').value;
+  if (!(minutes >= 2 && minutes <= 60)) return toast(WHY.minutes);
+  if (!(baseLev >= 1 && baseLev <= 125)) return toast('기본 레버리지는 1–125배예요');
+  if (!(capital >= 1000)) return toast('시작 자본은 $1,000 이상이에요');
+  if (LIVE) return liveNew(type, capital);
+  const s = G.s;
+  if (s.status === 'running' || s.status === 'paused' || s.status === 'break') E.apply(s, { type: 'abort' });
+  if (s.status !== 'setup') archiveNow();
+  newMatch({ type, minutes, baseLev, capital });
+  toast(E.PRESETS[type].ko + '을 준비 상태로 열었어요. 시작을 누르면 시계가 돌아요');
+}
+
+function setHuman(id, on) {
+  if (G.B.b[id]) G.B.b[id].human = on;
+  G.keys = {};
+}
+
+function takeOver() {
+  if (LIVE || isHuman(G.me)) return;
+  setHuman(G.me, true);
+  toast('이제 ' + G.s.players[G.me].name + ' 선수는 직접 조종해요');
+}
+
+function rename(id, f, v) {
+  v = v.trim().slice(0, 16);
+  if (!v || G.s.status !== 'setup') return;
+  if (LIVE) {
+    const names = G.s.order.map((pid) => { const p = G.s.players[pid]; return [pid === id && f === 'name' ? v : p.name, pid === id && f === 'en' ? v : p.en]; });
+    fetch('/api/names', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code(), names }) })
+      .then((r) => r.json()).then((r) => toast(r.ok ? '이름을 바꿨어요. 모든 화면에 바로 반영돼요' : WHY[r.reason] || '바꾸지 못했어요 (' + r.reason + ')')).catch(() => toast('서버에 닿지 않아요'));
+    return;
+  }
+  const o = G.opts.players.find((q) => q.id === id);
+  if (o) o[f] = v;
+  G.s.players[id][f] = v;
+}
+
+function setTeam(id, v) {
+  if (G.s.status !== 'setup') return;
+  const o = G.opts.players.find((q) => q.id === id);
+  if (o) o.team = v;
+  G.s.players[id].team = v;
+}
+
+const mlabel = (lang) => { const c = G.s.cfg, b = lang === 'en' ? c.en : c.ko; if (c.rounds) { const R = c.rounds[G.s.round]; return b + ' · ' + (lang === 'en' ? R.en : R.ko); } return c.type === 'challenger' ? b + (lang === 'en' ? ' · Group 1' : ' 1조') : b; };
+const subl = (lang) => (G.s.cfg.rounds ? survSub(lang) : ({ challenger: ['상위 2명 진출', 'Top 2 advance'], allstar: ['팀 합산으로 순위', 'Ranked by team total'], duel: ['이긴 선수 진출', 'Winner advances'], final: ['우승자 결정전', 'Winner takes the title'] })[G.s.cfg.type][lang === 'en' ? 1 : 0]);
+function survSub(lang) {
+  const s = G.s, ri = E.roundInfo(s), en = lang === 'en';
+  if (s.status === 'ended') return en ? 'Last one standing' : '마지막 생존자 결정';
+  if (s.status === 'break') return en ? `${ri.alive} survived` : `${ri.alive}명 생존`;
+  return en ? `${ri.alive} → ${ri.keep} survive` : `${ri.alive}명 중 ${ri.keep}명 생존`;
+}
+
+function evInfo(lang) {
+  const s = G.s, c = s.cfg, l = L[lang];
+  if (s.status === 'ended' || s.status === 'aborted') return null;
+  if (s.status === 'break') { const ri = E.roundInfo(s); return ri && ri.next ? { on: false, t: `${l.nextR} · ${lang === 'en' ? ri.next.en : ri.next.ko}` } : null; }
+  const x2l = c.rounds ? `${l.hot} ×${s.x2.state === 'on' ? s.x2.mult : c.x2.mult}` : l.x2;
+  if (s.x2.state === 'on') return { on: true, t: `${x2l} · ${s.x2.coin} · ${left(s.x2.endT - s.t)}` };
+  if (s.x500on) return { on: true, t: `${l.x500} · ${c.x500.coin} ${l.upto} ${c.eventLev}×` };
+  if (c.x2.on && s.x2.state === 'idle') return { on: false, t: `${x2l} ${mmss(c.x2.atMs)} · ${c.x2.coin}` };
+  if (c.x500.on) return { on: false, t: `${l.x500} ${mmss(c.durationMs - c.x500.windowMs)} · ${c.x500.coin} ${c.eventLev}×` };
+  return null;
+}
+
+function freshNote() {
+  const now = performance.now(), ns = G.s.notes;
+  for (const n of ns) if (!G.seen.has(n.n)) G.seen.set(n.n, now);
+  for (let i = ns.length - 1; i >= 0; i--) {
+    if (!BIG.has(ns[i].kind)) continue;
+    return now - G.seen.get(ns[i].n) < 6000 ? ns[i] : null;
+  }
+  return null;
+}
+
+function spark(id, start) {
+  const a = G.hist[id], w = 96, h = 44;
+  if (!a || a.length < 2) return `<svg class="s-sp" viewBox="0 0 ${w} ${h}" aria-hidden="true"></svg>`;
+  let lo = Math.min(start, ...a), hi = Math.max(start, ...a);
+  if (hi - lo < 2) { hi += 1; lo -= 1; }
+  const X = (i) => ((i / (a.length - 1)) * (w - 4) + 2).toFixed(1), Y = (v) => (h - 3 - ((v - lo) / (hi - lo)) * (h - 6)).toFixed(1);
+  return `<svg class="s-sp" viewBox="0 0 ${w} ${h}" aria-hidden="true"><line class="bl" x1="0" x2="${w}" y1="${Y(start)}" y2="${Y(start)}"/><polyline class="${a[a.length - 1] >= start ? 'pu' : 'pd'}" points="${a.map((v, i) => X(i) + ',' + Y(v)).join(' ')}"/></svg>`;
+}
+
+function duelChart(ia, ib, start) {
+  const A = G.hist[ia] || [], B = G.hist[ib] || [], W = 836, H = 200;
+  if (Math.max(A.length, B.length) < 2) return '';
+  let lo = Math.min(start, ...A, ...B), hi = Math.max(start, ...A, ...B);
+  if (hi - lo < 2) { hi += 1; lo -= 1; }
+  const tot = Math.max(1, G.s.cfg.durationMs / 5000), X = (i) => ((i / tot) * W).toFixed(1), Y = (v) => (H - 6 - ((v - lo) / (hi - lo)) * (H - 12)).toFixed(1);
+  const line = (a, cl) => `<polyline class="${cl}" points="${a.map((v, i) => X(i) + ',' + Y(v)).join(' ')}"/>`;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><line class="bl" x1="0" x2="${W}" y1="${Y(start)}" y2="${Y(start)}"/>${line(A, 'ca')}${line(B, 'cb')}</svg>`;
+}
+
+// ---- 차트 데이터: 시세를 5초봉으로 모은다(시간은 경기 시계가 아니라 시세 시계라 경기 사이에도 이어진다)
+const CAN = 5000;
+// ---- 방송 연출: 자동 순서, 장면 길이, 끼어드는 사건의 우선순위
+const SEQ = ['grid', 'pov', 'pov', 'stats'];
+const DUR = { grid: 10000, pov: 8000, stats: 10000, item: 9000, board: 10000, round: 12000 };
+const CUT = { ban: 6, undo: 6, liq: 5, big: 4, sweep: 4, x2: 3, x500: 3, rstart: 9 };
+const SCN = { ko: { grid: '전체 화면', pov: '선수 화면', stats: '경기 지표', item: '아이템전', board: '순위표', round: '라운드 결과' }, en: { grid: 'All screens', pov: 'Player cam', stats: 'Match stats', item: 'Item battle', board: 'Standings', round: 'Round recap' } };
+const WHYC = { ko: { liq: '강제청산 장면', big: '고배율 진입', ban: '코인 밴', undo: '거래 취소권', x2: '손익 2배·핫마켓 시작', x500: '500배 시작', auto: '자동 순환', pick: '연출 선택', sweep: '호가 쓸어 담기', rstart: '라운드 시작', rend: '라운드 끝' }, en: { liq: 'Liquidation', big: 'Big leverage', ban: 'Coin ban', undo: 'Trade Undo', x2: 'Multiplier starts', x500: '500× window', auto: 'Rotation', pick: "Director's pick", sweep: 'Book sweep', rstart: 'Round start', rend: 'Round over' } };
+const PAL = ['#4fb3e8', '#ff7a1a', '#64e7a0', '#ff8d94', '#ffd166', '#b49cff', '#3fd0c9', '#e8f0f8'];
+
+function addTick(ft, px) {
+  for (const k of CO()) {
+    const v = px[k];
+    if (!(v > 0)) continue;
+    const a = G.cd[k] || (G.cd[k] = []), b = Math.floor(ft / CAN) * CAN, z = a[a.length - 1];
+    if (z && z.t === b) { if (v > z.h) z.h = v; if (v < z.l) z.l = v; z.c = v; }
+    else { const o = z ? z.c : v; a.push({ t: b, o, h: Math.max(o, v), l: Math.min(o, v), c: v }); if (a.length > 300) a.shift(); }
+  }
+}
+
+const focusCoin = (p) => {
+  let best = null;
+  for (const k in p.pos) if (!best || p.pos[k].margin > best.margin) best = p.pos[k];
+  if (best) return best.coin;
+  for (let i = p.fills.length - 1; i >= 0; i--) if (p.fills[i].coin) return p.fills[i].coin;
+  return 'BTC';
+};
+
+function seeNotes() {
+  const now = performance.now();
+  for (const n of G.s.notes) if (!G.seen.has(n.n)) G.seen.set(n.n, now);
+}
+
+// 그 선수에게 방금(8초 안) 일어난 일: 화면 위에 찍는 도장
+function stampFor(pid, lang) {
+  const now = performance.now(), s = G.s, ns = s.notes, en = lang === 'en';
+  const who = (id) => (s.players[id] ? (en ? s.players[id].en : s.players[id].name) : '');
+  for (let i = ns.length - 1; i >= 0; i--) {
+    const n = ns[i], t0 = G.seen.get(n.n), x = n.x || {};
+    if (t0 == null) continue;
+    if (now - t0 > 8000) break;
+    if (n.kind === 'liq' && n.pid === pid) return { k: 'liq', t: (en ? 'Liquidated −$' : '강제청산 −$') + fmt(x.margin), long: `${x.coin} ${sideKo(x.side)} ${x.lev}× 포지션이 강제청산됐어요 · 잃은 증거금 $${fmt(x.margin)}` };
+    if (n.kind === 'ban' && x.target === pid) return { k: 'ban', t: en ? `${x.coin} banned by ${who(n.pid)}` : `${x.coin} 밴 당함`, long: `${who(n.pid)} 선수가 ${x.coin} 코인을 막았어요. 경기 끝까지 새로 열 수 없고, 열린 포지션은 닫을 수 있어요.` };
+    if (n.kind === 'ban' && n.pid === pid) return { k: 'ban', t: en ? `Ban → ${who(x.target)} ${x.coin}` : `밴 → ${who(x.target)} ${x.coin}`, long: `${who(x.target)} 선수의 ${x.coin} 코인을 막았어요.` };
+    if (n.kind === 'undo' && n.pid === pid) return { k: 'undo', t: en ? `Undo · ${x.coin}` : `취소권 · ${x.coin}`, long: `거래 취소권으로 ${x.coin} ${x.k === 'open' ? '진입' : '청산'}을 되돌렸어요 · 평가자산 ${usd(x.e0)} → ${usd(x.e1)}` };
+    if (n.kind === 'big' && n.pid === pid) return { k: 'big', t: `${x.lev}× ${x.coin}`, long: `${x.coin} ${x.lev}배로 들어갔어요.` };
+  }
+  return null;
+}
+
+// 선수 화면 차트: 5초봉, 진입가·청산가 선, 내 체결 표시, 이벤트 구간 음영
+function chart(coin, pid, W, H, o) {
+  const s = G.s, n = o.n || 60, a = (G.cd[coin] || []).slice(-n);
+  if (a.length < 2 || !(W > 40) || !(H > 40)) return '';
+  const p = pid ? s.players[pid] : null, pos = p ? p.pos[coin] : null, last = a[a.length - 1].c, L2 = o.L || L.ko;
+  const fs = o.big ? 18 : 13, R = o.axis ? (o.big ? 128 : 92) : 2, T = o.title ? fs + 16 : 8, Bm = o.pad || 8;
+  let lo = Infinity, hi = -Infinity;
+  for (const k of a) { if (k.l < lo) lo = k.l; if (k.h > hi) hi = k.h; }
+  const span = Math.max(hi - lo, last * 0.0008);
+  let liq = null, out = 0;
+  if (pos) {
+    lo = Math.min(lo, pos.entry); hi = Math.max(hi, pos.entry);
+    liq = E.liqPrice(pos);
+    if (Math.abs(liq - last) <= span * 2.2) { lo = Math.min(lo, liq); hi = Math.max(hi, liq); } else out = liq < last ? 1 : -1;
+  }
+  const pd = Math.max((hi - lo) * 0.08, last * 0.0002);
+  lo -= pd; hi += pd;
+  const Y = (v) => T + ((hi - v) / (hi - lo)) * (H - T - Bm), cw = (W - R - 2) / n, X = (i) => 1 + (n - a.length + i) * cw, f1 = (v) => v.toFixed(1);
+  const idx = (ft) => (Math.floor(ft / CAN) * CAN - a[0].t) / CAN;
+  const win = (t0, t1, cls) => { const i0 = Math.max(0, idx(t0)), i1 = Math.min(a.length - 1, idx(t1)); if (i1 < i0) return ''; const x0 = X(i0); return `<rect class="${cls}" x="${f1(x0)}" y="0" width="${f1(X(i1) + cw - x0)}" height="${H}"/>`; };
+  let g = '';
+  if (s.status !== 'setup' && s.x2.state !== 'idle' && s.x2.coin === coin) { const a0 = s.x2.ft != null ? s.x2.ft : G.ftStart + s.x2.startT; g += win(a0, a0 + Math.min(s.t, s.x2.endT) - s.x2.startT, 'w2'); }
+  if (s.x500on && s.cfg.x500.coin === coin) g += win(s.x500ft != null ? s.x500ft : G.ftStart + s.cfg.durationMs - s.cfg.x500.windowMs, G.ft, 'w5');
+  if (o.axis) for (let k = 0; k < 5; k++) { const v = lo + ((hi - lo) * (k + 0.5)) / 5, y = Y(v); g += `<line class="gl" x1="0" x2="${f1(W - R)}" y1="${f1(y)}" y2="${f1(y)}"/><text class="ax" x="${f1(W - R + 8)}" y="${f1(y + fs * 0.35)}" font-size="${fs}">${pxf(coin, v)}</text>`; }
+  for (let i = 0; i < a.length; i++) {
+    const k = a[i], x = X(i), cl = k.c >= k.o ? 'k1' : 'k0', y1 = Y(Math.max(k.o, k.c)), y2 = Y(Math.min(k.o, k.c)), xm = f1(x + cw / 2);
+    g += `<line class="${cl}" x1="${xm}" x2="${xm}" y1="${f1(Y(k.h))}" y2="${f1(Y(k.l))}"/><rect class="${cl}" x="${f1(x + cw * 0.18)}" y="${f1(y1)}" width="${f1(Math.max(1, cw * 0.64))}" height="${f1(Math.max(1, y2 - y1))}"/>`;
+  }
+  if (pos) {
+    const ye = Y(pos.entry);
+    g += `<line class="le" x1="0" x2="${f1(W - R)}" y1="${f1(ye)}" y2="${f1(ye)}"/>`;
+    if (o.labels) g += `<text class="ll" x="10" y="${f1(ye - 7)}" font-size="${fs}">${L2.entry} ${pxf(coin, pos.entry)} · ${pos.side === 'long' ? L2.long : L2.short} ${pos.lev}×</text>`;
+    if (!out) { const yl = Y(liq); g += `<line class="lq" x1="0" x2="${f1(W - R)}" y1="${f1(yl)}" y2="${f1(yl)}"/>`; if (o.labels) g += `<text class="lqt" x="10" y="${f1(yl - 7)}" font-size="${fs}">${L2.liq} ${pxf(coin, liq)}</text>`; }
+    else if (o.labels) g += `<text class="lqt" x="10" y="${f1(out > 0 ? H - Bm - 6 : T + fs)}" font-size="${fs}">${L2.liq} ${pxf(coin, liq)} ${out > 0 ? '↓' : '↑'}</text>`;
+  }
+  if (p && o.marks) for (const f of p.fills) {
+    if (f.coin !== coin || !(f.k === 'open' || f.k === 'close' || f.k === 'liq')) continue;
+    const i = idx(f.ft != null ? f.ft : G.ftStart + f.t);
+    if (i < 0 || i > a.length - 1) continue;
+    const x = X(i) + cw / 2, y = Y(f.price), r = o.big ? 8 : 5, cls = f.undone ? 'mu' : f.k === 'liq' ? 'mq' : f.k === 'close' ? 'mc' : f.side === 'long' ? 'ml' : 'ms';
+    if (f.k === 'open') g += f.side === 'long' ? `<path class="${cls}" d="M${f1(x)} ${f1(y + 4)} l${r} ${r * 1.6} h${-2 * r} z"/>` : `<path class="${cls}" d="M${f1(x)} ${f1(y - 4)} l${r} ${-r * 1.6} h${-2 * r} z"/>`;
+    else if (f.k === 'liq') g += `<path class="${cls}" d="M${f1(x - r)} ${f1(y - r)} L${f1(x + r)} ${f1(y + r)} M${f1(x + r)} ${f1(y - r)} L${f1(x - r)} ${f1(y + r)}"/>`;
+    else g += `<circle class="${cls}" cx="${f1(x)}" cy="${f1(y)}" r="${f1(r * 0.75)}"/>`;
+  }
+  const yc = Y(last);
+  g += `<line class="lc" x1="0" x2="${f1(W - R)}" y1="${f1(yc)}" y2="${f1(yc)}"/>`;
+  if (o.axis) g += `<rect class="tc" x="${f1(W - R + 3)}" y="${f1(yc - fs * 0.8)}" width="${f1(R - 6)}" height="${f1(fs * 1.6)}" rx="4"/><text class="tg" x="${f1(W - R + 8)}" y="${f1(yc + fs * 0.35)}" font-size="${fs}">${pxf(coin, last)}</text>`;
+  if (o.title) g += `<text class="ti" x="10" y="${f1(fs + 6)}" font-size="${fs + 2}">${esc(o.title)}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"${o.stretch ? ' preserveAspectRatio="none"' : ''} aria-hidden="true">${g}</svg>`;
+}
+
+// 경기 지표 장면의 평가자산 레이스(선수마다 한 줄, 1위는 굵게)
+function race(W, H, lang) {
+  const s = G.s, ids = s.order.filter((id) => s.players[id].out == null), base = s.cfg.startCapital, tot = Math.max(2, s.cfg.durationMs / 5000 + 1);
+  let lo = base, hi = base, n = 0;
+  for (const id of ids) { const a = G.hist[id] || []; n = Math.max(n, a.length); for (const v of a) { if (v < lo) lo = v; if (v > hi) hi = v; } }
+  if (n < 2) return '';
+  const pd = Math.max((hi - lo) * 0.08, 500);
+  lo -= pd; hi += pd;
+  const L0 = 96, R0 = 210, T0 = 12, B0 = 34, fs = 18, f1 = (v) => v.toFixed(1);
+  const X = (i) => L0 + (i / (tot - 1)) * (W - L0 - R0), Y = (v) => T0 + ((hi - v) / (hi - lo)) * (H - T0 - B0);
+  let g = `<line class="bl" x1="${L0}" x2="${W - R0}" y1="${f1(Y(base))}" y2="${f1(Y(base))}"/><text class="ax" x="${L0 - 8}" y="${f1(Y(base) + 6)}" text-anchor="end" font-size="${fs}">${usd(base)}</text>`;
+  const mins = s.cfg.durationMs / 60000, step = mins > 10 ? 5 : 2;
+  for (let m = 0; m <= mins; m += step) g += `<text class="ax" x="${f1(X((m * 60000) / 5000))}" y="${H - 8}" text-anchor="middle" font-size="${fs}">${m}${lang === 'en' ? 'm' : '분'}</text>`;
+  const lead = E.standings(s)[0].id, lab = [];
+  ids.forEach((id, i) => {
+    const a = G.hist[id] || [], c = PAL[i % PAL.length], p = s.players[id];
+    if (a.length < 2) return;
+    g += `<polyline points="${a.map((v, j) => f1(X(j)) + ',' + f1(Y(v))).join(' ')}" style="stroke:${c};stroke-width:${id === lead ? 5 : 2.5}"/>`;
+    const v = a[a.length - 1];
+    lab.push({ y0: Y(v), y: Y(v), x: X(a.length - 1), c, t: `${lang === 'en' ? p.en : p.name} ${pct((v - p.start) / p.start)}` });
+  });
+  lab.sort((p, q) => p.y - q.y);
+  for (let i = 1; i < lab.length; i++) if (lab[i].y - lab[i - 1].y < 24) lab[i].y = lab[i - 1].y + 24;
+  const over = lab.length ? lab[lab.length - 1].y - (H - B0) : 0;
+  if (over > 0) for (const b of lab) b.y -= over;
+  for (const b of lab) g += `<circle cx="${f1(b.x)}" cy="${f1(b.y0)}" r="6" style="fill:${b.c}"/><line class="cn" x1="${f1(b.x)}" y1="${f1(b.y0)}" x2="${W - R0 + 10}" y2="${f1(b.y)}" style="stroke:${b.c}"/><text class="rl" x="${W - R0 + 14}" y="${f1(b.y + 6)}" font-size="${fs}" style="fill:${b.c}">${esc(b.t)}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${g}</svg>`;
+}
+
+// 경기를 자극적으로 만드는 지표들
+function tension() {
+  const s = G.s, rows = E.standings(s);
+  let lg = 0, sh = 0, lw = 0, nt = 0, cnt = 0, danger = null, mover = null, liqs = 0, undos = 0, bans = 0;
+  for (const id of s.order) {
+    const p = s.players[id];
+    for (const k in p.pos) {
+      const x = p.pos[k], px = s.prices[k], v = x.qty * px, d = Math.abs(px - E.liqPrice(x)) / px;
+      if (x.side === 'long') lg += v; else sh += v;
+      lw += x.lev * v; nt += v; cnt++;
+      if (!danger || d < danger.d) danger = { d, id, x };
+    }
+    const a = G.hist[id] || [];
+    if (a.length > 1) { const dv = a[a.length - 1] - a[Math.max(0, a.length - 13)]; if (!mover || Math.abs(dv) > Math.abs(mover.d)) mover = { id, d: dv }; }
+    liqs += p.liqs; undos += p.used.undo; bans += p.used.ban;
+  }
+  return { rows, lg, sh, avg: nt ? lw / nt : 0, cnt, danger, mover, liqs, undos, bans, gap: rows.length > 1 ? rows[0].equity - rows[1].equity : 0 };
+}
+
+function nextPov() {
+  const s = G.s, rows = E.standings(s).filter((r) => r.out == null), pool = rows.filter((r) => Object.keys(s.players[r.id].pos).length);
+  const list = pool.length ? pool : rows, i = list.findIndex((r) => r.id === G.cam.pid);
+  return list[(i + 1) % list.length].id;
+}
+
+function camStep(d) {
+  const rows = E.standings(G.s).filter((r) => r.out == null), i = rows.findIndex((r) => r.id === G.cam.pid);
+  return rows[((i < 0 ? 0 : i) + d + rows.length) % rows.length].id;
+}
+
+function camCut(scene, now, why, extra) {
+  const c = G.cam;
+  c.scene = scene; c.at = now; c.dur = DUR[scene]; c.why = why;
+  if (extra) Object.assign(c, extra);
+}
+
+// 자동 연출: 순서대로 돌다가, 큰 사건이 나오면 2.5초 뒤 그 장면으로 끼어든다
+function camTick(now) {
+  const s = G.s, c = G.cam, ns = s.notes;
+  if (!c.pid || !s.players[c.pid] || s.players[c.pid].out != null) c.pid = E.standings(s)[0].id;
+  for (let i = ns.length - 1; i >= 0 && ns[i].n > c.lastN; i--) {
+    const n = ns[i], pr = CUT[n.kind];
+    if ((n.kind === 'ban' || n.kind === 'undo') && (!c.lastItem || n.n > c.lastItem.n)) c.lastItem = n;
+    if (pr && (!c.pend || pr > CUT[c.pend.kind])) { c.pend = n; c.pendAt = now; }
+  }
+  if (ns.length) c.lastN = ns[ns.length - 1].n;
+  if (c.mode !== 'auto' || (s.status !== 'running' && s.status !== 'paused')) { c.pend = null; return; }
+  if (c.pend && now - c.pendAt > 6000) c.pend = null;
+  // 아이템은 2.5초 뒤 바로, 나머지 사건은 4초 뒤에, 그리고 앞선 끼어들기에서 12초가 지났을 때만
+  const isItem = c.pend && (c.pend.kind === 'ban' || c.pend.kind === 'undo'), isRound = c.pend && c.pend.kind === 'rstart';
+  if (c.pend && (isRound || (isItem ? now - c.at >= 2500 : now - c.at >= 4000 && now - (c.lastCut || -1e9) >= 12000))) {
+    const n = c.pend;
+    c.pend = null;
+    c.lastCut = now;
+    if (n.kind === 'ban' || n.kind === 'undo') camCut('item', now, n.kind, { item: n });
+    else if ((n.kind === 'liq' || n.kind === 'big' || n.kind === 'sweep') && s.players[n.pid]) camCut('pov', now, n.kind, { pid: n.pid });
+    else if (n.kind === 'rstart') { c.seq = 0; camCut('grid', now, 'rstart'); }
+    else camCut('grid', now, n.kind);
+    return;
+  }
+  if (s.status === 'running' && now - c.at >= c.dur) {
+    c.seq = (c.seq + 1) % SEQ.length;
+    const sc = SEQ[c.seq];
+    camCut(sc, now, 'auto', sc === 'pov' ? { pid: nextPov() } : null);
+  }
+}
+
+function camStatus() {
+  const c = G.cam, s = G.s, k = SCN.ko;
+  let t = '지금 방송: ' + k[c.scene];
+  if (c.scene === 'pov' && s.players[c.pid]) t += ' · ' + s.players[c.pid].name;
+  if (c.why && c.why !== 'auto') t += ' · ' + (WHYC.ko[c.why] || '');
+  if (c.mode !== 'auto') return t + ' · 수동으로 고정';
+  if (s.status === 'break' && c.mode === 'auto') return '지금 방송: 라운드 결과 · 다음 라운드가 시작되면 전체 화면으로 넘어가요';
+  if (s.status !== 'running') return t + ' · 경기가 돌면 넘어가요';
+  return t + ` · ${Math.ceil(Math.max(0, c.dur - (performance.now() - c.at)) / 1000)}초 뒤 ${k[SEQ[(c.seq + 1) % SEQ.length]]}`;
+}
+
+function syncCamCtl() {
+  const c = G.cam;
+  for (const b of $$('[data-scene]')) b.setAttribute('aria-pressed', String(b.dataset.scene === 'auto' ? c.mode === 'auto' : c.mode !== 'auto' && b.dataset.scene === c.scene));
+  const t = camStatus();
+  for (const el of $$('[data-camst]')) if (el.textContent !== t) el.textContent = t;
+}
+
+// 관리자: 선수 화면 전체를 모아 보는 칸(누르면 그 화면을 방송에 고정)
+function renderMV() {
+  const el = $('#a-mv');
+  if (!el) return;
+  const s = G.s, rows = E.standings(s);
+  el.innerHTML = s.order.map((id) => {
+    const p = s.players[id], r = rows.find((x) => x.id === id), on = G.cam.scene === 'pov' && G.cam.pid === id, coin = focusCoin(p), ps = Object.values(p.pos), st = stampFor(id, 'ko');
+    if (p.out != null) return `<button type="button" class="mvc tv" disabled aria-label="${esc(p.name)} 탈락"><span class="mvh"><b>${esc(p.name)}</b><span>${p.out + 1}라운드 탈락</span></span></button>`;
+    return `<button type="button" class="mvc tv${on ? ' on' : ''}" data-onair="${id}" aria-label="${esc(p.name)} 선수 화면을 방송에 내보내기"><span class="mvh"><b>${r.rank}. ${esc(p.name)}</b><span class="num">${usd(r.equity)}</span><span class="num ${tone(r.roi)}">${pct(r.roi)}</span></span><span class="mvg">${chart(coin, id, 280, 84, { n: 36, marks: true, stretch: true })}${st ? `<span class="stamp k-${st.k}">${esc(st.t)}</span>` : ''}</span><span class="mvp">${coin} 차트 · ${ps.map((x) => `${x.coin} ${sideKo(x.side)} ${x.lev}×`).join(', ') || '포지션 없음'}${Object.keys(p.banned).length ? ' · 막힘 ' + Object.keys(p.banned).join(', ') : ''}</span>${on ? '<i>방송 중</i>' : ''}</button>`;
+  }).join('');
+}
+
+function renderStage() {
+  const lang = G.view === 'broadcast-en' ? 'en' : 'ko', l = L[lang], s = G.s, c = s.cfg, rows = E.standings(s), ev = evInfo(lang), cam = G.cam;
+  const nm = (p) => (lang === 'en' ? p.en : p.name);
+  const tag = (p) => (p.team ? (lang === 'en' ? TEN[p.team] || p.team : p.team) : p.role ? (lang === 'en' ? ROLE[p.role] || p.role : p.role) : '');
+  const sd = (x) => (x.side === 'long' ? l.long : l.short);
+  const rk = (r) => (lang === 'en' ? '#' + r.rank : r.rank + '위');
+  const items = (p) => (p.items.undo ? `<span class="ch ${p.used.undo >= p.items.undo ? 'used' : 'iv'}">${l.undo}</span>` : '') + (p.items.ban ? `<span class="ch ${p.used.ban >= p.items.ban ? 'used' : 'iv'}">${l.ban}</span>` : '');
+  const bans = (p) => Object.keys(p.banned).map((k) => `<span class="ch bn">${l.ban} ${k}</span>`).join('');
+  const posc = (p) => { const a = Object.values(p.pos); return a.slice(0, 2).map((x) => `<span class="ch ${x.side === 'long' ? 'l' : 's'}">${x.coin} ${sd(x)} ${x.lev}× · ${pxc(x.coin, x.entry)}</span>`).join('') + (a.length > 2 ? `<span class="ch">+${a.length - 2}</span>` : ''); };
+  const stampH = (pid) => { const st = stampFor(pid, lang); return st ? `<div class="stamp k-${st.k}">${esc(st.t)}</div>` : ''; };
+  const clk = s.status === 'break' ? (LIVE ? '--:--' : left(BRK - G.brk)) : left(c.durationMs - s.t);
+  const alive = rows.filter((r) => r.out == null), keepN = c.rounds ? E.roundInfo(s).keep : c.advance;
+  const outTag = (r) => (r.out != null ? `<span class="ch bn">${r.out + 1}${lang === 'en' ? 'R out' : 'R 탈락'}</span>` : '');
+  const top = `<div class="s-top"><div class="s-brand">Onchain Clash</div><div class="s-match">${esc(mlabel(lang))}<small>${esc(subl(lang))}</small></div><div class="s-clk">${clk}</div><div class="s-ev${ev && ev.on ? ' on' : ''}">${esc(ev ? ev.t : STAT[lang][s.status])}</div></div>`;
+  const fn = freshNote();
+  const alertC = fn ? `<div class="s-alert k-${fn.kind}"><small>${mmss(fn.t)}</small><b>${esc(lang === 'en' ? fn.en : fn.ko)}</b></div>` : '';
+  const T = c.teams ? E.teamStandings(s) : null;
+  const teamRows = T ? T.map((t) => `<div class="s-tm"><span class="n">${t.rank}</span><b>${esc(lang === 'en' ? TEN[t.team] || t.team : t.team)}</b><span class="n">${usd(t.equity)}</span><em class="n ${tone(t.roi)}">${pct(t.roi)}</em></div>`).join('') : '';
+  const notes = s.notes.filter((n) => n.kind !== 'start').slice(-4).reverse();
+  const feedC = `<div class="s-card s-feed"><h4>${l.feed}</h4>${notes.map((n) => `<p><time>${mmss(n.t)}</time>${esc(lang === 'en' ? n.en : n.ko)}</p>`).join('') || `<p>${l.wait}</p>`}</div>`;
+
+  // 한 선수의 거래 화면(선수 PC 화면과 같은 구성)
+  const screen = (pid, W, H, o) => {
+    const p = s.players[pid], r = rows.find((x) => x.id === pid), coin = o.coin || focusCoin(p), ps = Object.values(p.pos);
+    const head = `<div class="pov-h">${o.badge ? `<span class="pov-live">${esc(o.badge)}</span>` : ''}<b>${esc(nm(p))}</b><small>${rk(r)}${tag(p) ? ' · ' + esc(tag(p)) : ''}</small>${o.why ? `<span class="pov-why k-${o.whyK}">${esc(o.why)}</span>` : ''}</div>`;
+    const mk = o.mk ? `<div class="pov-mk">${CO().map((k) => { const ch = G.p0[k] ? s.prices[k] / G.p0[k] - 1 : 0; return `<span class="${k === coin ? 'on' : ''}${p.banned[k] ? ' bn' : ''}"><b>${k}</b> <i class="n">${pxc(k, s.prices[k])}</i> <em class="n ${tone(ch)}">${pct(ch)}</em></span>`; }).join('')}</div>` : '';
+    const pr = ps.length ? ps.slice(0, o.rows || 3).map((x) => { const u = E.upnl(x, s.prices[x.coin]); return `<div class="pr"><b class="${x.side === 'long' ? 'up' : 'dn'}">${x.coin} ${sd(x)} ${x.lev}×</b><span class="n">${l.entry} ${pxf(x.coin, x.entry)}</span><span class="n lqx">${l.liq} ${pxf(x.coin, E.liqPrice(x))}</span><span class="n ${tone(u)}">${usdS(u)} · ${pct(u / x.margin)}</span></div>`; }).join('') : `<div class="pr q">${l.none}</div>`;
+    const ch = chart(coin, pid, W, H, { n: o.n || 48, axis: true, marks: true, labels: true, big: true, L: l, title: o.mk ? '' : coin });
+    return `<div class="pov${o.cls ? ' ' + o.cls : ''}">${head}${mk}<div class="pov-ch tv" style="height:${H}px">${ch}${o.lock ? `<div class="lock">${esc(o.lock)}</div>` : ''}${stampH(pid)}</div><div class="pov-ps">${pr}</div><div class="pov-ac"><span>${l.eq} <b class="n">${usd(r.equity)}</b> <em class="n ${tone(r.roi)}">${pct(r.roi)}</em></span><span>${l.cash} <b class="n">${usd(p.cash)}</b></span>${items(p)}${bans(p)}</div>${o.bar || ''}</div>`;
+  };
+
+  // 전체 화면: 모든 선수의 화면을 한꺼번에
+  const gridScene = () => {
+    const ids = c.rounds ? s.order.filter((id) => s.players[id].out == null) : s.order;
+    const n = ids.length, cols = n <= 4 ? 2 : n <= 6 ? 3 : 4, rws = Math.ceil(n / cols), gh = T ? 506 : 552;
+    const cellH = (gh - (rws - 1) * 12) / rws, cellW = (1208 - (cols - 1) * 12) / cols, chH = Math.max(80, Math.round(cellH - (n <= 2 ? 190 : 150)));
+    const cell = (id) => {
+      const p = s.players[id], r = rows.find((x) => x.id === id), coin = focusCoin(p), ps = Object.values(p.pos);
+      return `<div class="g-cell${r.rank === 1 ? ' lead' : ''}"><div class="g-h"><span class="g-rk">${r.rank}</span><b>${esc(nm(p))}</b>${tag(p) ? `<small>${esc(tag(p))}</small>` : ''}<span class="n g-eq">${usd(r.equity)}</span><em class="n ${tone(r.roi)}">${pct(r.roi)}</em></div><div class="g-ch tv">${chart(coin, id, Math.round(cellW - 20), chH, { n: n <= 2 ? 60 : 36, marks: true, big: true, title: coin })}${stampH(id)}</div><div class="g-ps">${ps.length ? ps.slice(0, 2).map((x) => { const u = E.upnl(x, s.prices[x.coin]); return `<div><b class="${x.side === 'long' ? 'up' : 'dn'}">${x.coin} ${sd(x)} ${x.lev}×</b> <span class="n">${pxc(x.coin, x.entry)}</span> <span class="n ${tone(u)}">${usdS(u)}</span></div>`; }).join('') : `<div class="q">${l.none}</div>`}</div><div class="g-it">${items(p)}${bans(p)}</div></div>`;
+    };
+    const strip = T ? `<div class="g-teams">${T.map((t) => `<span><b>${t.rank}. ${esc(lang === 'en' ? TEN[t.team] || t.team : t.team)}</b> <i class="n">${usd(t.equity)}</i> <em class="n ${tone(t.roi)}">${pct(t.roi)}</em></span>`).join('')}</div>` : '';
+    return `<div class="s-main sgm">${strip}<div class="g-grid" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${ids.map(cell).join('')}</div></div>`;
+  };
+
+  // 선수 화면: 한 선수의 포지션 화면을 크게, 오른쪽에 순위
+  const povScene = () => {
+    const cp = s.players[cam.pid] || s.players[rows[0].id], now = performance.now();
+    const prog = cam.mode === 'auto' && s.status === 'running' ? Math.min(1, (now - cam.at) / cam.dur) : 0;
+    const why = cam.why && cam.why !== 'auto' ? WHYC[lang][cam.why] || '' : '';
+    const leftH = screen(cp.id, 728, 290, { badge: l.pov, mk: true, n: 48, why, whyK: cam.why, bar: prog ? `<div class="pov-bar"><i style="width:${(prog * 100).toFixed(1)}%"></i></div>` : '' });
+    const cl = `<ol class="s-cl${rows.length > 6 ? ' t8' : ''}">${rows.map((r, i) => { const p = s.players[r.id]; return `<li class="${r.id === cp.id ? 'cam' : ''}${r.out != null ? ' outp' : ''}${keepN && i === keepN - 1 && alive.length > keepN ? ' cut' : ''}"><span class="n">${r.rank}</span><b>${esc(nm(p))}${p.team ? `<small>${esc(tag(p))}</small>` : r.out != null ? `<small>${r.out + 1}R ${lang === 'en' ? 'out' : '탈락'}</small>` : ''}</b><span class="n">${usd(r.equity)}</span><em class="n ${tone(r.roi)}">${pct(r.roi)}</em></li>`; }).join('')}</ol>`;
+    return `<div class="s-main pv">${leftH}<div class="s-side">${cl}${T ? `<div class="s-card"><h4>${l.teams}</h4>${teamRows}</div>` : alertC || feedC}</div></div>`;
+  };
+
+  // 경기 지표: 평가자산 레이스와 긴장을 만드는 숫자들
+  const statsScene = () => {
+    const z = tension(), ls = z.lg + z.sh ? z.lg / (z.lg + z.sh) : 0.5, dg = z.danger ? s.players[z.danger.id] : null, mv = z.mover ? s.players[z.mover.id] : null;
+    const tile = (h, big, sub, cls) => `<div class="st-t"><h4>${h}</h4><b class="n ${cls || ''}">${big}</b><span>${sub}</span></div>`;
+    const tiles = [
+      tile(l.gap, usd(z.gap), rows.length > 1 ? `${esc(nm(s.players[rows[0].id]))} · ${esc(nm(s.players[rows[1].id]))}` : ''),
+      `<div class="st-t"><h4>${l.ls}</h4><b class="n">${Math.round(ls * 100)} : ${Math.round(100 - ls * 100)}</b><div class="st-bar"><i style="width:${(ls * 100).toFixed(1)}%"></i></div><span>${l.open} ${usdK(z.lg + z.sh)}</span></div>`,
+      tile(l.danger, dg ? fmt(z.danger.d * 100, 2) + '%' : '—', dg ? `${esc(nm(dg))} · ${z.danger.x.coin} ${sd(z.danger.x)} ${z.danger.x.lev}×` : l.none, dg && z.danger.d < 0.01 ? 'dn' : ''),
+      tile(l.mover, mv ? usdS(z.mover.d) : '—', mv ? esc(nm(mv)) : '', mv ? tone(z.mover.d) : ''),
+      tile(l.avgLev, z.cnt ? Math.round(z.avg) + '×' : '—', `${l.openN} ${z.cnt}`),
+      tile(l.liqItems, `${z.liqs} · ${z.undos + z.bans}`, `${l.undo} ${z.undos} · ${l.ban} ${z.bans}`)
+    ];
+    return `<div class="s-main pv"><div class="st-race tv"><h4>${l.race}</h4>${race(732, 504, lang)}</div><div class="st-g">${tiles.join('')}</div></div>`;
+  };
+
+  // 아이템전: 코인 밴은 건 선수와 당한 선수 화면을 나란히, 취소권은 되돌린 화면과 전후 평가자산
+  const itemScene = () => {
+    const it = cam.item || cam.lastItem;
+    if (!it || !s.players[it.pid] || !it.x) {
+      const has = (p, k) => (!p.items[k] ? `<span class="no">${l.noItem}</span>` : p.used[k] >= p.items[k] ? `<span class="no">${l[k]} ${l.used}</span>` : `<b>${l[k]} ${l.ready}</b>`);
+      return `<div class="s-main itm"><div class="it-ban"><span>${l.itemBattle}</span><b>${l.itemNone}</b></div><ol class="it-tab">${rows.map((r) => { const p = s.players[r.id]; return `<li><b>${r.rank}. ${esc(nm(p))}</b>${has(p, 'undo')}${has(p, 'ban')}<span>${Object.keys(p.banned).length ? l.blocked + ' ' + Object.keys(p.banned).join(', ') : ''}</span></li>`; }).join('')}</ol></div>`;
+    }
+    const a = s.players[it.pid], x = it.x;
+    if (it.kind === 'ban' && s.players[x.target]) {
+      const tg = s.players[x.target];
+      return `<div class="s-main itm"><div class="it-ban k-ban"><span>${l.banN}</span><b>${esc(nm(a))} → ${esc(nm(tg))} · ${x.coin}</b><small>${l.banT}</small></div><div class="dv-g">${screen(a.id, 560, 250, { badge: l.by, cls: 'a', n: 40, rows: 2 })}${screen(tg.id, 560, 250, { badge: l.target, cls: 'b', coin: x.coin, n: 40, rows: 2, lock: lang === 'en' ? `${x.coin} banned` : `${x.coin} 막힘` })}</div></div>`;
+    }
+    return `<div class="s-main itm"><div class="it-ban k-undo"><span>${l.undoN}</span><b>${esc(nm(a))} · ${x.coin} ${x.side === 'long' ? l.long : l.short} ${x.lev}× ${x.k === 'open' ? l.openW : l.closeW}</b><small>${l.undoT2}</small></div><div class="it-u">${screen(a.id, 728, 250, { badge: l.pov, coin: x.coin, n: 48, rows: 2 })}<div class="s-card it-ba"><h4>${l.before}</h4><b>${usd(x.e0)}</b><h4>${l.after}</h4><b>${usd(x.e1)}</b><span class="n ${tone(x.e1 - x.e0)}">${usdS(x.e1 - x.e0)}</span><p>${l.undoT}</p></div></div></div>`;
+  };
+
+  // 순위표: 모든 선수의 포지션과 아이템을 한 줄씩
+  const boardScene = () => {
+    let main;
+    if (c.type === 'duel') {
+      const [a, b] = s.order.map((id) => s.players[id]);
+      const ea = E.equity(s, a), eb = E.equity(s, b), share = ea / Math.max(1, ea + eb);
+      const pan = (p, e, cl) => { const roi = (e - p.start) / p.start, ps = Object.values(p.pos); return `<div class="s-pl ${cl}"><div class="nm">${esc(nm(p))} <span class="rl">${esc(tag(p))}</span></div><div class="eq n">${usd(e)}</div><div class="rr n ${tone(roi)}">${pct(roi)}</div><div class="ps">${ps.length ? ps.map((x) => { const u = E.upnl(x, s.prices[x.coin]); return `<div><span class="${x.side === 'long' ? 'up' : 'dn'}">${x.coin} ${sd(x)} ${x.lev}×</span> · <span class="n">${pxc(x.coin, x.entry)}</span> · <span class="n ${tone(u)}">${usdS(u)}</span></div>`; }).join('') : `<div class="ch q">${l.none}</div>`}</div><div class="s-l1">${items(p)}${bans(p)}</div></div>`; };
+      main = `<div class="s-duel">${pan(a, ea, 'a')}${pan(b, eb, 'b')}<div class="s-tug"><i style="width:${(share * 100).toFixed(1)}%"></i><span>${(share * 100).toFixed(1)}% : ${(100 - share * 100).toFixed(1)}%</span></div><div class="s-dc">${duelChart(a.id, b.id, a.start)}</div></div>`;
+    } else {
+      main = `<ol class="s-lb"${rows.length > 6 ? ' style="gap:5px"' : ''}>${rows.map((r, i) => { const p = s.players[r.id]; return `<li class="s-row${i === 0 ? ' first' : ''}${r.out != null ? ' outp' : ''}${keepN && i === keepN - 1 && alive.length > keepN ? ' cut' : ''}"${rows.length > 6 ? ' style="height:54px"' : ''}><span class="s-rk">${r.rank}</span><div><div class="s-l1"><span class="s-nm">${esc(nm(p))}</span>${tag(p) ? `<span class="s-tg">${esc(tag(p))}</span>` : ''}${outTag(r)}${items(p)}${bans(p)}</div><div class="s-l2">${posc(p) || `<span class="ch q">${l.none}</span>`}</div></div><div class="s-eq"><b>${usd(r.equity)}</b><span class="${tone(r.roi)}">${pct(r.roi)}</span></div>${spark(r.id, r.start)}</li>`; }).join('')}</ol>`;
+    }
+    const gapC = rows.length > 1 ? `<div class="s-card"><h4>${l.gap}</h4><div class="s-gap"><b>${usd(rows[0].equity - rows[1].equity)}</b><span>${esc(nm(s.players[rows[0].id]))} · ${esc(nm(s.players[rows[1].id]))}</span></div></div>` : '';
+    const pxC = `<div class="s-card"><h4>${l.px}</h4>${CO().map((k) => { const ch = G.p0[k] ? s.prices[k] / G.p0[k] - 1 : 0; const tg = (s.x2.state === 'on' && k === s.x2.coin ? `<i>${s.x2.mult}×</i>` : '') + (s.x500on && k === c.x500.coin ? '<i>500×</i>' : ''); return `<div class="s-px"><b>${k}</b><span>${tg}</span><span class="n">${pxf(k, s.prices[k])}</span><em class="n ${tone(ch)}">${pct(ch)}</em></div>`; }).join('')}</div>`;
+    const first = T ? `<div class="s-card"><h4>${l.teams}</h4>${teamRows}</div>` : alertC || gapC;
+    const last = T && alertC ? alertC : feedC;
+    return `<div class="s-main">${main}<div class="s-side">${first}${pxC}${last}</div></div>`;
+  };
+
+  // 라운드 결과: 1라운드 8명 → 2라운드 4명 → 3라운드 2명 → 우승, 다음 라운드 안내
+  const roundScene = () => {
+    if (!c.rounds) return boardScene();
+    const R = c.rounds, ri = E.roundInfo(s), cur = rows.filter((r) => r.out == null);
+    const box = (id, rk, roi, cls, x) => { const p = s.players[id]; return `<div class="rb-p ${cls}"><span class="n">${rk}</span><b>${esc(nm(p))}</b><em class="n ${tone(roi)}">${pct(roi)}</em>${x ? `<span class="x">${x}</span>` : ''}</div>`; };
+    const tbd = (k) => Array.from({ length: k }, () => `<div class="rb-p tbd"><span></span><b>${l.tbd}</b><em></em></div>`).join('');
+    const cols = R.map((rd, i) => {
+      const done = s.rounds[i], h = `<h4>${esc(lang === 'en' ? rd.en : rd.ko)} · ${rd.min}${lang === 'en' ? 'm' : '분'} · ${rd.lev}×${rd.hot ? ' · ' + l.hot + ' ×' + rd.hot : ''}</h4>`;
+      if (done) return `<div class="rb-col">${h}${done.rows.map((x) => box(x.id, x.rank, x.roi, x.keep ? 'ok' : 'outp', x.keep ? '' : lang === 'en' ? 'OUT' : '탈락')).join('')}</div>`;
+      if (i === s.round && s.status !== 'setup') return `<div class="rb-col">${h}${cur.map((x, j) => box(x.id, j + 1, x.roi, j < rd.keep ? 'ok' : '')).join('')}</div>`;
+      return `<div class="rb-col">${h}${tbd(i === 0 ? s.order.length : R[i - 1].keep)}</div>`;
+    }).join('');
+    const ch = s.status === 'ended' && rows[0] ? `<div class="rb-p champ"><span class="n">1</span><b>${esc(nm(s.players[rows[0].id]))}</b><em class="n">${l.champ}</em></div>` : tbd(1);
+    const last = s.rounds[s.rounds.length - 1];
+    const head = s.status === 'ended' ? `<div class="rb-head"><b>${l.champ1}</b><span>${esc(nm(s.players[rows[0].id]))}</span></div>` : s.status === 'break' && last ? `<div class="rb-head"><b>${esc(lang === 'en' ? R[last.r].en : R[last.r].ko)} · ${l.recap}</b><span>${lang === 'en' ? `${last.rows.filter((x) => x.keep).length} survive · ${last.rows.filter((x) => !x.keep).length} out` : `${last.rows.filter((x) => x.keep).length}명 생존 · ${last.rows.filter((x) => !x.keep).length}명 탈락`}</span></div>` : `<div class="rb-head"><b>${esc(mlabel(lang))}</b><span>${esc(subl(lang))}</span></div>`;
+    const nx = ri.next && s.status === 'break' ? `<div class="rb-next"><span>${l.nextR}</span>${esc(lang === 'en' ? ri.next.en : ri.next.ko)} · ${ri.next.min}${lang === 'en' ? ' min' : '분'} · ${l.upto} ${ri.next.lev}×${ri.next.hot ? ` · ${l.hot} ${esc(c.x2.coin)} ×${ri.next.hot}` : ''}${ri.next.x500 ? ` · ${l.x500} ${esc(c.x500.coin)} ${c.eventLev}×` : ''} · ${LIVE ? l.wait2 : left(BRK - G.brk) + ' ' + l.starts}</div>` : `<div class="rb-next"><span>${lang === 'en' ? 'Rule' : '규칙'}</span>${lang === 'en' ? 'Same capital every round · bottom half goes home' : '라운드마다 같은 자본으로 새 출발 · 아래 절반은 탈락'}</div>`;
+    return `<div class="s-main rnd">${head}<div class="rb-cols">${cols}<div class="rb-col"><h4>${l.champ}</h4>${ch}</div></div>${nx}</div>`;
+  };
+
+  const scene = s.status === 'setup' && cam.mode === 'auto' ? 'grid' : s.status === 'break' && cam.mode === 'auto' ? 'round' : cam.scene === 'round' && !c.rounds ? 'board' : cam.scene;
+  const body = scene === 'grid' ? gridScene() : scene === 'pov' ? povScene() : scene === 'stats' ? statsScene() : scene === 'item' ? itemScene() : scene === 'round' ? roundScene() : boardScene();
+  const foot = lang === 'en' ? `Max ${c.baseLev}× · fee ${(c.feeRate * 100).toFixed(3)}% · fills on the order book · ${SCN.en[scene]}` : `최대 ${c.baseLev}배 · 수수료 ${(c.feeRate * 100).toFixed(3)}% · 호가 기준 체결 · 평가자산 순위 · ${SCN.ko[scene]}`;
+  let ov = '';
+  if (s.status === 'ended' || s.status === 'aborted') {
+    const done = s.status === 'ended';
+    ov = `<div class="s-res"><h2>${done ? l.final : l.stopped}</h2><ol${rows.length > 6 ? ' style="gap:5px"' : ''}>${rows.map((r) => { const p = s.players[r.id], badge = !done ? '' : c.rounds ? (r.rank === 1 ? l.champ : r.rank === 2 ? l.runner : `${r.out + 1}${lang === 'en' ? 'R out' : 'R 탈락'}`) : c.type === 'final' ? (r.rank === 1 ? l.champ : '') : r.adv ? l.adv : ''; return `<li class="${badge ? 'adv' : ''}"><span class="s-rk">${r.rank}</span><b>${esc(nm(p))}${tag(p) ? ` <small>${esc(tag(p))}</small>` : ''}</b><span class="n">${usd(r.equity)}</span><em class="n ${tone(r.roi)}">${pct(r.roi)}</em>${badge ? `<i>${badge}</i>` : '<span></span>'}</li>`; }).join('')}</ol>${T ? `<div class="s-card"><h4>${l.teams}</h4>${teamRows}</div>` : `<div class="s-card"><h4>${l.why}</h4><p class="s-why">${l.whyT}</p></div>`}</div>`;
+  }
+  const tagR = LIVE ? `${l.live} · ${esc(LIVE.venue || '')}${G.conn ? '' : ' · ⚠'}` : l.demo;
+  $('#stage').innerHTML = `${top}${body}<div class="s-foot">${esc(foot)}</div><div class="s-demo">${tagR}</div>${ov}`;
+}
+
+function fit() {
+  const w = $('#bwrap'), b = $('#bbox'), fs = document.fullscreenElement === w;
+  const k = fs || document.body.classList.contains('obs') ? Math.min(innerWidth / 1280, innerHeight / 720) : Math.max(0.5, w.clientWidth / 1280);
+  b.style.width = 1280 * k + 'px';
+  b.style.height = 720 * k + 'px';
+  $('#stage').style.transform = `scale(${k})`;
+}
+
+function renderBoard() {
+  const s = G.s, c = s.cfg, ev = evInfo('ko');
+  $('#board').innerHTML = `<div class="bm"><b>${esc(mlabel('ko'))}</b><span>${STAT.ko[s.status]} · ${mmss(s.t)} / ${mmss(c.durationMs)}</span></div><div class="bc" aria-label="남은 시간">${s.status === 'break' ? (LIVE ? '--:--' : left(BRK - G.brk)) : left(c.durationMs - s.t)}</div>${ev ? `<div class="be${ev.on ? ' on' : ''}">${esc(ev.t)}</div>` : ''}`;
+  const t = { setup: '시작', running: '일시정지', paused: '재개', ended: '재경기', aborted: '재경기', break: '다음 라운드' }[s.status], b = $('#play');
+  if (b.textContent !== t) b.textContent = t;
+  for (const x of $$('#speed button')) x.setAttribute('aria-pressed', String(+x.dataset.sp === G.speed));
+}
+
+const itemTxt = (p) => [p.items.undo ? `취소권 ${p.used.undo >= p.items.undo ? '씀' : '있음'}` : '', p.items.ban ? `밴 ${p.used.ban >= p.items.ban ? '씀' : '있음'}` : ''].filter(Boolean).join(' · ') || '—';
+const bookTxt = (f) => (f.lv ? ` · 호가 ${f.lv}단계${f.part ? ' · 일부 체결' : ''}` : '');
+const fillText = (f) => { const t = f.k === 'open' ? `${f.coin} ${sideKo(f.side)} ${f.lev}× 진입 · 증거금 ${usd(f.margin)}${bookTxt(f)}` : f.k === 'close' ? `${f.coin} ${sideKo(f.side)} 청산${bookTxt(f)}` : f.k === 'liq' ? `${f.coin} ${sideKo(f.side)} ${f.lev}× 강제청산` : f.k === 'settle' ? `${f.coin} ${sideKo(f.side)} 라운드 정산` : `거래 취소권 · ${f.coin}`; return f.undone ? t + ' · 취소됨' : t; };
+
+function buildAdmin() {
+  const s = G.s, c = s.cfg, setup = s.status === 'setup', pl = s.order.map((id) => s.players[id]), v = s.vote || [];
+  const coinOpts = (sel, skip) => CO().map((k) => `<option value="${k}"${k === sel ? ' selected' : ''}${skip && skip.includes(k) ? ' disabled' : ''}>${k}</option>`).join('');
+  const pOpts = (sel) => '<option value="">고르기</option>' + pl.map((p) => `<option value="${p.id}"${p.id === sel ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
+  const off = (x) => (x ? '' : ' disabled');
+  let h = `<div class="card"><h3>새 경기 만들기</h3>
+<div class="f"><label for="aty">경기</label><select id="aty">${Object.entries(E.PRESETS).map(([k, x]) => `<option value="${k}"${k === c.type ? ' selected' : ''}>${x.ko}</option>`).join('')}</select></div>
+<div class="f2"><div class="f"><label for="amin">시간(분)</label><input id="amin" type="number" inputmode="numeric" min="2" max="60" value="${c.durationMs / 60000}"></div><div class="f"><label for="alev">기본 최대 배율</label><input id="alev" type="number" inputmode="numeric" min="1" max="125" value="${c.baseLev}"></div></div>
+<div class="f"><label for="acap">선수별 시작 자본($)</label><input id="acap" type="number" inputmode="numeric" min="1000" step="1000" value="${c.startCapital}"></div>
+<button type="button" id="anew" class="pri">새 경기 만들기</button><p class="hint">지금 경기는 심판석 기록에 남기고, 같은 시세에서 새 경기를 준비 상태로 열어요. 생존전은 시간·배율 칸 대신 라운드 설정(8·6·6분, 20·50·100배)을 따라요.</p></div>`;
+  h += `<div class="card"><h3>진행</h3><div class="btns">${[['start', '시작'], ['pause', '일시정지'], ['resume', '재개'], ...(c.rounds ? [['next', '다음 라운드']] : []), ['end', c.rounds ? '이번 라운드 종료' : '지금 종료'], ['abort', '중단'], ['rematch', '재경기']].map(([k, t]) => `<button type="button" data-a="${k}">${t}</button>`).join('')}</div><p class="hint" id="a-st"></p><p class="hint">중단은 기록을 남기고 멈춰요. 재경기는 같은 설정·팬 투표·사전 밴으로 새로 열어요.</p></div>`;
+  h += `<div class="card"><h3>이벤트</h3>
+<div class="ev"><div><b>${c.rounds ? '핫마켓' : '손익 2배'}</b><p>${c.rounds ? `이번 라운드${c.x2.on ? ` 내내 정한 코인 손익 ×${c.x2.mult}` : '는 핫마켓 없음'} · 라운드 사이에 다음 라운드 코인을 골라요` : `${mmss(c.x2.atMs)}부터 2분 · 정한 코인의 가격 변동 손익을 한 번 더 더해요${c.x2.fixed ? ' · 파이널은 타이틀 파트너 코인 고정' : ''}`}</p></div><label class="sw"><input type="checkbox" id="ax2on"${c.x2.on ? ' checked' : ''}${off(s.x2.state === 'idle')}>켜기</label>
+<div class="ctrl"><select id="ax2c" aria-label="손익 2배 코인"${off(s.x2.state === 'idle' && !c.x2.fixed)}>${coinOpts(c.x2.coin)}</select><button type="button" id="ax2go"${off(s.status === 'running' && s.x2.state === 'idle')}>지금 실행</button></div><p class="hint" id="ax2st"></p></div>
+<div class="ev"><div><b>500배</b><p>${c.rounds && !c.x500.on ? '이번 라운드는 없음 · 3라운드 데스매치 마지막 2분에 열려요' : `마지막 2분 · 정한 코인만 최대 ${c.eventLev}배, 나머지는 ${c.baseLev}배`}</p></div><label class="sw"><input type="checkbox" id="ax5on"${c.x500.on ? ' checked' : ''}${off(!s.x500on)}>켜기</label>
+<div class="ctrl"><select id="ax5c" aria-label="500배 코인"${off(!s.x500on)}>${coinOpts(c.x500.coin)}</select></div><p class="hint" id="ax5st"></p></div></div>`;
+  if (c.rounds) {
+    const ri = E.roundInfo(s);
+    h += `<div class="card wide"><h3>생존전 라운드</h3><div class="scroll"><table class="stack"><thead><tr><th>라운드</th><th class="num">시간</th><th class="num">남는 인원</th><th class="num">최대 배율</th><th>핫마켓</th><th>500배</th><th>결과</th></tr></thead><tbody>${c.rounds.map((R, i) => { const d = s.rounds[i]; return `<tr${i === s.round ? ' class="me"' : ''}><td><b>${esc(R.ko)}</b>${i === s.round && s.status !== 'ended' ? ' <span class="tag">' + (s.status === 'break' ? '끝남' : '지금') + '</span>' : ''}</td><td class="num">${R.min}분</td><td class="num">${i === 0 ? s.order.length : c.rounds[i - 1].keep} → ${R.keep}</td><td class="num">${R.lev}×</td><td>${R.hot ? '손익 ×' + R.hot : '—'}</td><td>${R.x500 ? '마지막 2분' : '—'}</td><td>${d ? d.rows.map((x) => `${x.keep ? '' : '<s>'}${esc(s.players[x.id].name)}${x.keep ? '' : '</s>'}`).join(' · ') : '—'}</td></tr>`; }).join('')}</tbody></table></div>
+<p class="hint">${s.status === 'break' ? `라운드 사이예요. 다음은 ${esc(ri.next ? ri.next.ko : '')}. 핫마켓·500배 코인을 위 이벤트 칸에서 고른 뒤 '다음 라운드'를 눌러요.` : '라운드 끝 평가자산 순으로 아래 절반이 탈락해요. 살아남은 선수는 다음 라운드를 같은 자본으로 시작해요.'}</p>${LIVE ? '' : `<label class="sw"><input type="checkbox" id="aauto"${G.autoNext ? ' checked' : ''}>데모: 라운드 사이 15초 뒤 자동 시작</label>`}</div>`;
+  }
+  if (c.items === 'vote') h += `<div class="card"><h3>팬 투표 결과 넣기</h3><p class="hint">투표는 밖에서 집계하고 결과만 넣어요. 1위 시작 자본 +$10,000, 2위 거래 취소권, 3위 코인 밴이에요.</p>
+<div class="f3">${[0, 1, 2].map((i) => `<div class="f"><label for="av${i}">${i + 1}위</label><select id="av${i}"${off(setup)}>${pOpts(v[i])}</select></div>`).join('')}</div>
+<button type="button" id="avote"${off(setup)}>반영하기</button>${v.length ? `<p class="hint">반영됨: ${v.map((id, i) => `${i + 1}위 ${esc(s.players[id].name)}`).join(' · ')}</p>` : ''}</div>`;
+  if (c.type === 'duel') h += `<div class="card"><h3>1대1 경기 전 코인 밴</h3><p class="hint">각자 상대의 코인 하나를 경기 끝까지 막아요. 손익 2배·500배 코인은 막을 수 없어요.</p>${pl.map((p) => { const o = pl.find((q) => q.id !== p.id), done = p.used.ban >= p.items.ban, mine = Object.keys(o.banned).find((k) => o.banned[k] === p.id); return `<div class="ev"><div><b>${esc(p.name)}</b><p>${esc(o.name)}에게 막을 코인${mine ? ' · ' + mine + ' 막음' : ''}</p></div><div class="ctrl"><select id="adb-${p.id}" aria-label="${esc(p.name)}가 막을 코인"${off(setup && !done)}>${coinOpts(null, [c.x2.coin, c.x500.coin])}</select><button type="button" data-dban="${p.id}"${off(setup && !done)}>밴 적용</button></div></div>`; }).join('')}</div>`;
+  const itSel = (p, k) => `<select data-it="${p.id}:${k}" aria-label="${esc(p.name)} ${k === 'undo' ? '거래 취소권' : '코인 밴'}"${off(s.status !== 'ended' && s.status !== 'aborted')}><option value="0"${p.items[k] ? '' : ' selected'}>없음</option><option value="1"${p.items[k] ? ' selected' : ''}>1개${p.used[k] ? ' · 씀' : ''}</option></select>`;
+  h += `<div class="card wide"><h3>방송 연출</h3><div class="btns"><div class="sg" role="group" aria-label="방송 장면">${[['auto', '자동 연출'], ['grid', '전체'], ['pov', '선수'], ['stats', '지표'], ['item', '아이템전'], ['board', '순위표']].map(([k, t]) => `<button type="button" data-scene="${k}">${t}</button>`).join('')}</div><button type="button" data-camstep="-1" aria-label="이전 선수">◀</button><button type="button" data-camstep="1" aria-label="다음 선수">▶</button></div><p class="hint camst" data-camst></p><p class="hint">아래는 선수 화면을 모두 모아 본 칸이에요. 카드를 누르면 그 선수 화면을 방송에 고정하고, 자동 연출을 누르면 다시 돌아가요.</p><div class="mv" id="a-mv"></div></div>`;
+  h += `<div class="card wide"><h3>선수와 팀</h3><div class="scroll"><table class="stack"><thead><tr><th>이름</th><th>영문 이름</th>${c.teams ? '<th>팀</th>' : ''}<th>시작 자본</th><th>거래 취소권</th><th>코인 밴</th><th>조종</th></tr></thead><tbody>${pl.map((p) => `<tr><td><input data-nm="${p.id}:name" value="${esc(p.name)}" aria-label="이름"${off(setup)}></td><td><input data-nm="${p.id}:en" value="${esc(p.en)}" aria-label="영문 이름"${off(setup)}></td>${c.teams ? `<td><select data-team="${p.id}" aria-label="팀"${off(setup)}>${TEAMS.map((t) => `<option${t[0] === p.team ? ' selected' : ''}>${t[0]}</option>`).join('')}</select></td>` : ''}<td><input data-cap="${p.id}" type="number" inputmode="numeric" min="1000" step="1000" value="${p.base}" aria-label="시작 자본"${off(setup)}>${p.bonus ? `<small class="hint">팬 투표 +$${fmt(p.bonus)}</small>` : ''}</td><td>${itSel(p, 'undo')}</td><td>${itSel(p, 'ban')}</td><td>${LIVE ? (LIVE.bots ? '봇(리허설)' : '사람') : `<button type="button" data-ctl="${p.id}">${isHuman(p.id) ? '사람 → 봇' : '봇 → 사람'}</button>`}</td></tr>`).join('')}</tbody></table></div><p class="hint">이름·팀·시작 자본은 경기 전에만 바꿔요. 아이템은 경기 중에도 켜고 끌 수 있어요.</p></div>`;
+  h += `<div class="card wide"><h3>모니터링</h3><div class="scroll" id="a-mon"></div></div><div class="card wide"><h3>이벤트 기록</h3><div class="log" id="a-log"></div></div>`;
+  $('#ag').innerHTML = h;
+}
+
+function renderAdmin() {
+  const s = G.s, c = s.cfg, st = s.status;
+  const key = [G.round, st, s.round, s.x2.state, s.x500on, c.x2.on, c.x500.on, c.x2.coin, c.x500.coin, G.autoNext, JSON.stringify(s.vote), s.order.map((id) => { const p = s.players[id]; return [p.items.undo, p.items.ban, p.used.undo, p.used.ban, Object.keys(p.banned).join(''), isHuman(id) ? 1 : 0, p.team, p.base, p.bonus, p.out].join(','); }).join(';')].join('|');
+  if (G.keys.admin !== key) { buildAdmin(); G.keys.admin = key; }
+  const can = { start: st === 'setup', pause: st === 'running', resume: st === 'paused', next: st === 'break', end: st === 'running' || st === 'paused', abort: st === 'running' || st === 'paused' || st === 'break', rematch: st !== 'setup' };
+  for (const b of $$('#ag [data-a]')) b.disabled = !can[b.dataset.a];
+  $('#a-st').textContent = `${c.rounds ? c.rounds[s.round].ko + ' · ' : ''}${STAT.ko[st]} · ${mmss(s.t)} / ${mmss(c.durationMs)} · 입력 기록 ${fmt(s.log.length)}건${LIVE && G.feed ? ' · 시세 ' + feedTxt() : ''}`;
+  $('#ax2st').textContent = s.x2.state === 'on' ? `진행 중 · ${s.x2.coin} · ${left(s.x2.endT - s.t)} 남음` : s.x2.state === 'done' ? `끝남 · ${s.x2.coin}` : c.x2.on ? `대기 · ${mmss(c.x2.atMs)}에 ${c.x2.coin}로 자동 시작` : '꺼짐 · 지금 실행으로만 시작해요';
+  $('#ax5st').textContent = s.x500on ? `진행 중 · ${c.x500.coin} 최대 ${c.eventLev}배` : c.x500.on ? `대기 · ${mmss(c.durationMs - c.x500.windowMs)}에 ${c.x500.coin}로 자동 시작` : '꺼짐';
+  const rows = E.standings(s);
+  $('#a-mon').innerHTML = `<table class="stack"><thead><tr><th class="num">순위</th><th>선수</th><th class="num">평가자산</th><th class="num">수익률</th><th class="num">증거금 사용</th><th>포지션</th><th>아이템</th><th>살펴볼 것</th></tr></thead><tbody>${rows.map((r) => {
+    const p = s.players[r.id], ps = Object.values(p.pos), m = ps.reduce((a, x) => a + x.margin, 0), w = [];
+    if (ps.length && p.cash < p.start * 0.05) w.push('잔고 바닥');
+    if (p.liqs >= 2) w.push(`강제청산 ${p.liqs}회`);
+    if (ps.some((x) => x.lev >= 100)) w.push('100배 이상 보유');
+    if (r.roi <= -0.3) w.push('−30% 아래');
+    if (p.out != null) w.push(`${p.out + 1}라운드 탈락`);
+    return `<tr><td class="num">${r.rank}</td><td>${esc(p.name)}${isHuman(r.id) ? ' <span class="tag">사람</span>' : ''}</td><td class="num">${usd(r.equity)}</td><td class="num ${tone(r.roi)}">${pct(r.roi)}</td><td class="num">${r.equity > 0 ? Math.round((m / r.equity) * 100) : 0}%</td><td>${ps.map((x) => `${x.coin} ${sideKo(x.side)} ${x.lev}×`).join(', ') || '—'}</td><td>${itemTxt(p)}</td><td class="warn">${w.join(' · ')}</td></tr>`;
+  }).join('')}</tbody></table>`;
+  $('#a-log').innerHTML = s.notes.slice(-40).reverse().map((n) => `<p><time>${mmss(n.t)}</time>${esc(n.ko)}</p>`).join('') || '<p class="hint">아직 기록이 없어요.</p>';
+  renderMV();
+}
+
+function buildPlayer() {
+  const s = G.s, hm = isHuman(G.me), others = s.order.filter((id) => id !== G.me);
+  if (!others.includes(G.ib.target)) G.ib.target = others[0];
+  if (LIVE) { $('#pv-top').innerHTML = `<b>${esc(s.players[G.me].name)} 선수 좌석</b><span class="hint">이 화면은 이 좌석 전용이에요. 주문은 운영 서버가 그 순간 호가로 체결해요.</span>`; }
+  else $('#pv-top').innerHTML = `<label for="pvsel">선수 화면</label><select id="pvsel">${s.order.map((id) => `<option value="${id}"${id === G.me ? ' selected' : ''}>${esc(s.players[id].name)} · ${isHuman(id) ? '사람' : '봇'}</option>`).join('')}</select><button type="button" id="pvctl" class="${hm ? '' : 'pri'}">${hm ? '봇에게 돌려주기' : '직접 조종하기'}</button><span class="hint">${hm ? '지금 이 선수는 직접 조종해요.' : '지금은 봇이 조종해요. 주문을 넣으면 직접 조종으로 바뀌어요.'}</span>`;
+  $('#t-mk').innerHTML = CO().map((k) => `<button type="button" data-coin="${k}"><b>${k}</b><span data-px></span><small data-cl></small></button>`).join('');
+  $('#of').innerHTML = `<h3 id="ofh"></h3><div class="seg2"><button type="button" data-side="long">롱</button><button type="button" data-side="short">숏</button></div>
+<label class="lb" for="ofm">증거금($)</label><input id="ofm" type="number" inputmode="decimal" min="1" step="100" value="${G.of.margin}">
+<div class="qk">${[['.1', '10%'], ['.25', '25%'], ['.5', '50%'], ['1', '최대']].map(([q, t]) => `<button type="button" data-q="${q}">${t}</button>`).join('')}</div>
+<label class="lb" for="ofl">레버리지 <b id="oflv"></b> <small id="oflm"></small></label><input id="ofl" type="range" min="1" max="${E.maxLev(s, G.of.coin)}" step="1" value="${G.of.lev}">
+<p class="est" id="ofe"></p><button class="go" id="ofgo" type="submit"></button>`;
+  $('#pv-items').innerHTML = `<h3>아이템</h3>
+<div class="it"><div><b>거래 취소권</b> <span class="chip" id="iuN"></span><p id="iuD"></p></div><button type="button" id="iuGo">쓰기</button></div>
+<div class="it"><div><b>코인 밴</b> <span class="chip" id="ibN"></span><p id="ibH"></p><div class="row"><select id="ibT" aria-label="막을 상대">${others.map((id) => `<option value="${id}"${id === G.ib.target ? ' selected' : ''}>${esc(s.players[id].name)}</option>`).join('')}</select><select id="ibC" aria-label="막을 코인">${CO().map((k) => `<option${k === G.ib.coin ? ' selected' : ''}>${k}</option>`).join('')}</select></div></div><button type="button" id="ibGo">밴 걸기</button></div>
+<div class="it"><div><b>내게 막힌 코인</b><div id="pv-blk"></div></div></div>`;
+}
+
+function updOF() {
+  const s = G.s, p = s.players[G.me], c = s.cfg, f = G.of, r = $('#ofl');
+  if (!r) return;
+  for (const b of $$('#t-mk button')) {
+    const k = b.dataset.coin, bn = !!p.banned[k], ch = G.p0[k] ? s.prices[k] / G.p0[k] - 1 : 0;
+    b.setAttribute('aria-pressed', String(k === f.coin));
+    b.classList.toggle('banned', bn);
+    b.querySelector('[data-px]').textContent = pxf(k, s.prices[k]);
+    b.querySelector('[data-cl]').innerHTML = bn ? '밴 · 닫기만' : `<span class="${tone(ch)}">${pct(ch)}</span> · 최대 ${E.maxLev(s, k)}×`;
+  }
+  for (const b of $$('#of [data-side]')) b.setAttribute('aria-pressed', String(b.dataset.side === f.side));
+  const max = E.maxLev(s, f.coin);
+  if (+r.max !== max) r.max = String(max);
+  if (f.lev > max) f.lev = max;
+  if (+r.value !== f.lev) r.value = String(f.lev);
+  $('#ofh').textContent = `${f.coin} 주문 · 시장가`;
+  $('#oflv').textContent = f.lev + '×';
+  $('#oflm').textContent = `최대 ${max}×${s.x500on && f.coin === c.x500.coin ? ' · 마지막 2분' : ''}`;
+  const px = s.prices[f.coin], dir = f.side === 'long' ? 1 : -1, n = (f.margin || 0) * f.lev, cur = p.pos[f.coin];
+  const lv = levelsOf(f.coin, f.side === 'long' ? 'asks' : 'bids'), w = lv && lv.length && n > 0 ? E.walk(lv, f.side === 'long' ? 'buy' : 'sell', { usd: n }, px) : null;
+  let t;
+  if (w && w.q > 0) {
+    const imp = dir * (w.vwap / w.best - 1);
+    t = `예상 평균 체결가 ${pxf(f.coin, w.vwap)} · 최우선 호가보다 ${(imp * 100).toFixed(3)}% · 호가 ${w.used}단계 · 예상 청산가 ${pxf(f.coin, w.vwap * (1 - dir / f.lev))} · 수수료 약 $${fmt(w.n * c.feeRate, 2)}`;
+    if (w.part) t += ` · 보이는 호가는 ${usdK(w.n)}까지라 그만큼만 체결돼요`;
+  } else t = `포지션 ${usd(n)} · 예상 청산가 ${pxf(f.coin, px * (1 - dir / f.lev))} · 수수료 약 $${fmt(n * c.feeRate, 2)}`;
+  if (p.banned[f.coin]) t = `${f.coin} 코인은 밴으로 막혔어요. 열린 포지션은 닫을 수 있어요.`;
+  else if (cur && cur.side !== f.side) t = `${f.coin}에 ${sideKo(cur.side)} 포지션이 있어요. 먼저 닫아 주세요.`;
+  else if (cur) t += ' · 기존 포지션에 더해요';
+  $('#ofe').textContent = t;
+  const go = $('#ofgo');
+  go.className = 'go ' + (f.side === 'long' ? 'l' : 's');
+  go.textContent = `${f.coin} ${sideKo(f.side)} ${f.lev}× 진입`;
+  go.disabled = s.status !== 'running' || p.out != null;
+}
+
+// 호가: 데모는 가짜 호가, 현장용은 서버가 보내 주는 거래소 호가
+function levelsOf(coin, side) {
+  if (LIVE) { const b = G.books && G.books[coin]; return b ? b[side] : null; }
+  return G.F && G.F.levels ? G.F.levels(coin, side) : null;
+}
+
+function renderBook() {
+  const el = $('#t-book');
+  if (!el) return;
+  const s = G.s, coin = G.of.coin, asks = (levelsOf(coin, 'asks') || []).slice(0, 8), bids = (levelsOf(coin, 'bids') || []).slice(0, 8);
+  if (!asks.length || !bids.length) { el.innerHTML = `<h3><span>호가 · ${esc(coin)}</span></h3><p class="ob-n">호가를 기다려요.</p>`; return; }
+  const f = G.of, n = (f.margin || 0) * f.lev, buy = f.side === 'long', w = n > 0 ? E.walk(buy ? asks : bids, buy ? 'buy' : 'sell', { usd: n }, s.prices[coin]) : null, hit = w ? w.used : 0;
+  let ca = 0, cb = 0;
+  const A = asks.map(([p, q]) => (ca += p * q)), B = bids.map(([p, q]) => (cb += p * q)), mx = Math.max(ca, cb, 1);
+  const row = (cls, p, q, cum, on) => `<div class="ob-r ${cls}${on ? ' hit' : ''}"><i style="width:${((cum / mx) * 100).toFixed(1)}%"></i><b>${pxf(coin, p)}</b><span>${usdK(p * q)}</span></div>`;
+  const askH = asks.map((x, i) => row('ob-a', x[0], x[1], A[i], buy && i < hit)).reverse().join('');
+  const bidH = bids.map((x, i) => row('ob-b', x[0], x[1], B[i], !buy && i < hit)).join('');
+  const mid = (asks[0][0] + bids[0][0]) / 2, spr = ((asks[0][0] - bids[0][0]) / mid) * 1e4;
+  el.innerHTML = `<h3><span>호가 · ${esc(coin)}</span><span>금액</span></h3><div class="ob-as">${askH}</div><div class="ob-m"><span>${pxf(coin, mid)}</span><small>스프레드 ${spr.toFixed(1)}bp</small></div><div class="ob-bs">${bidH}</div><p class="ob-n">${buy ? '롱은 위쪽 매도 호가를' : '숏은 아래쪽 매수 호가를'} 가장 좋은 가격부터 채워요. 노란 줄이 지금 주문이 먹을 칸이에요.</p>`;
+}
+
+function renderPlayer() {
+  const s = G.s;
+  if (LIVE && LIVE.seat && !s.players[LIVE.seat]) { $('#t-head').innerHTML = '<div class="t-who"><b>이번 경기에는 이 좌석이 없어요</b><span>운영팀 안내를 기다려 주세요</span></div>'; $('#of').hidden = true; return; }
+  if (!s.players[G.me]) G.me = s.order[0];
+  const key = [G.round, G.me, isHuman(G.me) ? 1 : 0].join('|');
+  if (G.keys.player !== key) { buildPlayer(); G.keys.player = key; }
+  const p = s.players[G.me], c = s.cfg, rows = E.standings(s), me = rows.find((r) => r.id === G.me), sp = E.pnlSplit(s, p), ev = evInfo('ko');
+  const ended = s.status === 'ended' || s.status === 'aborted', ri = E.roundInfo(s), shut = ended || s.status === 'break' || p.out != null;
+  $('#t-head').innerHTML = `<div class="t-who"><b>${esc(p.name)}</b><span>${me.rank}위 / ${rows.length}명</span>${p.team ? `<span>${esc(p.team)} 팀</span>` : ''}${p.role ? `<span>${esc(p.role)}</span>` : ''}<span>${p.out != null ? '탈락' : s.status === 'running' ? '주문 받는 중' : ended ? '주문 마감' : STAT.ko[s.status]}</span>${ri ? `<span class="t-rd${p.out != null ? ' out' : ''}">${p.out != null ? `${p.out + 1}라운드 탈락 · ${p.outRank}위` : `${esc(ri.R.ko)} · ${ri.alive}명 중 ${ri.keep}명 생존`}</span>` : ''}</div>
+<div class="t-kv"><small>평가자산</small><b>${usd(me.equity)}</b></div><div class="t-kv"><small>수익률</small><b class="${tone(me.roi)}">${pct(me.roi)}</b></div><div class="t-kv"><small>주문 가능</small><b>${usd(p.cash)}</b></div><div class="t-kv"><small>실현</small><b class="${tone(sp.realized)}">${usdS(sp.realized)}</b></div><div class="t-kv"><small>미실현</small><b class="${tone(sp.unrealized)}">${usdS(sp.unrealized)}</b></div><div class="t-kv"><small>시작 자본</small><b>${usd(p.start)}${p.bonus ? ' · 투표 +$' + fmt(p.bonus) : ''}</b></div>${p.x2gain ? `<div class="t-kv"><small>2배로 더해진 몫</small><b class="${tone(p.x2gain)}">${usdS(p.x2gain)}</b></div>` : ''}${ev ? `<div class="t-ev${ev.on ? ' on' : ''}">${esc(ev.t)}</div>` : ''}<div class="t-clk">${left(c.durationMs - s.t)}</div>`;
+  const ce = $('#t-chart'), W = ce.clientWidth, H = ce.clientHeight, st = stampFor(G.me, 'ko');
+  ce.innerHTML = chart(G.of.coin, G.me, W, H, { n: W > 760 ? 90 : W > 480 ? 66 : 44, axis: true, marks: true, labels: true, L: L.ko, title: G.of.coin + ' · 5초봉', pad: 34 }) + `<div class="t-over">${LIVE ? '실시간 시세 · ' + esc(LIVE.venue || '') : '가짜 시세(데모)'} · ▲▼ 내 진입 · ● 청산 · ✕ 강제청산 · 주황 음영 ${c.rounds ? '핫마켓' : '손익 2배'} 구간</div>${st ? `<div class="t-stamp k-${st.k}">${esc(st.long)}</div>` : ''}`;
+  const ps = Object.values(p.pos);
+  $('#pv-pos').innerHTML = ps.length ? `<div class="scroll"><table class="stack"><thead><tr><th>코인</th><th>방향</th><th class="num">크기</th><th class="num">진입가</th><th class="num">현재가</th><th class="num">배율</th><th class="num">청산가</th><th class="num">손익</th><th></th></tr></thead><tbody>${ps.map((x) => { const u = E.upnl(x, s.prices[x.coin]); return `<tr><td><b>${x.coin}</b></td><td class="${x.side === 'long' ? 'up' : 'dn'}">${sideKo(x.side)}</td><td class="num">${usd(x.qty * s.prices[x.coin])}</td><td class="num">${pxf(x.coin, x.entry)}</td><td class="num">${pxf(x.coin, s.prices[x.coin])}</td><td class="num">${x.lev}×</td><td class="num">${pxf(x.coin, E.liqPrice(x))}</td><td class="num ${tone(u)}">${usdS(u)} · ${pct(u / x.margin)}</td><td><button type="button" data-close="${x.coin}"${s.status === 'running' ? '' : ' disabled'}>닫기</button></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="empty">열린 포지션이 없어요. 위에서 코인을 고르고 오른쪽에서 주문해요.</p>';
+  const sn = p.snaps[p.snaps.length - 1], lf = sn && p.fills[sn.fi], uLeft = p.items.undo - p.used.undo, bLeft = p.items.ban - p.used.ban;
+  const liqAfter = lf && p.fills.slice(sn.fi + 1).some((x) => x.k === 'liq' && x.coin === lf.coin && !x.undone);
+  $('#iuN').textContent = p.items.undo ? `남음 ${uLeft}/${p.items.undo}` : '없음';
+  $('#iuD').textContent = !p.items.undo ? '이 경기에서는 받지 않았어요.' : !uLeft ? '이미 썼어요.' : lf && !lf.undone ? `되돌릴 체결: ${lf.coin} ${sideKo(lf.side)} ${lf.k === 'open' ? '진입' : '청산'} · ${ago(s.t - lf.t)}${liqAfter ? ' · 뒤이은 강제청산까지 되돌려요' : ''}` : '되돌릴 체결이 아직 없어요.';
+  $('#iuGo').disabled = !(uLeft > 0 && lf && !lf.undone && s.status === 'running');
+  $('#ibN').textContent = p.items.ban ? `남음 ${bLeft}/${p.items.ban}` : '없음';
+  $('#ibH').textContent = c.type === 'duel' ? '1대1은 경기 시작 전에 상대 코인 하나를 막아요. 이벤트 코인은 막을 수 없어요.' : '상대 한 명과 코인 하나를 골라 경기 끝까지 새 진입을 막아요. 500배 코인도 막을 수 있어요.';
+  $('#ibGo').disabled = !(bLeft > 0 && (c.type === 'duel' ? s.status === 'setup' : s.status === 'running'));
+  const bk = Object.entries(p.banned);
+  $('#pv-blk').innerHTML = bk.length ? bk.map(([k, by]) => `<span class="chip ban">${k} 막힘 · ${esc(s.players[by].name)}</span>`).join('') : '<p class="empty">막힌 코인이 없어요.</p>';
+  const fl = p.fills.slice(-8).reverse();
+  $('#pv-fill').innerHTML = fl.length ? `<table class="stack"><thead><tr><th>시간</th><th>내용</th><th class="num">가격</th><th class="num">손익</th></tr></thead><tbody>${fl.map((f) => `<tr class="${f.undone ? 'undone' : ''}"><td class="num">${mmss(f.t)}</td><td>${fillText(f)}</td><td class="num">${f.price ? pxf(f.coin, f.price) : ''}</td><td class="num ${f.k === 'close' ? tone(f.pnl) : f.k === 'liq' ? 'dn' : ''}">${f.k === 'close' ? usdS(f.pnl) : f.k === 'liq' ? '−$' + fmt(f.margin) : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">아직 체결이 없어요.</p>';
+  renderBook();
+  $('#of').hidden = shut;
+  $('#pv-end').hidden = !shut;
+  if (!ended && p.out != null) $('#pv-end').innerHTML = `<h3>탈락 · ${p.out + 1}라운드 ${p.outRank}위</h3><p class="hint">남은 라운드는 관전해요. 이 라운드 마지막 평가자산 ${usd(p.outEq)} (${pct(p.outRoi)}).</p>`;
+  else if (!ended && s.status === 'break') $('#pv-end').innerHTML = `<h3>살아남았어요 · 다음 라운드를 기다려요</h3><p class="hint">${ri && ri.next ? `${esc(ri.next.ko)} · ${ri.next.min}분 · 최대 ${ri.next.lev}배${ri.next.hot ? ` · 핫마켓 ${esc(c.x2.coin)} 손익 ×${ri.next.hot}` : ''}${ri.next.x500 ? ` · 마지막 2분 ${esc(c.x500.coin)} ${c.eventLev}배` : ''}. 같은 자본 ${usd(p.base)}으로 다시 시작해요.` : ''}</p>`;
+  else if (ended) $('#pv-end').innerHTML = `<h3>${s.status === 'ended' ? '경기 종료 · 최종 순위' : '경기 중단 · 재경기를 기다려요'}</h3><ol class="fin">${rows.map((r) => `<li class="${r.id === G.me ? 'me' : ''}"><span class="num">${r.rank}</span><b>${esc(r.name)}</b><span class="num">${usd(r.equity)}</span><span class="num ${tone(r.roi)}">${pct(r.roi)}</span>${s.status === 'ended' && (c.type === 'final' || c.rounds ? r.rank === 1 : r.adv) ? `<i>${c.type === 'final' || c.rounds ? '우승' : '진출'}</i>` : '<span></span>'}</li>`).join('')}</ol><p class="hint">주문은 막혔어요. 결과는 모든 화면에 같은 순간 공개돼요.</p>`;
+  else updOF();
+}
+
+function resultLabel(r) {
+  const s = G.s, c = s.cfg;
+  if (s.status === 'aborted') return '중단';
+  if (c.rounds) return s.status === 'ended' && r.rank === 1 ? '우승' : r.out == null ? '생존' : s.status === 'ended' && r.rank === 2 ? '준우승' : `${r.out + 1}라운드 탈락`;
+  if (s.status !== 'ended') return '진행 중';
+  if (c.teams) return '';
+  if (c.type === 'final') return r.rank === 1 ? '우승' : r.rank + '위';
+  return r.adv ? '진출' : '탈락';
+}
+
+function renderRef() {
+  const s = G.s, c = s.cfg, rows = E.standings(s);
+  $('#r-tab').innerHTML = `<table class="stack"><thead><tr><th class="num">순위</th><th>선수</th><th>${c.teams ? '팀' : c.type === 'duel' ? '역할' : '조종'}</th><th class="num">시작 자본</th><th class="num">평가자산</th><th class="num">수익률</th><th class="num">실현</th><th class="num">미실현</th><th class="num">거래</th><th class="num">청산</th><th>아이템</th><th>결과</th></tr></thead><tbody>${rows.map((r) => { const p = s.players[r.id], sp = E.pnlSplit(s, p), lab = resultLabel(r); return `<tr><td class="num">${r.rank}</td><td>${esc(p.name)}</td><td>${esc(c.teams ? p.team : c.type === 'duel' ? p.role : isHuman(r.id) ? '사람' : '봇')}</td><td class="num">${usd(p.start)}</td><td class="num">${usd(r.equity)}</td><td class="num ${tone(r.roi)}">${pct(r.roi)}</td><td class="num ${tone(sp.realized)}">${usdS(sp.realized)}</td><td class="num ${tone(sp.unrealized)}">${usdS(sp.unrealized)}</td><td class="num">${p.trades}</td><td class="num">${p.liqs}</td><td>${itemTxt(p)}</td><td>${lab === '진출' || lab === '우승' || lab === '생존' ? `<span class="tag">${lab}</span>` : lab}</td></tr>`; }).join('')}</tbody></table>`;
+  $('#r-team').innerHTML = c.rounds ? `<h3 style="margin-top:16px">라운드 기록</h3>${s.rounds.length ? s.rounds.map((d) => `<p class="hint"><b>${esc(c.rounds[d.r].ko)}</b> · ${d.rows.map((x) => `${x.rank}. ${esc(s.players[x.id].name)} ${usd(x.equity)} (${pct(x.roi)})${x.keep ? '' : ' 탈락'}`).join(' · ')}</p>`).join('') : '<p class="hint">아직 끝난 라운드가 없어요.</p>'}` : c.teams ? `<h3 style="margin-top:16px">팀 합산</h3><table class="stack"><thead><tr><th class="num">순위</th><th>팀</th><th class="num">평가자산 합</th><th class="num">수익률</th><th>선수</th></tr></thead><tbody>${E.teamStandings(s).map((t) => `<tr><td class="num">${t.rank}</td><td>${esc(t.team)}</td><td class="num">${usd(t.equity)}</td><td class="num ${tone(t.roi)}">${pct(t.roi)}</td><td>${t.members.map((id) => esc(s.players[id].name)).join(', ')}</td></tr>`).join('')}</tbody></table>` : '';
+  $('#r-st').textContent = `${STAT.ko[s.status]} · ${mmss(s.t)} / ${mmss(c.durationMs)} · 순위는 평가자산 순, 동점이면 경기 중 최고 평가자산이 높은 선수가 앞서요.`;
+  $('#r-chk').textContent = G.chk || '입력 기록만으로 경기를 처음부터 다시 돌려, 지금 화면과 같은 결과가 나오는지 확인해요.';
+  $('#r-arc').innerHTML = G.archive.length ? G.archive.map((a) => `<p class="hint"><b>${a.round}회차 · ${esc(a.label)}</b> · ${STAT.ko[a.status]} ${mmss(a.t)} · 입력 ${fmt(a.n)}건<br>${a.rows.map((x, i) => `${i + 1}위 ${esc(x.name)} ${usd(x.eq)}`).join(' · ')}</p>`).join('') : '<p class="hint">아직 없어요. 중단하거나 재경기하면 그 경기 기록이 여기에 남아요.</p>';
+  const out = [];
+  for (const n of s.notes) out.push({ t: n.t, x: n.ko });
+  for (const id of s.order) for (const f of s.players[id].fills) if (f.k === 'open' || f.k === 'close') out.push({ t: f.t, x: `${s.players[id].name} ${fillText(f)}${f.k === 'close' ? ' · ' + usdS(f.pnl) : ''}` });
+  out.sort((a, b) => b.t - a.t);
+  $('#r-log').innerHTML = out.slice(0, 80).map((e) => `<p><time>${mmss(e.t)}</time>${esc(e.x)}</p>`).join('') || '<p class="hint">아직 기록이 없어요.</p>';
+}
+
+function verify() {
+  const s = G.s;
+  try {
+    const r = E.replay(G.opts, s.log), a = E.standings(s), b = E.standings(r);
+    const ok = r.status === s.status && r.t === s.t && a.length === b.length && a.every((x, i) => x.id === b[i].id && Math.abs(x.equity - b[i].equity) < 1e-6);
+    G.chk = ok ? `입력 기록 ${fmt(s.log.length)}건을 처음부터 다시 돌렸더니 ${mmss(s.t)} 시점 순위와 평가자산이 ${a.length}명 모두 같았어요.` : '다시 계산한 결과가 지금 화면과 달라요. 기록을 복사해 개발팀에 넘겨 주세요.';
+  } catch (e) { G.chk = '다시 계산하다 멈췄어요: ' + e.message; }
+}
+
+function copyLog() {
+  const txt = JSON.stringify({ opts: G.opts, log: G.s.log });
+  const p = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(txt) : Promise.reject(new Error('no clipboard'));
+  p.then(() => toast(`입력 기록 ${fmt(G.s.log.length)}건을 복사했어요`), () => toast('이 창에서는 복사가 막혀 있어요'));
+}
+
+function buildRules() {
+  $('#rules').innerHTML = E.RULES.map((r, i) => `<li><b><span>${i + 1}</span>${esc(r.k)}</b><p>${esc(r.v)}</p></li>`).join('');
+  $('#rules2').innerHTML = E.RULES2.map((r, i) => `<li><b><span>${i + 8}</span>${esc(r.k)}</b><p>${esc(r.v)}</p></li>`).join('');
+}
+
+const VIEWS = ['admin', 'player', 'broadcast-ko', 'broadcast-en', 'referee', 'rules'];
+function route() {
+  const h = location.hash.slice(1);
+  G.view = VIEWS.includes(h) ? h : 'broadcast-ko';
+  if (LIVE && !LIVE.views.includes(G.view)) G.view = LIVE.views[0];
+  for (const a of $$('#tabs a')) { if (a.getAttribute('href') === '#' + G.view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+  const sec = G.view.startsWith('broadcast') ? 'broadcast' : G.view;
+  for (const v of $$('.view')) v.hidden = v.id !== 'v-' + sec;
+  G.keys = {};
+  if (sec === 'broadcast') fit();
+  render();
+}
+
+function render() {
+  if (!G.s) return;
+  syncRound();
+  seeNotes();
+  camTick(performance.now());
+  syncCamCtl();
+  renderBoard();
+  if (G.view === 'admin') renderAdmin();
+  else if (G.view === 'player') renderPlayer();
+  else if (G.view === 'referee') renderRef();
+  else if (G.view.startsWith('broadcast')) renderStage();
+}
+
+let last = performance.now(), acc = 0, lastR = 0, pressed = false, pressedAt = 0, holdUntil = 0;
+function frame(now) {
+  const dt = Math.min(500, now - last), st = G.s ? G.s.status : 'setup';
+  last = now;
+  if (pressed && now - pressedAt > 2500) pressed = false;
+  if (!LIVE && st === 'break') { G.brk += dt; if (G.autoNext && G.brk >= BRK) { G.brk = 0; act({ type: 'next' }); } }
+  if (!LIVE && (st === 'running' || st === 'setup' || st === 'break')) {
+    acc += dt * G.speed;
+    let n = 0;
+    while (acc >= 250 && n < 400) { stepOnce(); acc -= 250; n++; }
+  } else acc = 0;
+  if (now - lastR > 200 && !pressed && now > holdUntil) { lastR = now; render(); }
+  requestAnimationFrame(frame);
+}
+
+document.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) { pressed = true; pressedAt = performance.now(); } }, true);
+document.addEventListener('pointerup', () => { pressed = false; holdUntil = performance.now() + 350; }, true);
+document.addEventListener('pointercancel', () => { pressed = false; }, true);
+window.addEventListener('hashchange', route);
+const roStage = new ResizeObserver(fit);
+roStage.observe($('#bwrap'));
+document.addEventListener('fullscreenchange', fit);
+
+$('#play').addEventListener('click', () => {
+  const st = G.s.status;
+  if (st === 'setup') startNow();
+  else if (st === 'running') act({ type: 'pause' });
+  else if (st === 'paused') act({ type: 'resume' });
+  else if (st === 'break') act({ type: 'next' });
+  else rematch();
+  render();
+});
+$('#speed').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { G.speed = +b.dataset.sp; renderBoard(); } });
+$('#bfull').addEventListener('click', () => {
+  const w = $('#bwrap'), p = w.requestFullscreen ? w.requestFullscreen() : null;
+  if (p && p.catch) p.catch(() => toast('이 창에서는 전체 화면을 쓸 수 없어요. 링크를 새 탭으로 열면 돼요'));
+  else if (!p) toast('이 창에서는 전체 화면을 쓸 수 없어요. 링크를 새 탭으로 열면 돼요');
+});
+
+const A = { start: startNow, pause: () => act({ type: 'pause' }), resume: () => act({ type: 'resume' }), next: () => act({ type: 'next' }), end: () => act({ type: 'end' }), abort: () => act({ type: 'abort' }), rematch };
+$('#v-admin').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || b.disabled) return;
+  if (b.dataset.a) A[b.dataset.a]();
+  else if (b.id === 'anew') adminNew();
+  else if (b.id === 'ax2go') act({ type: 'x2', coin: $('#ax2c').value });
+  else if (b.id === 'avote') { const r = [0, 1, 2].map((i) => $('#av' + i).value).filter(Boolean); if (r.length < 3) toast(WHY.ranks); else act({ type: 'vote', ranks: r }, '팬 투표 결과를 반영했어요'); }
+  else if (b.dataset.dban) { const id = b.dataset.dban, o = G.s.order.find((x) => x !== id); act({ type: 'ban', pid: id, target: o, coin: $('#adb-' + id).value }, '경기 전 코인 밴을 걸었어요'); }
+  else if (b.dataset.ctl) setHuman(b.dataset.ctl, !isHuman(b.dataset.ctl));
+  render();
+});
+$('#v-admin').addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.id === 'aty') { $('#amin').value = E.PRESETS[t.value].min; return; }
+  if (t.id === 'aauto') { G.autoNext = t.checked; return; }
+  if (t.id === 'ax2on') act({ type: 'toggle', ev: 'x2', on: t.checked });
+  else if (t.id === 'ax5on') act({ type: 'toggle', ev: 'x500', on: t.checked });
+  else if (t.id === 'ax2c') act({ type: 'x2coin', coin: t.value });
+  else if (t.id === 'ax5c') act({ type: 'x500coin', coin: t.value });
+  else if (t.dataset.nm) { const [id, f] = t.dataset.nm.split(':'); rename(id, f, t.value); }
+  else if (t.dataset.team) setTeam(t.dataset.team, t.value);
+  else if (t.dataset.cap) act({ type: 'capital', pid: t.dataset.cap, amount: +t.value });
+  else if (t.dataset.it) { const [id, k] = t.dataset.it.split(':'); act({ type: 'grant', pid: id, item: k, n: +t.value }); }
+});
+
+$('#v-player').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || b.disabled) return;
+  const pid = G.me, p = G.s.players[pid];
+  if (b.dataset.coin) { G.of.coin = b.dataset.coin; updOF(); }
+  else if (b.dataset.side) { G.of.side = b.dataset.side; updOF(); }
+  else if (b.dataset.q) { const q = +b.dataset.q, cap = Math.floor((p.cash - 1) / (1 + G.of.lev * G.s.cfg.feeRate)); G.of.margin = Math.max(1, q >= 1 ? cap : Math.floor(p.cash * q)); $('#ofm').value = G.of.margin; updOF(); }
+  else if (b.dataset.close) { takeOver(); act({ type: 'close', pid, coin: b.dataset.close }, b.dataset.close + ' 포지션을 닫았어요'); }
+  else if (b.id === 'pvctl') setHuman(pid, !isHuman(pid));
+  else if (b.id === 'iuGo') { takeOver(); act({ type: 'undo', pid }, '거래 취소권을 썼어요. 마지막 체결을 되돌렸어요'); }
+  else if (b.id === 'ibGo') { takeOver(); act({ type: 'ban', pid, target: $('#ibT').value, coin: $('#ibC').value }, '코인 밴을 걸었어요'); }
+});
+$('#v-player').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = G.of;
+  takeOver();
+  act({ type: 'order', pid: G.me, coin: f.coin, side: f.side, margin: f.margin, lev: f.lev }, `${f.coin} ${sideKo(f.side)} ${f.lev}× 주문이 체결됐어요`);
+});
+$('#v-player').addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.id === 'ofm') { G.of.margin = +t.value; updOF(); }
+  else if (t.id === 'ofl') { G.of.lev = +t.value; updOF(); }
+});
+$('#v-player').addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.id === 'pvsel') { G.me = t.value; G.keys.player = ''; render(); }
+  else if (t.id === 'ibT') G.ib.target = t.value;
+  else if (t.id === 'ibC') G.ib.coin = t.value;
+});
+$('#v-referee').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.id === 'rchk') verify();
+  else if (b.id === 'rcopy') copyLog();
+  else if (b.id === 'rre') rematch();
+  render();
+});
+
+// 연출 버튼(방송 탭 아래, 관리자 방송 연출 칸, 선수 화면 모아 보기 카드)
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-scene],[data-camstep],[data-onair]');
+  if (!b || b.disabled) return;
+  const c = G.cam, now = performance.now();
+  if (b.dataset.scene === 'auto') { c.mode = 'auto'; c.seq = 0; camCut('grid', now, 'auto'); }
+  else if (b.dataset.scene) { c.mode = 'manual'; camCut(b.dataset.scene, now, 'pick', b.dataset.scene === 'item' ? { item: c.lastItem } : null); }
+  else if (b.dataset.camstep) { c.pid = camStep(+b.dataset.camstep); if (c.scene !== 'pov') { c.mode = 'manual'; camCut('pov', now, 'pick'); } else c.at = now; }
+  else if (b.dataset.onair) { c.mode = 'manual'; c.pid = b.dataset.onair; camCut('pov', now, 'pick'); toast(G.s.players[c.pid].name + ' 선수 화면을 방송에 고정했어요. 자동 연출을 누르면 다시 돌아가요'); }
+  c.pend = null;
+  render();
+});
+
+function quietPast() {
+  const ns = G.s.notes;
+  for (const n of ns) { G.seen.set(n.n, -1e9); if (n.kind === 'ban' || n.kind === 'undo') G.cam.lastItem = n; }
+  G.cam.lastN = ns.length ? ns[ns.length - 1].n : 0;
+  G.cam.pend = null;
+  G.cam.at = performance.now();
+}
+
+function fresh() {
+  G.round = 0;
+  G.archive = [];
+  G.cd = {};
+  G.ft = 0;
+  G.F = S.feed(G.fseed);
+  newMatch({ type: 'survival', setup: [{ type: 'vote', ranks: ['p3', 'p5', 'p1'] }] });
+  for (let i = 0; i < 8; i++) stepOnce();
+  startNow();
+  while (G.s.status === 'running' && G.s.t < 6 * 60000 + 40000) stepOnce();
+  quietPast();
+}
+
+function restore(d) {
+  G.F = S.feed(d.fseed, null, d.f);
+  G.opts = d.opts;
+  G.s = E.replay(d.opts, d.log);
+  G.B = S.bots(d.bseed + d.round, G.s.order, d.b);
+  for (const k of ['round', 'speed', 'me', 'of', 'ib', 'archive', 'hist', 'lastS', 'p0', 'fseed', 'bseed', 'cd', 'ft', 'ftStart', 'cam', 'lastRound', 'brk', 'autoNext']) if (d[k] != null) G[k] = d[k];
+  G.keys = {};
+  G.seen = new Map();
+  quietPast();
+}
+
+function start(data) {
+  if (LIVE) return startLive();
+  try { if (data && data.v === 1 && data.opts && data.log && data.ui === 2) restore(data); else fresh(); }
+  catch (err) { fresh(); }
+  buildRules();
+  route();
+  requestAnimationFrame(frame);
+}
+
+// ---- 현장용: 운영 서버(server/server.js)에 붙는다. 경기 상태는 서버 기록을 받아 이 화면의 엔진으로 똑같이 다시 만든다.
+const feedTxt = () => { const f = G.feed; if (!f) return ''; const bad = Object.entries(f.age || {}).filter(([, a]) => a > 3000).map(([k]) => k); return bad.length ? '늦음 ' + bad.join(', ') : '정상'; };
+function applyLive(ev) {
+  const before = G.s.status, r = E.apply(G.s, ev);
+  if (!r.ok) { console.warn('live apply', ev.type, r.reason); return; }
+  if (ev.type === 'tick') { if (ev.ft != null) G.ft = ev.ft; addTick(G.ft, G.s.prices); }
+  if (ev.type === 'start') { G.p0 = Object.assign({}, G.s.prices); G.ftStart = G.ft; }
+  afterStep(before);
+}
+function loadLive(d) {
+  G.opts = d.opts;
+  G.s = E.createMatch(d.opts);
+  G.cd = {}; G.hist = {}; G.lastS = -1e9; G.seen = new Map(); G.keys = {}; G.lastRound = 0; G.ft = d.opts.ft0 || 0; G.round = d.id || 1;
+  G.p0 = Object.assign({}, G.s.prices);
+  for (const ev of d.log) applyLive(ev);
+  if (LIVE.seat && G.s.players[LIVE.seat]) G.me = LIVE.seat; else if (!G.s.players[G.me]) G.me = G.s.order[0];
+  quietPast();
+}
+function askCode() {
+  if (!LIVE || LIVE.role === 'broadcast' || $('#login')) return;
+  const box = document.createElement('div');
+  box.className = 'login'; box.id = 'login';
+  box.innerHTML = `<form><h3>${LIVE.role === 'player' ? '좌석 코드' : '운영 코드'}</h3><p>${LIVE.role === 'player' ? '운영팀이 좌석마다 나눠 준 숫자예요.' : '서버를 켤 때 화면과 data/codes.txt에 나온 숫자예요.'}</p><input id="lcode" inputmode="numeric" autocomplete="off" aria-label="코드"><button class="pri" type="submit">들어가기</button></form>`;
+  document.body.appendChild(box);
+  box.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); sessionStorage.setItem('clash-code-' + LIVE.role + (LIVE.seat || ''), $('#lcode').value.trim()); box.remove(); toast('코드를 넣었어요. 틀리면 주문할 때 다시 물어봐요'); });
+  $('#lcode').focus();
+}
+function startLive() {
+  document.title = 'Onchain Clash · ' + ({ admin: '운영', player: '선수 좌석', broadcast: '방송', referee: '심판석' }[LIVE.role] || '');
+  if (LIVE.obs) document.body.classList.add('obs');
+  $('#speed').hidden = true;
+  if (LIVE.role !== 'admin') $('#play').hidden = true;
+  $('#note').textContent = `현장용 · ${LIVE.venue || ''} 실시간 시세. 주문·지갑·자금은 없고, 모든 체결은 운영 서버가 그 순간 호가로 계산해 기록에 남겨요.`;
+  for (const a of $$('#tabs a')) if (!LIVE.views.includes(a.getAttribute('href').slice(1))) a.hidden = true;
+  buildRules();
+  const es = new EventSource('/api/stream');
+  es.addEventListener('hello', (m) => { loadLive(JSON.parse(m.data)); G.keys = {}; route(); });
+  es.addEventListener('evs', (m) => { if (G.s) for (const ev of JSON.parse(m.data)) applyLive(ev); });
+  es.addEventListener('book', (m) => { G.books = JSON.parse(m.data); });
+  es.addEventListener('feed', (m) => { G.feed = JSON.parse(m.data); });
+  es.onopen = () => { G.conn = true; };
+  es.onerror = () => { G.conn = false; };
+  if ((LIVE.role === 'player' || LIVE.role === 'admin') && !code()) askCode();
+  requestAnimationFrame(frame);
+}
+
+if (!LIVE) window.claude?.hot?.snapshot(() => ({ v: 1, ui: 2, opts: G.opts, log: G.s.log, round: G.round, speed: G.speed, me: G.me, of: G.of, ib: G.ib, archive: G.archive, hist: G.hist, lastS: G.lastS, p0: G.p0, fseed: G.fseed, bseed: G.bseed, cd: G.cd, ft: G.ft, ftStart: G.ftStart, cam: G.cam, lastRound: G.lastRound, brk: G.brk, autoNext: G.autoNext, f: G.F.state(), b: G.B.state() }));
+if (LIVE) start(); else window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
