@@ -49,12 +49,18 @@ function makeKlines(o) {
   const f = o.fetch || fetch;
   const cache = new Map();
   const srcs = {
-    venue: o.venue && o.venue.rest ? { label: o.venue.label, sym: (c) => o.venue.symbols[c] } : null,
+    venue: o.venue && o.venue.rest ? { label: o.venue.label, sym: (c) => o.venue.symbols[c], kind: o.venue.type || 'binance' } : null,
     binance: { label: 'Binance', sym: (c) => (o.chart && o.chart.binance && o.chart.binance[c]) || c + 'USDT' },
     hyperliquid: { label: 'Hyperliquid', sym: (c) => (o.chart && o.chart.hyperliquid && o.chart.hyperliquid[c]) || c }
   };
   async function remote(src, coin, tf, limit) {
     const iv = TF[tf];
+    if (src === 'venue' && srcs.venue.kind === 'hyperliquid') {
+      // Hyperliquid(본넷·테스트넷): /info candleSnapshot. 1분보다 짧은 봉은 없어서 서버가 만든 봉을 써요(get에서)
+      const end = Date.now(); const start = end - limit * tf * 1000;
+      const rows = await getJSON(o.venue.rest.replace(/\/+$/, '') + '/info', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ type: 'candleSnapshot', req: { coin: srcs.venue.sym(coin), interval: iv, startTime: start, endTime: end } }) }, f);
+      return (Array.isArray(rows) ? rows : []).map((k) => ({ t: Math.floor(k.t / 1000), o: n(k.o), h: n(k.h), l: n(k.l), c: n(k.c), v: n(k.v) })).filter((b) => b.o > 0);
+    }
     if (src === 'venue') {
       const base = o.venue.rest.replace(/\/+$/, ''); const sym = srcs.venue.sym(coin);
       let lastErr = null;

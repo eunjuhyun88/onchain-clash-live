@@ -93,3 +93,25 @@ test('Hyperliquid: 호가(l2Book)·체결·마크·오라클·펀딩(1시간)·2
   f.handle({ channel: 'pong' });
   f.handle({ channel: 'l2Book', data: { coin: 'NOPE', levels: [[], []] } });
 });
+
+test('차트 봉: Hyperliquid 경기 거래소는 candleSnapshot으로 지난 봉을 받고, 1분보다 짧은 봉은 서버가 만든 봉', async () => {
+  const { makeStore, makeKlines } = require('../candles.js');
+  const store = makeStore(['BTC', 'kPEPE']);
+  const now = Math.floor(Date.now() / 1000);
+  for (let i = 0; i < 5; i++) store.add('BTC', 44000 + i, 0.1, (now - 5 + i) * 1000);
+  const calls = [];
+  const fakeFetch = async (url, opt) => {
+    calls.push({ url, body: JSON.parse(opt.body) });
+    const rows = Array.from({ length: 300 }, (_, i) => ({ t: (now - (300 - i) * 60) * 1000, o: '44000', h: '44100', l: '43900', c: '44050', v: '12.5' }));
+    return { ok: true, status: 200, json: async () => rows, text: async () => JSON.stringify(rows) };
+  };
+  const k = makeKlines({ venue: { type: 'hyperliquid', label: 'Hyperliquid 테스트넷', rest: 'https://api.hyperliquid-testnet.xyz', symbols: { BTC: 'BTC', kPEPE: 'kPEPE' } }, store, fetch: fakeFetch });
+  assert.ok(k.sources().includes('venue'));
+  const r = await k.get('venue', 'kPEPE', 60, 300);
+  assert.equal(r.ok, true); assert.equal(r.src, 'venue'); assert.equal(r.bars.length, 300);
+  assert.equal(calls[0].url, 'https://api.hyperliquid-testnet.xyz/info');
+  assert.equal(calls[0].body.type, 'candleSnapshot'); assert.equal(calls[0].body.req.coin, 'kPEPE'); assert.equal(calls[0].body.req.interval, '1m');
+  const s1 = await k.get('venue', 'BTC', 1, 100);
+  assert.equal(s1.src, 'local', '1초 봉은 서버가 만든 봉');
+  assert.equal(calls.length, 1, '1초 봉은 거래소에 묻지 않음');
+});

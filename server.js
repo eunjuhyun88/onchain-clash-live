@@ -136,7 +136,7 @@ function feedFor(id) {
   const f = makeFeed(v, { log, record: main && ARGS.record ? path.resolve(ARGS.record) : null, replay: main && ARGS.replay ? path.resolve(ARGS.replay) : null, loop: !!ARGS.loop });
   feeds[id] = f;
   stores[id] = makeStore(Object.keys(v.symbols));
-  klines[id] = makeKlines({ venue: v.type === 'binance' && v.rest && !(main && ARGS.replay) ? v : null, store: stores[id], chart: CFG.chart });
+  klines[id] = makeKlines({ venue: (v.type === 'binance' || v.type === 'hyperliquid') && v.rest && !(main && ARGS.replay) ? v : null, store: stores[id], chart: CFG.chart });
   tseen[id] = {}; tAt[id] = {};
   f.start();
   if (!main) log(`[시세] ${v.label} 시세를 열었어요`);
@@ -449,10 +449,12 @@ function sendPicked(event, o) {
 }
 function flush() { if (!pending.length) return; const evs = pending; pending = []; for (const c of clients) sse(c, 'evs', evs); }
 function hello(res) {
-  const d = { id: M.id, opts: M.opts, log: M.s.log, venue: M.opts.venue || V.label, exec: M.exec ? { label: exec ? exec.label : 'Aster 테스트넷', scale: exec ? exec.scale : 1 } : null, server: E.VERSION, flow: flowPub() };
+  const d = { id: M.id, opts: M.opts, log: M.s.log, venue: M.opts.venue || V.label, exec: M.exec ? { label: exec ? exec.label : 'Aster 테스트넷', scale: exec ? exec.scale : 1 } : null, server: E.VERSION, flow: flowPub(), theme: themeOf(M.feedId) };
   if (res) sse(res, 'hello', d); else for (const c of clients) sse(c, 'hello', d);
 }
 const coinsNow = () => (M ? M.s.cfg.coins : COINS);
+// 선수 화면 색: 경기 거래소 분위기(로고 없이 색만). config venues.X.theme / themeVars
+const themeOf = (fid) => { const v = CFG.venues[fid] || {}; const vars = {}; for (const [k, x] of Object.entries(v.themeVars || {})) if (/^--[a-z0-9-]{1,24}$/.test(k) && /^[#a-zA-Z0-9(),.% -]{1,40}$/.test(String(x))) vars[k] = String(x); return { id: /^[a-z0-9]{1,20}$/.test(v.theme || '') ? v.theme : 'nouns', label: v.label || '', vars }; };
 function bookSnap() { const o = {}; const f = F(); for (const c of coinsNow()) o[c] = { asks: (f.levels(c, 'asks') || []).slice(0, 15), bids: (f.levels(c, 'bids') || []).slice(0, 15) }; return o; }
 function mktSnap() {
   const o = {}; const f = F();
@@ -697,7 +699,7 @@ async function serverCheck() {
 }
 const ALL = ['admin', 'player', 'broadcast-ko', 'broadcast-en', 'referee', 'rules'];
 function inject(html, live) {
-  const tag = `<script>window.CLASH_LIVE=${JSON.stringify(Object.assign({ venue: M ? M.opts.venue : V.label, bots: !!ARGS.bots }, live)).replace(/</g, '\\u003c')}</script>`;
+  const tag = `<script>window.CLASH_LIVE=${JSON.stringify(Object.assign({ venue: M ? M.opts.venue : V.label, bots: !!ARGS.bots, theme: themeOf(M ? M.feedId : VENUE_ID) }, live)).replace(/</g, '\\u003c')}</script>`;
   const i = html.indexOf('<script>');
   return html.slice(0, i) + tag + html.slice(i);
 }
