@@ -573,6 +573,13 @@ async function serverCheck() {
     if (!ok.length) throw new Error('테스트넷에 경기 종목이 없어요');
     return `종목 ${ok.join(' · ')} 거래 중${off ? ' · 시계 보정 ' + off + 'ms' : ''}`;
   }));
+  if (exec && EXEC_FEED_ID && CFG.venues[EXEC_FEED_ID]) jobs.push(t('Aster 테스트넷 시세 (웹소켓)', async () => {
+    // 테스트넷 경기는 이 시세로 평가·청산해요. 처음 열면 몇 초 걸릴 수 있어요
+    feedFor(EXEC_FEED_ID);
+    const ff = feeds[EXEC_FEED_ID]; const cs = Object.keys(CFG.venues[EXEC_FEED_ID].symbols || {});
+    for (let i = 0; i < 18; i++) { const a = ff.ages(); if (cs.length && cs.every((c) => a[c] <= 3000)) return `코인 ${cs.length}개 모두 3초 안에 들어와요`; await new Promise((r) => setTimeout(r, 250)); }
+    const a = ff.ages(); throw new Error('시세가 안 들어온 코인 ' + cs.filter((c) => !(a[c] <= 3000)).join(', '));
+  }));
   rows.push(...(await Promise.all(jobs)));
   const out = { ok: true, now: Date.now(), version: E.VERSION, venue: M ? M.opts.venue : V.label, exec: exec ? { label: exec.label, testnet: exec.testnet, keys: Object.values(exec.status().seats).filter((x) => x.has).length } : null, rows };
   checkCache = { at: Date.now(), out };
