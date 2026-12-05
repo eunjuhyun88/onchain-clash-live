@@ -228,6 +228,57 @@ function makeExec(cfg, opt) {
     return r;
   }
 
+  // 첫 주문 시험: 최소 주문 금액이 가장 작은 코인을 가장 작은 수량으로 사고 바로 판다(줄이기 전용).
+  // 이미 포지션이 있는 코인은 건드리지 않는다. 돌려주는 수량·가격은 거래소 값 그대로.
+  async function smoke(k, opt) {
+    opt = opt || {};
+    return lock(k, async () => {
+      if (!keys[k] || !keys[k].key) throw new VenueError('이 좌석에는 등록한 API 지갑이 없어요', { code: 'nokey' });
+      await syncTime();
+      const F = await loadFilters(true);
+      const st = await refresh(k);
+      const cand = [];
+      for (const c of coins) {
+        const f = F[c];
+        if (!f || f.status !== 'TRADING' || (opt.coin && opt.coin !== c)) continue;
+        if (Math.abs(st.pos[c] || 0) > 0) continue;
+        let px = num(opt.marks && opt.marks[c]);
+        if (!(px > 0)) { try { const t = await pub('/fapi/v3/ticker/price', { symbol: f.symbol }); px = num(t && t.price); } catch (e) { /* 다음 코인 */ } }
+        if (!(px > 0)) continue;
+        const stepN = num(f.step) || 0;
+        let q = Math.max(f.minQty, f.minNotional > 0 ? (f.minNotional * 1.1) / px : 0);
+        if (stepN > 0) q = Math.ceil(q / stepN - 1e-9) * stepN;
+        cand.push({ coin: c, symbol: f.symbol, px, q: +q.toFixed(decOf(f.step)), notional: q * px });
+      }
+      if (!cand.length) throw new VenueError(opt.coin ? opt.coin + '은(는) 지금 시험할 수 없어요(포지션이 있거나 거래가 멈췄어요)' : '시험할 코인이 없어요(모두 포지션이 있거나 거래가 멈췄어요)', { code: 'nocoin' });
+      cand.sort((a, b) => a.notional - b.notional);
+      const c = cand[0];
+      if (st.avail != null && c.notional / levCap > st.avail) throw new VenueError(`테스트넷 잔고가 모자라요(필요 ${(c.notional / levCap).toFixed(2)} USDT, 주문 가능 ${num(st.avail).toFixed(2)} USDT)`, { code: 'bal' });
+      const t0 = Date.now();
+      const o = await market(k, c.coin, 'long', c.q / scale, false);
+      const t1 = Date.now();
+      let cl = null; let closeErr = null;
+      for (let i = 0; i < 2 && !cl; i++) {
+        try { cl = await market(k, c.coin, 'short', o.venueQty / scale, true); }
+        catch (e) { closeErr = e; await sleep(400); try { await refresh(k); } catch (e2) { /* 다시 시도 */ } if (!(Math.abs(S(k).pos[c.coin] || 0) > 0)) break; }
+      }
+      const t2 = Date.now();
+      try { await refresh(k); } catch (e) { /* 아래에서 남은 수량을 모르는 것으로 */ }
+      const left = num(S(k).pos[c.coin] || 0);
+      let fee = null;
+      try {
+        const tr = await signed(k, 'GET', '/fapi/v3/userTrades', { symbol: c.symbol, limit: '20' });
+        const ids = new Set([String(o.id), cl ? String(cl.id) : '']);
+        const mine = (Array.isArray(tr) ? tr : []).filter((x) => ids.has(String(x.orderId)));
+        if (mine.length) fee = mine.reduce((a, x) => a + num(x.commission), 0);
+      } catch (e) { /* 수수료는 못 읽어도 된다 */ }
+      const out = { coin: c.coin, symbol: c.symbol, qty: o.venueQty, notional: o.venueQty * o.px, open: { px: o.px, id: o.id, ms: t1 - t0 }, close: cl ? { px: cl.px, id: cl.id, ms: t2 - t1 } : null, pnl: cl ? (cl.px - o.px) * o.venueQty : null, fee, flat: Math.abs(left) < 1e-12, left, bal: S(k).bal };
+      if (!cl) { const e = new VenueError('샀지만 바로 팔지 못했어요: ' + (closeErr ? closeErr.message : '알 수 없음') + ' · 「테스트넷 포지션 모두 정리」를 눌러 주세요', { code: 'close' }); e.result = out; throw e; }
+      log(`[테스트넷] ${k.slice(1)}번 좌석 시험 주문 ${c.symbol} ${o.venueQty} · ${o.px} → ${cl.px}`);
+      return out;
+    });
+  }
+
   function setKey(k, b) {
     if (!/^p[1-8]$/.test(k)) return { ok: false, err: '좌석을 확인해 주세요' };
     let addr;
@@ -251,7 +302,7 @@ function makeExec(cfg, opt) {
     return { label: cfg.label || 'Aster 테스트넷', rest, chainId, testnet, scale, levCap, coins, filters: filters ? Object.fromEntries(Object.entries(filters).map(([c, f]) => [c, { symbol: f.symbol, status: f.status, step: f.step, minQty: f.minQty }])) : null, seats: out, sent: stats.sent, fail: stats.fail, lastErr: stats.lastErr, offset };
   }
 
-  return { label: cfg.label || 'Aster 테스트넷', coins, scale, levCap, testnet, has: (k) => !!(keys[k] && keys[k].key), lock, tryLock, prepare, refresh, market, align, setKey, removeKey, status, loadFilters, syncTime, pos: (k) => S(k).pos, pub };
+  return { label: cfg.label || 'Aster 테스트넷', coins, scale, levCap, testnet, has: (k) => !!(keys[k] && keys[k].key), lock, tryLock, prepare, refresh, market, align, smoke, setKey, removeKey, status, loadFilters, syncTime, pos: (k) => S(k).pos, pub };
 }
 
 module.exports = { makeExec, VenueError, paramString, roundStep };

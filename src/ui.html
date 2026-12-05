@@ -4,9 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Onchain Clash 경기 데모</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Londrina+Solid:wght@400;900&family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="/fonts/fonts.css">
 <style>
 /* VOICE work: the match console and on-air graphics of a live trading league, in the Nouns Korea look
    IDEA the league's own broadcast console: one yellow scoreboard band with the noggles, then each seat's screen behind a tab
@@ -19,7 +17,7 @@
 --bg:light-dark(#f2f3f6,#141414);--ink:light-dark(#141414,#f5f5f5);--mut:light-dark(#5b5d64,#a9abb3);--sky:#ffc110;--on:#141414;
 --pan:light-dark(#ffffff,#1f2023);--line:light-dark(#e3e4e8,#2f3136);--or:#ffc110;--yel:#ffc110;--yelsoft:light-dark(#fff3cc,rgba(255,193,16,.16));
 --up:light-dark(#e8502a,#ff6a45);--dn:light-dark(#2b6fe8,#5b93ff);--liq:light-dark(#b07a00,#ffc110);--warn:light-dark(#c8401c,#ff8a65);--focus:light-dark(#2b6fe8,#5b93ff);
---fd:"Londrina Solid","Do Hyeon",sans-serif;--fk:"Do Hyeon","Noto Sans KR",sans-serif;--ft:"Noto Sans KR",-apple-system,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+--fd:"Londrina Solid","Do Hyeon",sans-serif;--fk:"Do Hyeon","Noto Sans KR","Noto Sans KR Variable",sans-serif;--ft:"Noto Sans KR","Noto Sans KR Variable",-apple-system,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
 --c-bg:light-dark(#ffffff,#1b1c1f);--t-in:light-dark(#f6f7f9,#232428);--t-btn:light-dark(#eceef2,#2a2c31);--t-line:light-dark(#e3e4e8,#2f3136);--t-line2:light-dark(#cfd2d9,#3a3d44);--t-mut:light-dark(#5b5d64,#a9abb3);--t-ink:light-dark(#141414,#f5f5f5);
 --p0:light-dark(#e8502a,#ff6a45);--p1:light-dark(#2b6fe8,#5b93ff);--p2:light-dark(#d99a00,#ffc110);--p3:light-dark(#141414,#f5f5f5);--p4:light-dark(#0f9f5f,#2fd27c);--p5:light-dark(#8a4fe0,#b49cff);--p6:light-dark(#e0569a,#ff8cc6);--p7:light-dark(#00989a,#3fd0c9);
 /* 방송 화면 색. 방송판은 따로 밝게(기본) 또는 어둡게 그려요: .stage에 color-scheme을 줘요 */
@@ -1799,6 +1797,7 @@ function buildVenue() {
 <div class="scroll" id="vn-tab"><p class="hint">불러오는 중…</p></div>
 <div class="vn-reg"><select id="vn-seat" aria-label="좌석">${Array.from({ length: 8 }, (_, i) => `<option value="p${i + 1}">${i + 1}번 좌석</option>`).join('')}</select><input id="vn-key" type="password" autocomplete="off" spellcheck="false" placeholder="API 지갑 개인키 (0x로 시작하는 64자리)" aria-label="API 지갑 개인키"><input id="vn-signer" autocomplete="off" spellcheck="false" placeholder="API 지갑 주소 (선택, 확인용)" aria-label="API 지갑 주소"><input id="vn-user" autocomplete="off" spellcheck="false" placeholder="로그인 지갑 주소 (선택)" aria-label="로그인 지갑 주소"><button type="button" class="pri" id="vn-save">등록</button></div>
 <div class="btns"><button type="button" class="pri" id="vn-prep">등록한 좌석 모두 계정 준비</button><button type="button" id="vn-ref">새로 읽기</button><button type="button" id="vn-flat">테스트넷 포지션 모두 정리</button></div>
+<p class="hint" id="vn-smoke" role="status">시험 주문: 좌석 줄의 '시험 주문'을 누르면 그 계정으로 가장 작은 수량을 사고 바로 팔아요. 테스트넷 자금만 쓰고, 테스트넷 경기가 진행 중일 때는 막혀요.</p>
 <p class="hint" id="vn-info"></p></div>`;
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
@@ -1808,6 +1807,27 @@ function buildVenue() {
       venuePost('/api/venue/keys', { seat: $('#vn-seat').value, key, signer: $('#vn-signer').value.trim() || undefined, user: $('#vn-user').value.trim() || undefined }, (d) => { $('#vn-key').value = ''; $('#vn-signer').value = ''; $('#vn-user').value = ''; toast($('#vn-seat').value.slice(1) + '번 좌석 API 지갑을 등록했어요 · ' + d.signer + ' · 이제 계정 준비를 눌러 주세요'); });
     } else if (b.dataset.vrm) { if (window.confirm(b.dataset.vrm.slice(1) + '번 좌석 API 지갑을 지울까요?')) venuePost('/api/venue/keys', { seat: b.dataset.vrm, remove: true }, () => toast('지웠어요')); }
     else if (b.dataset.vprep) venuePost('/api/venue/prepare', { seat: b.dataset.vprep }, () => toast(b.dataset.vprep.slice(1) + '번 좌석 계정을 준비했어요'));
+    else if (b.dataset.vsmoke) {
+      const k = b.dataset.vsmoke, n = k.slice(1);
+      if (!window.confirm(n + '번 좌석 테스트넷 계정으로 가장 작은 수량을 사고 바로 팔아 볼까요? 테스트넷 자금만 써요.')) return;
+      G.smoking = G.smoking || {}; G.smoking[k] = true; b.disabled = true; b.textContent = '시험 중…';
+      const line = $('#vn-smoke'); line.className = 'hint'; line.textContent = n + '번 좌석 시험 주문을 보내는 중이에요…';
+      jpost('/api/venue/smoke', { code: code(), seat: k }).then((d) => {
+        if (d.status) { G.venue = d.status; renderVenue(); }
+        if (d.reason === 'code') return askCode();
+        const r = d.result;
+        if (d.ok && r) {
+          const dec = Math.max(2, String(r.open.px).split('.')[1] ? String(r.open.px).split('.')[1].length : 2);
+          line.className = 'vn-ok';
+          line.textContent = `${n}번 좌석 시험 주문 성공 · ${r.symbol} ${r.qty} (약 ${fmt(r.notional, 2)} USDT) · 산 가격 ${(+r.open.px).toFixed(dec)} → 판 가격 ${(+r.close.px).toFixed(dec)} · 사는 데 ${(r.open.ms / 1000).toFixed(2)}초, 파는 데 ${(r.close.ms / 1000).toFixed(2)}초${r.fee != null ? ' · 수수료 ' + (+r.fee).toFixed(4) + ' USDT' : ''} · 거래소 포지션 ${r.flat ? '0으로 돌아옴' : '남음 ' + r.left}`;
+          toast(n + '번 좌석 테스트넷 시험 주문이 체결되고 다시 0이 됐어요');
+        } else {
+          line.className = 'vn-bad';
+          line.textContent = n + '번 좌석 시험 주문 실패 · ' + (d.msg || d.err || d.reason || '알 수 없는 이유');
+          toast(d.msg || '시험 주문이 되지 않았어요');
+        }
+      }).catch(() => { line.className = 'vn-bad'; line.textContent = '서버에 닿지 않아요'; }).finally(() => { delete G.smoking[k]; renderVenue(); });
+    }
     else if (b.id === 'vn-prep') { b.disabled = true; venuePost('/api/venue/prepare', {}, (d) => toast('계정 준비 끝 · 한 방향 포지션, 교차 증거금, 레버리지를 맞췄어요'), () => { b.disabled = false; }); }
     else if (b.id === 'vn-ref') loadVenue(true);
     else if (b.id === 'vn-flat') { if (window.confirm('등록한 모든 좌석의 테스트넷 포지션을 시장가로 닫을까요?')) venuePost('/api/venue/flatten', {}, () => toast('테스트넷 포지션을 모두 정리했어요')); }
@@ -1830,7 +1850,7 @@ function renderVenue() {
   const V = G.venue; if (!V || !$('#vn-tab')) return;
   const s = G.s; const names = (id) => (s && s.players[id] ? s.players[id].name : '—');
   const posTxt = (pos) => Object.entries(pos || {}).filter(([, q]) => Math.abs(q) > 1e-12).map(([c, q]) => `${c} ${q > 0 ? '+' : ''}${+q.toFixed(6)}`).join(' · ') || '없음';
-  const rows = Object.entries(V.seats).map(([k, x]) => `<tr><td class="num">${k.slice(1)}</td><td>${esc(names(k))}</td><td>${x.has ? `<code>${esc(x.signer)}</code>` : '<span class="hint">없음</span>'}</td><td class="num">${x.bal != null ? fmt(x.bal, 2) : '—'}</td><td>${x.has ? esc(posTxt(x.pos)) : '—'}</td><td>${!x.has ? '<span class="hint">등록 전</span>' : x.err ? `<span class="vn-bad">${esc(x.err)}</span>` : x.sync && x.sync.err ? `<span class="vn-bad">맞추기 실패 · ${esc(x.sync.err)}</span>` : x.ready ? '<span class="vn-ok">준비됨</span>' : '<span class="hint">계정 준비 필요</span>'}</td><td>${x.has ? `<div class="btns"><button type="button" data-vprep="${k}">준비</button><button type="button" data-vrm="${k}">지우기</button></div>` : ''}</td></tr>`).join('');
+  const rows = Object.entries(V.seats).map(([k, x]) => `<tr><td class="num">${k.slice(1)}</td><td>${esc(names(k))}</td><td>${x.has ? `<code>${esc(x.signer)}</code>` : '<span class="hint">없음</span>'}</td><td class="num">${x.bal != null ? fmt(x.bal, 2) : '—'}</td><td>${x.has ? esc(posTxt(x.pos)) : '—'}</td><td>${!x.has ? '<span class="hint">등록 전</span>' : x.err ? `<span class="vn-bad">${esc(x.err)}</span>` : x.sync && x.sync.err ? `<span class="vn-bad">맞추기 실패 · ${esc(x.sync.err)}</span>` : x.ready ? '<span class="vn-ok">준비됨</span>' : '<span class="hint">계정 준비 필요</span>'}</td><td>${x.has ? `<div class="btns"><button type="button" data-vprep="${k}">준비</button><button type="button" data-vsmoke="${k}"${G.smoking && G.smoking[k] ? ' disabled' : x.ready ? '' : ' disabled title="계정 준비를 먼저 눌러 주세요"'}>${G.smoking && G.smoking[k] ? '시험 중…' : '시험 주문'}</button><button type="button" data-vrm="${k}">지우기</button></div>` : ''}</td></tr>`).join('');
   const h = `<table class="stack"><thead><tr><th class="num">좌석</th><th>선수</th><th>API 지갑</th><th class="num">잔고(USDT)</th><th>거래소 포지션</th><th>상태</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
   if ($('#vn-tab').dataset.h !== h) { $('#vn-tab').innerHTML = h; $('#vn-tab').dataset.h = h; }
   const f = V.feed || {}; const mp = (V.main && V.main.prices) || {}; const tp = f.prices || {};

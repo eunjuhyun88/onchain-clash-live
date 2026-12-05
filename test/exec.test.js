@@ -80,3 +80,33 @@ test('가짜 거래소: 계정 준비 → 시장가(크기 비율) → 결과 �
     assert.deepEqual(order, [1, 2]);
   } finally { await m.close(); }
 });
+
+test('첫 주문 시험: 가장 작은 금액 코인을 최소 수량으로 사고 바로 팔아 0으로 돌아오고, 포지션이 있는 코인은 건드리지 않는다', async () => {
+  const m = makeMock({});
+  const port = await m.listen();
+  try {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clash-ex-'));
+    const logs = [];
+    const ex = makeExec({ rest: 'http://127.0.0.1:' + port, symbols: SYM, scale: 0.5, levCap: 10 }, { dataDir: dir, log: (x) => logs.push(x) });
+    await assert.rejects(() => ex.smoke('p2'), /등록한 API 지갑이 없어요/);
+    const key = newKey(); const addr = V.addressOf(key);
+    ex.setKey('p1', { key });
+    await ex.prepare('p1');
+    const r = await ex.smoke('p1');
+    assert.ok(['SOL', 'ASTER'].includes(r.coin), 'cheapest coin ' + r.coin);
+    assert.ok(r.qty * r.open.px >= 5, 'meets min notional ' + r.qty * r.open.px);
+    assert.ok(r.close && r.close.px > 0 && r.flat, 'closed flat');
+    assert.equal(m.pos(addr, r.symbol), 0);
+    assert.ok(r.fee > 0, 'fee read from trades ' + r.fee);
+    assert.ok(r.open.ms >= 0 && r.close.ms >= 0);
+    assert.ok(logs.some((x) => /시험 주문/.test(x)));
+    // 이미 포지션이 있는 코인은 건너뛴다: 거래소에 SOL·ASTER를 열어 두면 다음으로 작은 ETH를 쓴다
+    await ex.market('p1', 'SOL', 'long', 0.2);
+    await ex.market('p1', 'ASTER', 'long', 20);
+    const r2 = await ex.smoke('p1');
+    assert.equal(r2.coin, 'ETH');
+    assert.ok(Math.abs(m.pos(addr, 'SOLUSDT') - 0.1) < 1e-9, 'SOL left alone');
+    // 코인을 정하면 그 코인만, 포지션이 있으면 거절
+    await assert.rejects(() => ex.smoke('p1', { coin: 'SOL' }), /시험할 수 없어요/);
+  } finally { await m.close(); }
+});

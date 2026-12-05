@@ -533,6 +533,51 @@ async function act(body, ip) {
 const APP = fs.readFileSync(path.join(__dirname, 'public', 'app.html'), 'utf8');
 const TERM_FILE = path.join(__dirname, 'public', 'terminal.html');
 const TERM = fs.existsSync(TERM_FILE) ? fs.readFileSync(TERM_FILE, 'utf8') : null;
+const CHECK_FILE = path.join(__dirname, 'public', 'check.html');
+const CHECK = fs.existsSync(CHECK_FILE) ? fs.readFileSync(CHECK_FILE, 'utf8') : null;
+const FONT_DIR = path.join(__dirname, 'public', 'fonts');
+const FONT_TYPES = { woff2: 'font/woff2', css: 'text/css; charset=utf-8', txt: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8' };
+
+// 현장 점검(/api/check): 서버에서 거래소·차트 시세 원본에 닿는지 본다. 비밀값 없음, 10초 동안은 같은 결과를 돌려준다
+let checkCache = null;
+async function serverCheck() {
+  if (checkCache && Date.now() - checkCache.at < 10000) return checkCache.out;
+  // state: ok 정상 · warn 쓸 수는 있지만 확인 필요 · bad 안 됨
+  const t = async (name, fn) => {
+    const t0 = Date.now();
+    try { const note = await Promise.race([fn(), new Promise((_, rej) => setTimeout(() => rej(new Error('5초 안에 답이 없어요')), 5000))]); return { name, state: 'ok', ms: Date.now() - t0, note: note || '' }; }
+    catch (e) { return { name, state: e.warn ? 'warn' : 'bad', ms: Date.now() - t0, note: String(e.message || e).replace(/\(?fetch failed\)?/g, '(연결 안 됨 · 서버의 인터넷·방화벽을 확인해 주세요)').replace(/^\((.*)\)$/, '$1').slice(0, 180) }; }
+  };
+  const warn = (msg) => Object.assign(new Error(msg), { warn: true });
+  const getJ = async (url) => { const r = await fetch(url, { headers: { accept: 'application/json' } }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+  const id = M ? M.feedId : VENUE_ID; const coin = coinsNow()[0];
+  const kl = async (src) => {
+    const r = await klines[id].get(src, coin, 60, 30);
+    if (!r || r.ok === false) throw new Error((r && (r.note || r.reason)) || '봉을 못 받았어요');
+    const n = (r.bars || []).length;
+    if (src === 'venue' && r.src === 'local') {
+      if (!klines[id].sources().includes('venue')) return `이 시세는 서버가 직접 봉을 만들어요 · ${coin} 1분봉 ${n}개`;
+      throw warn((r.note || '거래소 봉을 못 받았어요') + ' · 서버가 만든 봉으로 보여 줘요');
+    }
+    return `${coin} 1분봉 ${n}개`;
+  };
+  const rows = [];
+  const f = F(); const ages = f.ages(); const late = coinsNow().filter((c) => !(ages[c] <= 3000));
+  rows.push({ name: '경기 시세 받기 · ' + (M ? M.opts.venue : V.label), state: late.length ? 'bad' : 'ok', ms: 0, note: late.length ? '3초 넘게 안 온 코인 ' + late.join(', ') : `코인 ${coinsNow().length}개 모두 3초 안에 들어와요` });
+  const jobs = [t('차트 봉 · 경기 거래소', () => kl('venue')), t('차트 봉 · Binance 선물', () => kl('binance')), t('차트 봉 · Hyperliquid', () => kl('hyperliquid'))];
+  const am = CFG.venues.aster && CFG.venues.aster.rest;
+  if (am) jobs.push(t('Aster 메인넷 연결', async () => { const j = await getJ(am + '/fapi/v3/time'); return '서버 시각 차이 ' + Math.round(j.serverTime - Date.now()) + 'ms'; }));
+  if (exec) jobs.push(t('Aster 테스트넷 연결', async () => {
+    const off = await exec.syncTime(); const fl = await exec.loadFilters(true);
+    const ok = Object.values(fl).filter((x) => x.status === 'TRADING').map((x) => x.symbol);
+    if (!ok.length) throw new Error('테스트넷에 경기 종목이 없어요');
+    return `종목 ${ok.join(' · ')} 거래 중${off ? ' · 시계 보정 ' + off + 'ms' : ''}`;
+  }));
+  rows.push(...(await Promise.all(jobs)));
+  const out = { ok: true, now: Date.now(), version: E.VERSION, venue: M ? M.opts.venue : V.label, exec: exec ? { label: exec.label, testnet: exec.testnet, keys: Object.values(exec.status().seats).filter((x) => x.has).length } : null, rows };
+  checkCache = { at: Date.now(), out };
+  return out;
+}
 const ALL = ['admin', 'player', 'broadcast-ko', 'broadcast-en', 'referee', 'rules'];
 function inject(html, live) {
   const tag = `<script>window.CLASH_LIVE=${JSON.stringify(Object.assign({ venue: M ? M.opts.venue : V.label, bots: !!ARGS.bots }, live)).replace(/</g, '\\u003c')}</script>`;
@@ -562,7 +607,7 @@ function index(req) {
     + '@media(max-width:560px){header p{display:none}}';
   const sec = (h, items) => `<section><h2>${h}</h2><ul>${items}</ul></section>`;
   return `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Onchain Clash 경기 서버</title>`
-    + `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Londrina+Solid:wght@900&family=Noto+Sans+KR:wght@400;500;700&display=swap"><style>${css}</style>`
+    + `<link rel="stylesheet" href="/fonts/fonts.css"><style>${css}</style>`
     + `<header><div>${NOG}<h1>Onchain Clash</h1><p>Nouns Onchain World Seoul</p></div></header><main>`
     + `<p>시세: ${M ? M.opts.venue : V.label}${ARGS.replay ? ' (녹화 재생)' : ''}${mode ? ' · ' + mode : ''}${ARGS.bots ? ' · 빈 좌석은 봇' : ''}. ${where}</p>`
     + sec('운영·심판', row('/admin', '운영 화면', '<small>운영 코드 필요</small>') + row('/referee', '심판석'))
@@ -599,7 +644,17 @@ const server = http.createServer(async (req, res) => {
   const html = (s) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(s); };
   const json = (o, code) => { res.writeHead(code || 200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
   const p = u.pathname;
+  if (p.startsWith('/fonts/')) {
+    // 글꼴 파일(서버에 같이 넣은 것): 이름은 영문 소문자·숫자·-·. 만
+    const m2 = /^\/fonts\/([a-z0-9][a-z0-9.-]*)\.(woff2|css|txt|md)$/i.exec(p);
+    const fp = m2 ? path.join(FONT_DIR, m2[1] + '.' + m2[2]) : null;
+    if (!fp || !fp.startsWith(FONT_DIR + path.sep) || !fs.existsSync(fp)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'content-type': FONT_TYPES[m2[2].toLowerCase()], 'cache-control': m2[2] === 'woff2' ? 'public, max-age=604800' : 'no-cache', 'access-control-allow-origin': '*' });
+    return fs.createReadStream(fp).pipe(res);
+  }
   if (p === '/') return html(index(req));
+  if (p === '/check' && CHECK) return html(CHECK);
+  if (p === '/api/check' && req.method === 'GET') { try { return json(await serverCheck()); } catch (e) { return json({ ok: false, reason: 'error', note: e.message }); } }
   if (p === '/admin') return html(page({ role: 'admin', views: ALL }));
   if (p === '/referee') return html(page({ role: 'referee', views: ['referee', 'broadcast-ko', 'rules'] }));
   let m = /^\/broadcast\/(ko|en)$/.exec(p);
@@ -638,7 +693,7 @@ const server = http.createServer(async (req, res) => {
     const xs = exec ? exec.status() : null;
     return json({ ok: true, version: E.VERSION, venue: M ? M.opts.venue : V.label, feedOk: coinsNow().every((c) => ages[c] <= 3000), feedAgeMs: ages, match: M ? { id: M.id, status: M.s.status, round: M.s.round, exec: M.exec ? 'testnet' : 'paper' } : null, exec: xs ? { label: xs.label, testnet: xs.testnet, seatsWithKeys: Object.values(xs.seats).filter((x) => x.has).length, sent: xs.sent, fail: xs.fail } : null, viewers: clients.size, upSec: Math.round(process.uptime()) });
   }
-  const POSTS = ['/api/act', '/api/new', '/api/names', '/api/presets', '/api/seats', '/api/venue', '/api/venue/keys', '/api/venue/prepare', '/api/venue/flatten'];
+  const POSTS = ['/api/act', '/api/new', '/api/names', '/api/presets', '/api/seats', '/api/venue', '/api/venue/keys', '/api/venue/prepare', '/api/venue/flatten', '/api/venue/smoke'];
   if (req.method === 'POST' && POSTS.includes(p)) {
     const ip = clientIp(req);
     let b;
@@ -650,6 +705,20 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/api/venue')) {
       if (!exec) return json({ ok: false, reason: 'noexec', msg: 'config.json에 exec(테스트넷 체결) 설정이 없어요' });
       if (p === '/api/venue') { feedFor(EXEC_FEED_ID); return json({ ok: true, status: venueStatus() }); }
+      if (p === '/api/venue/smoke') {
+        // 첫 주문 시험: 그 좌석 계정으로 가장 작은 수량을 사고 바로 판다. 테스트넷 경기가 진행 중이면 막는다
+        const k = String(b.seat || '');
+        if (!/^p[1-8]$/.test(k)) return json({ ok: false, msg: '좌석을 골라 주세요' });
+        if (M && M.exec && !['setup', 'done'].includes(M.s.status)) return json({ ok: false, msg: '테스트넷 경기가 진행 중이라 시험 주문을 막았어요. 경기가 끝난 뒤나 시작 전에 눌러 주세요', status: venueStatus() });
+        feedFor(EXEC_FEED_ID);
+        const ff = feeds[EXEC_FEED_ID]; const marks = {};
+        if (ff) for (const c of COINS) { const v = ff.mark(c); if (v > 0) marks[c] = v; }
+        try {
+          const r = await exec.smoke(k, { marks, coin: b.coin ? String(b.coin) : null });
+          log(`[테스트넷] ${k.slice(1)}번 좌석 첫 주문 시험 · ${r.coin} ${r.qty} · 산 ${r.open.px} · 판 ${r.close.px} · ${r.open.ms + r.close.ms}ms${r.flat ? '' : ' · 포지션 남음'}`);
+          return json({ ok: true, result: r, status: venueStatus() });
+        } catch (e) { log(`[테스트넷] ${k.slice(1)}번 좌석 첫 주문 시험 실패 · ${e.message}`); return json({ ok: false, msg: e.message, code: e.code, status: venueStatus() }); }
+      }
       if (p === '/api/venue/keys') {
         const k = String(b.seat || '');
         if (b.remove) { exec.removeKey(k); return json({ ok: true, status: venueStatus() }); }

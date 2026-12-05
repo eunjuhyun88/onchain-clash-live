@@ -32,6 +32,7 @@ function makeMock(o) {
     if (p === '/fapi/v3/exchangeInfo') {
       return send(res, 200, { symbols: Object.entries(SYMS).map(([s, f]) => ({ symbol: s, status: 'TRADING', filters: [{ filterType: 'PRICE_FILTER', tickSize: f.tick }, { filterType: 'LOT_SIZE', stepSize: f.step, minQty: f.minQty, maxQty: '100000000' }, { filterType: 'MARKET_LOT_SIZE', stepSize: f.step, minQty: f.minQty, maxQty: '100000000' }, { filterType: 'MIN_NOTIONAL', notional: '5' }] })) });
     }
+    if (p === '/fapi/v3/ticker/price') { const sy = u.searchParams.get('symbol'); return SYMS[sy] ? send(res, 200, { symbol: sy, price: String(price[sy]), time: Date.now() }) : err(res, -1121, 'Invalid symbol.'); }
     // 서명 검사: 쿼리 문자열에서 &signature= 앞부분이 서명한 메시지다
     const raw = req.url.slice(req.url.indexOf('?') + 1);
     const at = raw.lastIndexOf('&signature=');
@@ -55,6 +56,7 @@ function makeMock(o) {
     if (p === '/fapi/v3/leverage') { a.lev[q.symbol] = +q.leverage; return send(res, 200, { leverage: +q.leverage, symbol: q.symbol, maxNotionalValue: '1000000' }); }
     if (p === '/fapi/v3/balance') return send(res, 200, [{ asset: 'USDT', balance: String(a.bal), availableBalance: String(a.bal), crossUnPnl: '0' }]);
     if (p === '/fapi/v3/positionRisk') return send(res, 200, Object.keys(SYMS).map((s) => ({ symbol: s, positionAmt: String(a.pos[s] || 0), entryPrice: String(a.entry[s] || 0), markPrice: String(price[s]), positionSide: 'BOTH' })));
+    if (p === '/fapi/v3/userTrades') return send(res, 200, Object.values(orders).filter((x) => x.symbol === q.symbol && x.owner === who).map((x) => ({ orderId: x.orderId, symbol: x.symbol, side: x.side, price: x.avgPrice, qty: x.executedQty, commission: String(+x.avgPrice * +x.executedQty * 0.0004), commissionAsset: 'USDT' })));
     if (p === '/fapi/v3/order' && req.method === 'GET') { const x = orders[q.orderId]; return x ? send(res, 200, x) : err(res, -2013, 'Order does not exist.'); }
     if (p === '/fapi/v3/order' && req.method === 'POST') {
       const s = q.symbol; const f = SYMS[s];
@@ -74,7 +76,7 @@ function makeMock(o) {
       a.pos[s] = next;
       const id = ++oid;
       const full = { orderId: id, symbol: s, status: 'FILLED', side: q.side, type: 'MARKET', origQty: q.quantity, executedQty: q.quantity, avgPrice: px.toFixed(8), cumQuote: String(px * qty), reduceOnly: q.reduceOnly === 'true', updateTime: Date.now() };
-      orders[id] = full;
+      orders[id] = full; full.owner = who;
       if (ack || q.newOrderRespType !== 'RESULT') return send(res, 200, Object.assign({}, full, { status: 'NEW', executedQty: '0', avgPrice: '0.00000' }));
       return send(res, 200, full);
     }

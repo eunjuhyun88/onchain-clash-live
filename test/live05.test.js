@@ -46,6 +46,18 @@ test('모의 체결: 지정가가 닿으면 서버가 체결, 익절이 닿으�
   start(['--venue', 'sim', '--port', String(port), '--data', data, '--fresh']);
   await waitFor(() => fetch(base + '/').then((r) => r.ok), 8000, 'server up');
   const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8'));
+  // 글꼴은 서버가 직접 준다(인터넷 없이도 같은 모양), 폴더 밖 파일은 못 읽는다, 현장 점검 화면과 점검 결과
+  const fc = await fetch(base + '/fonts/fonts.css');
+  assert.equal(fc.status, 200); assert.match(await fc.text(), /Londrina Solid[\s\S]*Do Hyeon|Do Hyeon[\s\S]*Londrina Solid/);
+  const fw = await fetch(base + '/fonts/londrina-solid-latin-900-normal.woff2');
+  assert.equal(fw.status, 200); assert.equal(fw.headers.get('content-type'), 'font/woff2');
+  assert.equal((await fetch(base + '/fonts/%2e%2e/server.js')).status, 404);
+  assert.equal((await fetch(base + '/fonts/nope.woff2')).status, 404);
+  const ckp = await fetch(base + '/check'); assert.equal(ckp.status, 200); assert.match(await ckp.text(), /현장 점검/);
+  const ck = await fetch(base + '/api/check').then((r) => r.json());
+  assert.ok(ck.ok && ck.rows.length >= 4 && ck.rows.every((x) => ['ok', 'warn', 'bad'].includes(x.state)), JSON.stringify(ck));
+  assert.equal(ck.rows[0].state, 'ok', 'sim feed is live');
+  for (const pg of ['/', '/admin', '/broadcast/ko', '/player/1']) assert.match(await fetch(base + pg).then((r) => r.text()), /\/fonts\/fonts\.css/, pg + ' uses bundled fonts');
   const es = stream(base + '/api/stream');
   await waitFor(() => es.hello[0], 8000, 'hello');
   await waitFor(() => es.trades.length && es.mkt && es.book, 5000, 'trades, mkt, book');
@@ -120,6 +132,12 @@ test('테스트넷 체결: 키 등록·계정 준비 → 주문은 거래소 체
     assert.ok(prep.ok, JSON.stringify(prep.errors));
     assert.equal(prep.status.seats.p1.bal, 20000);
     assert.ok(prep.status.recommend && prep.status.recommend.scale > 0);
+    // 첫 주문 시험: 운영 코드만, 가장 작은 수량을 사고 바로 팔아 거래소 포지션이 0으로 돌아온다
+    assert.equal((await post(base, '/api/venue/smoke', { code: 'nope', seat: 'p1' })).reason, 'code');
+    const sm = await AD('/api/venue/smoke', { seat: 'p1' });
+    assert.ok(sm.ok && sm.result.flat && sm.result.close.px > 0, JSON.stringify(sm));
+    assert.equal(mock.pos(V.addressOf(keys.p1), sm.result.symbol), 0);
+    assert.ok(!JSON.stringify(sm).includes(keys.p1.slice(2)));
     // 테스트넷 체결 경기(2명, 1라운드 1분)
     const st = await AD('/api/new', { settings: { exec: 'testnet', players: 2, capital: 10000, rounds: [{ min: 1, keep: 1, lev: 20 }] } });
     assert.ok(st.ok, JSON.stringify(st));
@@ -131,6 +149,8 @@ test('테스트넷 체결: 키 등록·계정 준비 → 주문은 거래소 체
     const A = (ev) => post(base, '/api/act', { code: codes.admin, ev });
     const P = (seat, ev) => post(base, '/api/act', { code: codes.seats[seat], seat, ev });
     assert.ok((await A({ type: 'start' })).ok);
+    const sm2 = await AD('/api/venue/smoke', { seat: 'p2' });
+    assert.equal(sm2.ok, false); assert.match(sm2.msg, /진행 중/);
     const r = await P('p1', { type: 'order', coin: 'BTC', side: 'long', margin: 2000, lev: 10 });
     assert.ok(r.ok, JSON.stringify(r) + srv.out.slice(-500));
     assert.ok(r.fill && r.fill.px > 0);
