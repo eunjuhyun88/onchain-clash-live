@@ -153,6 +153,21 @@ const ADMINS = require('./admins').createAdmins({ dir: DATA });
 const NAMES_FILE = path.join(DATA, 'names.json');
 if (fs.existsSync(NAMES_FILE)) { try { CFG.match.players = JSON.parse(fs.readFileSync(NAMES_FILE, 'utf8')); } catch (e) {} }
 
+// 좌석에 넣은 지갑 주소로 리그 프로필(닉네임·X·스쿼드·리그 순위·수익률)을 가져와 선수 화면과 방송에 띄운다
+const LEAGUE_URL = (process.env.LEAGUE_URL || 'https://onchain-clash-league.vercel.app').replace(/\/+$/, '');
+const LEAGUE = { at: 0, rows: new Map() };
+async function refreshLeague() {
+  const get = async (u) => { const r = await fetch(LEAGUE_URL + u, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+  try {
+    const [snap, info] = await Promise.all([get('/snapshot.v1.json'), get('/api/entry').catch(() => ({}))]);
+    const sq = new Map(((info && info.squads) || []).map((q) => [q.id, { name: q.name, color: q.color }]));
+    const rows = new Map();
+    if (!snap.demo) (snap.rows || []).forEach((r, i) => rows.set(String(r.address).toLowerCase(), { nick: r.nick || null, x: r.x || null, squad: sq.get(r.squad) || null, rank: i + 1, of: snap.rows.length, ret: r.chained == null ? null : r.chained, seat: r.seat || null }));
+    LEAGUE.rows = rows; LEAGUE.at = Date.now();
+  } catch (e) { log(`[리그] 프로필을 못 가져왔어요: ${e.message}`); }
+}
+const leagueOf = (addr) => (addr ? Object.assign({ addr }, LEAGUE.rows.get(addr) || {}) : null);
+
 // ---------- 시세(거래소마다 하나씩, 필요할 때 연다) ----------
 const feeds = {}; const stores = {}; const klines = {};
 // 서버가 만든 봉은 1분마다, 그리고 끌 때 data/candles-<거래소>.json에 남긴다(녹화 재생은 빼고)
@@ -217,7 +232,8 @@ function matchOpts(type, capital) {
   const vv = CFG.venues[fid]; const feed = feedFor(fid);
   const players = Array.from({ length: sv ? sv.players : pr.n }, (_, i) => {
     const nm = names[i] || ['선수 ' + (i + 1), 'Player ' + (i + 1)];
-    return { id: 'p' + (i + 1), name: nm[0], en: nm[1] || nm[0], team: type === 'allstar' ? (CFG.match.teams || [['불장', 'Bulls'], ['곰장', 'Bears'], ['횡보', 'Crabs'], ['펌핑', 'Pumps']])[i >> 1][0] : null, role: type === 'duel' ? (i ? '크리에이터' : '챌린저') : '' };
+    const pf = leagueOf(nm[2]);
+    return { id: 'p' + (i + 1), name: (pf && pf.nick) || nm[0], en: (pf && pf.nick) || nm[1] || nm[0], pf, team: type === 'allstar' ? (CFG.match.teams || [['불장', 'Bulls'], ['곰장', 'Bears'], ['횡보', 'Crabs'], ['펌핑', 'Pumps']])[i >> 1][0] : null, role: type === 'duel' ? (i ? '크리에이터' : '챌린저') : '' };
   });
   const coins = Object.keys(vv.symbols);
   const prices = {};
@@ -1272,10 +1288,13 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === '/api/names') {
       if (!M || M.s.status !== 'setup') return json({ ok: false, reason: 'started' });
-      const list = (Array.isArray(b.names) ? b.names : []).slice(0, 8).map((x) => [String((x && x[0]) || '').trim().slice(0, 16), String((x && x[1]) || '').trim().slice(0, 16)]);
+      const list = (Array.isArray(b.names) ? b.names : []).slice(0, 8).map((x) => [String((x && x[0]) || '').trim().slice(0, 16), String((x && x[1]) || '').trim().slice(0, 16), String((x && x[2]) || '').trim().toLowerCase()]);
       if (!list.length || list.some((x) => !x[0])) return json({ ok: false, reason: 'amount' });
+      if (list.some((x) => x[2] && !/^0x[0-9a-f]{40}$/.test(x[2]))) return json({ ok: false, reason: 'address' });
       const all = (CFG.match.players || []).slice();
-      list.forEach((x, i) => { all[i] = [x[0], x[1] || x[0]]; });
+      list.forEach((x, i) => { all[i] = x[2] ? [x[0], x[1] || x[0], x[2]] : [x[0], x[1] || x[0]]; });
+      if (list.some((x) => x[2])) await refreshLeague();
+      if (!M || M.s.status !== 'setup') return json({ ok: false, reason: 'started' });
       CFG.match.players = all;
       fs.writeFileSync(NAMES_FILE, JSON.stringify(all, null, 2));
       newMatch(M.s.cfg.type, M.s.cfg.startCapital);
@@ -1329,6 +1348,9 @@ else {
   if (fs.existsSync(cur) && !ARGS.fresh) { try { resume(JSON.parse(fs.readFileSync(cur, 'utf8')).file); } catch (e) { log('[복구] 지난 경기를 못 읽어 새로 열어요 · ' + e.message); } }
 }
 setInterval(loop, 250);
+// 리그 프로필: 켤 때 한 번, 그 뒤 5분마다. 켤 때 아무 입력 없는 경기 전이고 좌석에 지갑이 있으면 프로필을 담아 다시 연다
+refreshLeague().then(() => { if (M && M.s.status === 'setup' && (CFG.match.players || []).some((x) => x && x[2]) && fs.readFileSync(M.file, 'utf8').trim().split('\n').length === 1) newMatch(M.s.cfg.type, M.s.cfg.startCapital); });
+setInterval(refreshLeague, 5 * 60e3).unref();
 // 앞단 프록시(클라우드·Caddy)가 연결을 다시 쓰다가 서버가 먼저 끊어 502가 나지 않게
 server.keepAliveTimeout = 65000; server.headersTimeout = 66000;
 server.listen(PORT, () => {

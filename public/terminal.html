@@ -883,7 +883,7 @@ body.final10 .clock{color:#fff;background:var(--red);border-radius:8px;padding:0
     (o.players || []).forEach((q) => {
       s.order.push(q.id);
       s.players[q.id] = {
-        id: q.id, name: q.name, en: q.en || q.name, team: q.team || null, role: q.role || '',
+        id: q.id, name: q.name, en: q.en || q.name, team: q.team || null, role: q.role || '', pf: q.pf || null,
         base: cfg.startCapital, bonus: 0, start: cfg.startCapital, cash: cfg.startCapital,
         pos: {}, orders: [], ohist: [], items: baseItems(cfg), used: { undo: 0, ban: 0 }, banned: {},
         fills: [], snaps: [], ledger: [], peak: cfg.startCapital, x2gain: 0, liqs: 0, trades: 0, ro: 0,
@@ -2801,7 +2801,8 @@ function renderHead() {
   const { rows, alive, keep, ri } = standingsInfo();
   const mine = rows.find((r) => r.id === G.me);
   const roi = s.cfg.rank === 'roi';
-  const st0 = $t(`${(LIVE.seat || '').slice(1)}번 좌석 ${p.name}`, `Seat ${(LIVE.seat || '').slice(1)} · ${p.en || p.name}`); if ($('#h-seat').textContent !== st0) $('#h-seat').textContent = st0;
+  const f = p.pf, pfT = f ? [f.x ? '@' + f.x : '', f.squad ? f.squad.name : '', f.rank ? $t(`리그 ${f.rank}위`, `League #${f.rank}`) : ''].filter(Boolean).join(' · ') : '';
+  const st0 = $t(`${(LIVE.seat || '').slice(1)}번 좌석 ${p.name}`, `Seat ${(LIVE.seat || '').slice(1)} · ${p.en || p.name}`) + (pfT ? ' · ' + pfT : ''); if ($('#h-seat').textContent !== st0) $('#h-seat').textContent = st0;
   // 휴대폰은 머리 줄이 좁아서 짧게
   const narrow = window.innerWidth <= 860;
   const rl = !ri ? $t('경기', 'Match') : narrow ? $t(`R${ri.i + 1}/${ri.n} · ${ri.keep}/${ri.alive} 생존`, `R${ri.i + 1}/${ri.n} · ${ri.keep}/${ri.alive} survive`) : $t(`라운드 ${ri.i + 1}/${ri.n}, ${ri.alive}명 중 ${ri.keep}명 생존`, `Round ${ri.i + 1}/${ri.n} · ${ri.keep} of ${ri.alive} survive`); const rn = ri ? rName(ri.R) : (G.lang === 'en' ? s.cfg.en : s.cfg.ko);

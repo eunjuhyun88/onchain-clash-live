@@ -118,6 +118,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .s-ev.on{background:var(--s-red);color:#fff}
 .s-main{position:absolute;left:36px;right:36px;top:112px;bottom:64px;display:grid;grid-template-columns:minmax(0,1fr) 344px;gap:28px}
 .s-lb{list-style:none;margin:0;padding:0;display:grid;align-content:start;gap:8px}
+.pfa{display:inline-block;vertical-align:middle;margin-right:8px;border-radius:6px;flex:none}
+.pfl{font-size:.62em;font-weight:600;color:var(--s-mut);margin-left:8px;white-space:nowrap}
 .s-row{display:grid;grid-template-columns:48px minmax(0,1fr) 168px 96px;align-items:center;gap:14px;height:62px;padding:0 14px;border-radius:12px;background:var(--s-panel)}
 .s-row.first{background:var(--s-yelsoft)}
 .s-row.cut{box-shadow:inset 0 -4px 0 var(--s-cut)}
@@ -769,7 +771,7 @@ tr.undone td{text-decoration:line-through;color:var(--t-mut)}
     (o.players || []).forEach((q) => {
       s.order.push(q.id);
       s.players[q.id] = {
-        id: q.id, name: q.name, en: q.en || q.name, team: q.team || null, role: q.role || '',
+        id: q.id, name: q.name, en: q.en || q.name, team: q.team || null, role: q.role || '', pf: q.pf || null,
         base: cfg.startCapital, bonus: 0, start: cfg.startCapital, cash: cfg.startCapital,
         pos: {}, orders: [], ohist: [], items: baseItems(cfg), used: { undo: 0, ban: 0 }, banned: {},
         fills: [], snaps: [], ledger: [], peak: cfg.startCapital, x2gain: 0, liqs: 0, trades: 0, ro: 0,
@@ -2074,6 +2076,36 @@ const DCH = { BTC: 0, ETH: 1, SOL: 2, ASTER: 4 };
 // 놀러 폰트 숫자는 폭이 제각각이라 바뀌는 숫자는 칸에 하나씩 넣어 흔들리지 않게 해요
 const tnh = (v) => esc(v).replace(/\d/g, (d) => '<i>' + d + '</i>');
 const NOG = '<svg class="nog" viewBox="0 0 16 6" aria-hidden="true"><path fill="#e8502a" d="M3 0h6v6H3zM10 0h6v6h-6zM9 2h1v1H9zM0 2h3v1H1v2H0z"/><path fill="#fff" d="M4 1h2v4H4zM11 1h2v4h-2z"/><path fill="#111" d="M6 1h2v4H6zM13 1h2v4h-2z"/></svg>';
+// 리그 프로필(좌석에 넣은 지갑): 주소로 그린 그림. 리그 사이트 avatar.js 의 ocAvatar 와 같은 그림이라 둘을 함께 고친다
+function ocAvatar(address, size) {
+  const h = String(address || '').toLowerCase().replace(/^0x/, '').padEnd(40, '0');
+  const b = (i) => parseInt(h.slice(i * 2, i * 2 + 2), 16) || 0;
+  const BG = ['#d5d7e1', '#e1d7d5', '#c5e6f7', '#f6e2a8', '#cfe8cf', '#f3c9d6'];
+  const SKIN = ['#f7c98b', '#e9a774', '#b97a57', '#7d4e35', '#ffd23f', '#9ed4f0', '#f08a8a', '#b6e3a1'];
+  const GLASS = ['#e8705b', '#2b83f6', '#141414', '#5fd4a0', '#ff638d', '#f98f30'];
+  const BODY = ['#3a3a3a', '#2b83f6', '#e8705b', '#5fd4a0', '#9f7aea', '#f98f30', '#4a8a5a', '#c33c5c'];
+  const bg = BG[b(0) % BG.length]; const skin = SKIN[b(1) % SKIN.length];
+  const g = GLASS[b(2) % GLASS.length]; const body = BODY[b(3) % BODY.length];
+  const w = 6 + (b(4) % 3) * 2;
+  return `<svg class="pfa" width="${size}" height="${size}" viewBox="0 0 32 32" role="img" aria-hidden="true">`
+    + `<rect width="32" height="32" rx="6" fill="${bg}"/>`
+    + `<rect x="8" y="24" width="16" height="8" fill="${body}"/>`
+    + `<rect x="${16 - w}" y="7" width="${w * 2}" height="17" fill="${skin}"/>`
+    + `<g fill="${g}"><rect x="7" y="12" width="2" height="4"/><rect x="9" y="11" width="7" height="6"/><rect x="18" y="11" width="7" height="6"/><rect x="16" y="13" width="2" height="2"/></g>`
+    + `<g fill="#fff"><rect x="10" y="12" width="2" height="4"/><rect x="19" y="12" width="2" height="4"/></g>`
+    + `<g fill="#141414"><rect x="12" y="12" width="2" height="4"/><rect x="21" y="12" width="2" height="4"/></g>`
+    + '</svg>';
+}
+const av = (p, sz) => (p && p.pf && p.pf.addr ? ocAvatar(p.pf.addr, sz) : '');
+// '@x · 스쿼드 · 리그 3위 +4.2%' 한 줄. 프로필 없으면 빈 문자열
+const pfLine = (p, lang) => {
+  const f = p && p.pf; if (!f) return '';
+  const a = [];
+  if (f.x) a.push('@' + esc(f.x));
+  if (f.squad) a.push(`<span style="color:${esc(f.squad.color)}">${esc(f.squad.name)}</span>`);
+  if (f.rank) a.push((lang === 'en' ? `League #${f.rank}` : `리그 ${f.rank}위`) + (f.ret == null ? '' : ` ${f.ret >= 0 ? '+' : ''}${(f.ret * 100).toFixed(1)}%`));
+  return a.join(' · ');
+};
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 Object.assign(WHY, { venuekey: '그 좌석의 테스트넷 API 지갑이 등록되지 않았어요', cross: '지금 호가에서 바로 체결될 지정가예요', px: '지정가가 시세에서 너무 멀어요', orders: '대기 주문은 10개까지예요', noorder: '이미 없는 주문이에요', frac: '닫을 비율을 확인해 주세요', tp: '익절 가격 방향을 확인해 주세요', sl: '손절 가격 방향을 확인해 주세요', busy: '같은 포지션을 정리하는 중이에요', error: '서버에서 처리하지 못했어요' });
 Object.assign(WHY, { mult: '배수를 확인해 주세요', sec: '시간을 확인해 주세요', busy: '같은 아이템이 이미 진행 중이에요. 끝난 뒤 다시 눌러 주세요', item: '모르는 아이템이에요', settings: '경기 설정을 확인해 주세요', name: '이름을 적어 주세요', builtin: '기본 프리셋은 바꿀 수 없어요. 다른 이름으로 저장해 주세요' });
@@ -2272,14 +2304,16 @@ function takeOver() {
 }
 
 function rename(id, f, v) {
-  v = v.trim().slice(0, 16);
-  if (!v || G.s.status !== 'setup') return;
+  v = v.trim().slice(0, f === 'addr' ? 42 : 16);
+  if ((!v && f !== 'addr') || G.s.status !== 'setup') return;
+  if (f === 'addr' && v && !/^0x[0-9a-fA-F]{40}$/.test(v)) return toast('지갑 주소는 0x로 시작하는 42자예요');
   if (LIVE) {
-    const names = G.s.order.map((pid) => { const p = G.s.players[pid]; return [pid === id && f === 'name' ? v : p.name, pid === id && f === 'en' ? v : p.en]; });
+    const names = G.s.order.map((pid) => { const p = G.s.players[pid], a = (p.pf && p.pf.addr) || ''; return [pid === id && f === 'name' ? v : p.name, pid === id && f === 'en' ? v : p.en, pid === id && f === 'addr' ? v : a]; });
     fetch('/api/names', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code(), names }) })
-      .then((r) => r.json()).then((r) => toast(r.ok ? '이름을 바꿨어요. 모든 화면에 바로 반영돼요' : WHY[r.reason] || '바꾸지 못했어요 (' + r.reason + ')')).catch(() => toast('서버에 닿지 않아요'));
+      .then((r) => r.json()).then((r) => toast(r.ok ? (f === 'addr' ? '리그 프로필을 불러왔어요. 모든 화면에 바로 반영돼요' : '이름을 바꿨어요. 모든 화면에 바로 반영돼요') : r.reason === 'address' ? '지갑 주소가 맞지 않아요' : WHY[r.reason] || '바꾸지 못했어요 (' + r.reason + ')')).catch(() => toast('서버에 닿지 않아요'));
     return;
   }
+  if (f === 'addr') return toast('리그 프로필은 경기 서버에 연결됐을 때만 불러와요');
   const o = G.opts.players.find((q) => q.id === id);
   if (o) o[f] = v;
   G.s.players[id][f] = v;
@@ -2613,7 +2647,7 @@ function renderStage() {
   // 한 선수의 거래 화면(선수 PC 화면과 같은 구성)
   const screen = (pid, W, H, o) => {
     const p = s.players[pid], r = rows.find((x) => x.id === pid), coin = o.coin || focusCoin(p), ps = Object.values(p.pos);
-    const head = `<div class="pov-h">${o.badge ? `<span class="pov-live">${esc(o.badge)}</span>` : ''}<b>${esc(nm(p))}</b><small>${rk(r)}${tag(p) ? ' · ' + esc(tag(p)) : ''}</small>${o.why ? `<span class="pov-why k-${o.whyK}">${esc(o.why)}</span>` : ''}</div>`;
+    const head = `<div class="pov-h">${o.badge ? `<span class="pov-live">${esc(o.badge)}</span>` : ''}${av(p, 40)}<b>${esc(nm(p))}</b><small>${rk(r)}${tag(p) ? ' · ' + esc(tag(p)) : ''}${pfLine(p, lang) ? ' · ' + pfLine(p, lang) : ''}</small>${o.why ? `<span class="pov-why k-${o.whyK}">${esc(o.why)}</span>` : ''}</div>`;
     const mk = o.mk ? `<div class="pov-mk">${stageCoins(4, [coin].concat(Object.keys(p.pos))).map((k) => { const ch = G.p0[k] ? s.prices[k] / G.p0[k] - 1 : 0; return `<span class="${k === coin ? 'on' : ''}${p.banned[k] ? ' bn' : ''}"><b>${k}</b> <i class="n">${pxc(k, s.prices[k])}</i> <em class="n ${tone(ch)}">${pct(ch)}</em></span>`; }).join('')}</div>` : '';
     const pr = ps.length ? ps.slice(0, o.rows || 3).map((x) => { const u = E.upnl(x, s.prices[x.coin]); return `<div class="pr"><b class="${x.side === 'long' ? 'up' : 'dn'}">${x.coin} ${sd(x)} ${x.lev}×</b><span class="n">${l.entry} ${pxf(x.coin, x.entry)}</span><span class="n lqx">${l.liq} ${pxf(x.coin, E.liqPrice(x))}</span><span class="n ${tone(u)}">${usdS(u)} · ${pct(u / x.margin)}</span></div>`; }).join('') : `<div class="pr q">${l.none}</div>`;
     const ch = chart(coin, pid, W, H, { n: o.n || 48, axis: true, marks: true, labels: true, big: true, L: l, title: o.mk ? '' : coin });
@@ -2628,7 +2662,7 @@ function renderStage() {
     const cellH = (gh - (rws - 1) * 12) / rws, cellW = (1208 - (cols - 1) * 12) / cols, chH = Math.max(80, Math.round(cellH - (n <= 2 ? 190 : 150) + (pre ? 30 : 0)));
     const cell = (id) => {
       const p = s.players[id], r = rows.find((x) => x.id === id), coin = focusCoin(p), ps = Object.values(p.pos);
-      return `<div class="g-cell${r.rank === 1 ? ' lead' : ''}"><div class="g-h"><span class="g-rk">${r.rank}</span><b>${esc(nm(p))}${r.out == null && r.act === false && s.status === 'running' ? `<small class="need">${lang === 'en' ? 'must trade' : '진입 필요'}</small>` : ''}</b>${tag(p) ? `<small>${esc(tag(p))}</small>` : ''}<span class="n g-eq">${usd(r.equity)}</span><em class="n ${tone(r.roi)}">${pct(r.roi)}</em></div><div class="g-ch tv">${chart(coin, id, Math.round(cellW - 20), chH, { n: n <= 2 ? 60 : 36, marks: true, big: true, title: coin })}${stampH(id)}</div><div class="g-ps">${ps.length ? ps.slice(0, 2).map((x) => { const u = E.upnl(x, s.prices[x.coin]); return `<div><b class="${x.side === 'long' ? 'up' : 'dn'}">${x.coin} ${sd(x)} ${x.lev}×</b> <span class="n">${pxc(x.coin, x.entry)}</span> <span class="n ${tone(u)}">${usdS(u)}</span></div>`; }).join('') : `<div class="q">${l.none}</div>`}</div><div class="g-it">${items(p)}${bans(p)}</div></div>`;
+      return `<div class="g-cell${r.rank === 1 ? ' lead' : ''}"><div class="g-h"><span class="g-rk">${r.rank}</span><b>${av(p, 28)}${esc(nm(p))}${r.out == null && r.act === false && s.status === 'running' ? `<small class="need">${lang === 'en' ? 'must trade' : '진입 필요'}</small>` : ''}</b>${tag(p) ? `<small>${esc(tag(p))}</small>` : ''}<span class="n g-eq">${usd(r.equity)}</span><em class="n ${tone(r.roi)}">${pct(r.roi)}</em></div><div class="g-ch tv">${chart(coin, id, Math.round(cellW - 20), chH, { n: n <= 2 ? 60 : 36, marks: true, big: true, title: coin })}${stampH(id)}</div><div class="g-ps">${ps.length ? ps.slice(0, 2).map((x) => { const u = E.upnl(x, s.prices[x.coin]); return `<div><b class="${x.side === 'long' ? 'up' : 'dn'}">${x.coin} ${sd(x)} ${x.lev}×</b> <span class="n">${pxc(x.coin, x.entry)}</span> <span class="n ${tone(u)}">${usdS(u)}</span></div>`; }).join('') : `<div class="q">${l.none}</div>`}</div><div class="g-it">${items(p)}${bans(p)}</div></div>`;
     };
     const strip = T ? `<div class="g-teams">${T.map((t) => `<span><b>${t.rank}. ${esc(lang === 'en' ? TEN[t.team] || t.team : t.team)}</b> <i class="n">${usd(t.equity)}</i> <em class="n ${tone(t.roi)}">${pct(t.roi)}</em></span>`).join('')}</div>` : '';
     return `<div class="s-main sgm">${strip}<div class="g-grid${pre ? ' pre' : ''}" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${ids.map(cell).join('')}</div></div>`;
@@ -2640,7 +2674,7 @@ function renderStage() {
     const prog = cam.mode === 'auto' && s.status === 'running' ? Math.min(1, (now - cam.at) / cam.dur) : 0;
     const why = cam.why && cam.why !== 'auto' ? WHYC[lang][cam.why] || '' : '';
     const leftH = screen(cp.id, 728, 290, { badge: l.pov, mk: true, n: 48, why, whyK: cam.why, bar: prog ? `<div class="pov-bar"><i style="width:${(prog * 100).toFixed(1)}%"></i></div>` : '' });
-    const cl = `<ol class="s-cl${rows.length > 6 ? ' t8' : ''}">${rows.map((r, i) => { const p = s.players[r.id]; return `<li class="${r.id === cp.id ? 'cam' : ''}${r.out != null ? ' outp' : ''}${keepN && i === keepN - 1 && alive.length > keepN ? ' cut' : ''}"><span class="n">${r.rank}</span><b>${esc(nm(p))}${p.team ? `<small>${esc(tag(p))}</small>` : r.out != null ? `<small>${r.out + 1}R ${lang === 'en' ? 'out' : '탈락'}</small>` : ''}${r.out == null && r.act === false && s.status === 'running' ? `<small class="need">${lang === 'en' ? 'must trade' : '진입 필요'}</small>` : ''}</b><span class="n">${usd(r.equity)}</span><em class="n ${tone(r.roi)}">${pct(r.roi)}</em></li>`; }).join('')}</ol>`;
+    const cl = `<ol class="s-cl${rows.length > 6 ? ' t8' : ''}">${rows.map((r, i) => { const p = s.players[r.id]; return `<li class="${r.id === cp.id ? 'cam' : ''}${r.out != null ? ' outp' : ''}${keepN && i === keepN - 1 && alive.length > keepN ? ' cut' : ''}"><span class="n">${r.rank}</span><b>${av(p, 24)}${esc(nm(p))}${p.team ? `<small>${esc(tag(p))}</small>` : r.out != null ? `<small>${r.out + 1}R ${lang === 'en' ? 'out' : '탈락'}</small>` : ''}${r.out == null && r.act === false && s.status === 'running' ? `<small class="need">${lang === 'en' ? 'must trade' : '진입 필요'}</small>` : ''}</b><span class="n">${usd(r.equity)}</span><em class="n ${tone(r.roi)}">${pct(r.roi)}</em></li>`; }).join('')}</ol>`;
     return `<div class="s-main pv">${leftH}<div class="s-side">${cl}${T ? `<div class="s-card"><h4>${l.teams}</h4>${teamRows}</div>` : alertC || feedC}</div></div>`;
   };
 
@@ -2683,7 +2717,7 @@ function renderStage() {
       const pan = (p, e, cl) => { const roi = (e - p.start) / p.start, ps = Object.values(p.pos); return `<div class="s-pl ${cl}"><div class="nm">${esc(nm(p))} <span class="rl">${esc(tag(p))}</span></div><div class="eq n tn">${tnh(usd(e))}</div><div class="rr n ${tone(roi)}">${pct(roi)}</div><div class="ps">${ps.length ? ps.map((x) => { const u = E.upnl(x, s.prices[x.coin]); return `<div><span class="${x.side === 'long' ? 'up' : 'dn'}">${x.coin} ${sd(x)} ${x.lev}×</span> · <span class="n">${pxc(x.coin, x.entry)}</span> · <span class="n ${tone(u)}">${usdS(u)}</span></div>`; }).join('') : `<div class="ch q">${l.none}</div>`}</div><div class="s-l1">${items(p)}${bans(p)}</div></div>`; };
       main = `<div class="s-duel">${pan(a, ea, 'a')}${pan(b, eb, 'b')}<div class="s-tug"><i style="width:${(share * 100).toFixed(1)}%"></i><span>${(share * 100).toFixed(1)}% : ${(100 - share * 100).toFixed(1)}%</span></div><div class="s-dc">${duelChart(a.id, b.id, a.start)}</div></div>`;
     } else {
-      main = `<ol class="s-lb${rows.length > 6 ? ' t8' : ''}"${rows.length > 6 ? ' style="gap:5px"' : ''}>${rows.map((r, i) => { const p = s.players[r.id]; return `<li class="s-row${i === 0 ? ' first' : ''}${r.out != null ? ' outp' : ''}${keepN && i === keepN - 1 && alive.length > keepN ? ' cut' : ''}"${rows.length > 6 ? ' style="height:54px"' : ''}><span class="s-rk">${r.rank}</span><div><div class="s-l1"><span class="s-nm">${esc(nm(p))}</span>${tag(p) ? `<span class="s-tg">${esc(tag(p))}</span>` : ''}${outTag(r)}${items(p)}${bans(p)}</div><div class="s-l2">${posc(p) || `<span class="ch q">${l.none}</span>`}</div></div><div class="s-eq"><b class="tn">${tnh(usd(r.equity))}</b><span class="${tone(r.roi)}">${pct(r.roi)}</span></div>${spark(r.id, r.start)}</li>`; }).join('')}</ol>`;
+      main = `<ol class="s-lb${rows.length > 6 ? ' t8' : ''}"${rows.length > 6 ? ' style="gap:5px"' : ''}>${rows.map((r, i) => { const p = s.players[r.id]; return `<li class="s-row${i === 0 ? ' first' : ''}${r.out != null ? ' outp' : ''}${keepN && i === keepN - 1 && alive.length > keepN ? ' cut' : ''}"${rows.length > 6 ? ' style="height:54px"' : ''}><span class="s-rk">${r.rank}</span><div><div class="s-l1"><span class="s-nm">${av(p, 34)}${esc(nm(p))}</span>${pfLine(p, lang) ? `<span class="s-tg">${pfLine(p, lang)}</span>` : ''}${tag(p) ? `<span class="s-tg">${esc(tag(p))}</span>` : ''}${outTag(r)}${items(p)}${bans(p)}</div><div class="s-l2">${posc(p) || `<span class="ch q">${l.none}</span>`}</div></div><div class="s-eq"><b class="tn">${tnh(usd(r.equity))}</b><span class="${tone(r.roi)}">${pct(r.roi)}</span></div>${spark(r.id, r.start)}</li>`; }).join('')}</ol>`;
     }
     const gapC = rows.length > 1 ? `<div class="s-card"><h4>${l.gap}</h4><div class="s-gap"><b class="tn">${tnh(usd(rows[0].equity - rows[1].equity))}</b><span>${esc(nm(s.players[rows[0].id]))} · ${esc(nm(s.players[rows[1].id]))}</span></div></div>` : '';
     const pxC = `<div class="s-card"><h4>${l.px}</h4>${stageCoins(6).map((k) => { const ch = G.p0[k] ? s.prices[k] / G.p0[k] - 1 : 0; const tg = (s.x2.state === 'on' && k === s.x2.coin ? `<i>${s.x2.mult}×</i>` : '') + (s.x500on && k === c.x500.coin ? '<i>500×</i>' : ''); return `<div class="s-px"><b>${k}</b><span>${tg}</span><span class="n">${pxf(k, s.prices[k])}</span><em class="n ${tone(ch)}">${pct(ch)}</em></div>`; }).join('')}</div>`;
@@ -2696,7 +2730,7 @@ function renderStage() {
   const roundScene = () => {
     if (!c.rounds) return boardScene();
     const R = c.rounds, ri = E.roundInfo(s), cur = rows.filter((r) => r.out == null);
-    const box = (id, rk, roi, cls, x) => { const p = s.players[id]; return `<div class="rb-p ${cls}"><span class="n">${rk}</span><b>${esc(nm(p))}</b><em class="n ${tone(roi)}">${pct(roi)}</em>${x ? `<span class="x">${x}</span>` : ''}</div>`; };
+    const box = (id, rk, roi, cls, x) => { const p = s.players[id]; return `<div class="rb-p ${cls}"><span class="n">${rk}</span><b>${av(p, 30)}${esc(nm(p))}</b><em class="n ${tone(roi)}">${pct(roi)}</em>${x ? `<span class="x">${x}</span>` : ''}</div>`; };
     const tbd = (k) => Array.from({ length: k }, () => `<div class="rb-p tbd"><span></span><b>${l.tbd}</b><em></em></div>`).join('');
     const cols = R.map((rd, i) => {
       const done = s.rounds[i], h = `<h4>${esc(lang === 'en' ? rd.en : rd.ko)} · ${rd.min}${lang === 'en' ? 'm' : '분'} · ${rd.lev}×${rd.hot ? ' · ' + l.hot + ' ×' + rd.hot : ''}</h4>`;
@@ -2704,9 +2738,9 @@ function renderStage() {
       if (i === s.round && s.status !== 'setup') return `<div class="rb-col">${h}${cur.map((x, j) => box(x.id, j + 1, x.roi, j < rd.keep ? 'ok' : '')).join('')}</div>`;
       return `<div class="rb-col">${h}${tbd(i === 0 ? s.order.length : R[i - 1].keep)}</div>`;
     }).join('');
-    const ch = s.status === 'ended' && rows[0] ? `<div class="rb-p champ"><span class="n">1</span><b>${esc(nm(s.players[rows[0].id]))}</b><em class="n">${l.champ}</em></div>` : tbd(1);
+    const ch = s.status === 'ended' && rows[0] ? `<div class="rb-p champ"><span class="n">1</span><b>${av(s.players[rows[0].id], 44)}${esc(nm(s.players[rows[0].id]))}</b><em class="n">${l.champ}</em></div>` : tbd(1);
     const last = s.rounds[s.rounds.length - 1];
-    const head = s.status === 'ended' ? `<div class="rb-head"><b>${l.champ1}</b><span>${esc(nm(s.players[rows[0].id]))}</span></div>` : s.status === 'break' && last ? `<div class="rb-head"><b>${esc(lang === 'en' ? R[last.r].en : R[last.r].ko)} · ${l.recap}</b><span>${lang === 'en' ? `${last.rows.filter((x) => x.keep).length} survive · ${last.rows.filter((x) => !x.keep).length} out` : `${last.rows.filter((x) => x.keep).length}명 생존 · ${last.rows.filter((x) => !x.keep).length}명 탈락`}</span></div>` : `<div class="rb-head"><b>${esc(mlabel(lang))}</b><span>${esc(subl(lang))}</span></div>`;
+    const head = s.status === 'ended' ? `<div class="rb-head"><b>${l.champ1}</b><span>${av(s.players[rows[0].id], 40)}${esc(nm(s.players[rows[0].id]))}</span></div>` : s.status === 'break' && last ? `<div class="rb-head"><b>${esc(lang === 'en' ? R[last.r].en : R[last.r].ko)} · ${l.recap}</b><span>${lang === 'en' ? `${last.rows.filter((x) => x.keep).length} survive · ${last.rows.filter((x) => !x.keep).length} out` : `${last.rows.filter((x) => x.keep).length}명 생존 · ${last.rows.filter((x) => !x.keep).length}명 탈락`}</span></div>` : `<div class="rb-head"><b>${esc(mlabel(lang))}</b><span>${esc(subl(lang))}</span></div>`;
     const nx = ri.next && s.status === 'break' ? `<div class="rb-next"><span>${l.nextR}</span>${esc(lang === 'en' ? ri.next.en : ri.next.ko)} · ${ri.next.min}${lang === 'en' ? ' min' : '분'} · ${l.upto} ${ri.next.lev}×${ri.next.hot ? ` · ${l.hot} ${esc(c.x2.coin)} ×${ri.next.hot}` : ''}${ri.next.x500 ? ` · ${l.x500} ${esc(c.x500.coin)} ${c.eventLev}×` : ''} · ${LIVE ? (flowLeftU() != null ? left(flowLeftU()) + ' ' + l.starts : l.wait2) : left(BRK - G.brk) + ' ' + l.starts}</div>` : `<div class="rb-next"><span>${lang === 'en' ? 'Rule' : '규칙'}</span>${lang === 'en' ? 'Same capital every round · bottom half goes home' : '라운드마다 같은 자본으로 새 출발 · 아래 절반은 탈락'}</div>`;
     return `<div class="s-main rnd">${head}<div class="rb-cols">${cols}<div class="rb-col"><h4>${l.champ}</h4>${ch}</div></div>${nx}</div>`;
   };
@@ -2717,7 +2751,7 @@ function renderStage() {
   let ov = '';
   if (s.status === 'ended' || s.status === 'aborted') {
     const done = s.status === 'ended';
-    ov = `<div class="s-res"><h2>${done ? l.final : l.stopped}</h2><ol${rows.length > 6 ? ' style="gap:5px"' : ''}>${rows.map((r) => { const p = s.players[r.id], badge = !done ? '' : c.rounds ? (r.rank === 1 ? l.champ : r.rank === 2 ? l.runner : `${r.out + 1}${lang === 'en' ? 'R out' : 'R 탈락'}`) : c.type === 'final' ? (r.rank === 1 ? l.champ : '') : r.adv ? l.adv : ''; return `<li class="${badge ? 'adv' : ''}"><span class="s-rk">${r.rank}</span><b>${esc(nm(p))}${tag(p) ? ` <small>${esc(tag(p))}</small>` : ''}</b><span class="n">${usd(r.equity)}</span><em class="n ${tone(r.roi)}">${pct(r.roi)}</em>${badge ? `<i>${badge}</i>` : '<span></span>'}</li>`; }).join('')}</ol>${T ? `<div class="s-card"><h4>${l.teams}</h4>${teamRows}</div>` : `<div class="s-card"><h4>${l.why}</h4><p class="s-why">${c.rank === 'roi' ? (lang === 'en' ? 'Ranked by ROI at the final bell, open positions marked to market. Ties go to the higher peak.' : '종료 순간 시세로 열린 포지션까지 평가한 수익률 순이에요. 동점이면 최고 기록이 높은 선수가 앞서요.') : l.whyT}</p></div>`}</div>`;
+    ov = `<div class="s-res"><h2>${done ? l.final : l.stopped}</h2><ol${rows.length > 6 ? ' style="gap:5px"' : ''}>${rows.map((r) => { const p = s.players[r.id], badge = !done ? '' : c.rounds ? (r.rank === 1 ? l.champ : r.rank === 2 ? l.runner : `${r.out + 1}${lang === 'en' ? 'R out' : 'R 탈락'}`) : c.type === 'final' ? (r.rank === 1 ? l.champ : '') : r.adv ? l.adv : ''; return `<li class="${badge ? 'adv' : ''}"><span class="s-rk">${r.rank}</span><b>${av(p, 36)}${esc(nm(p))}${tag(p) ? ` <small>${esc(tag(p))}</small>` : ''}${pfLine(p, lang) ? ` <small>${pfLine(p, lang)}</small>` : ''}</b><span class="n">${usd(r.equity)}</span><em class="n ${tone(r.roi)}">${pct(r.roi)}</em>${badge ? `<i>${badge}</i>` : '<span></span>'}</li>`; }).join('')}</ol>${T ? `<div class="s-card"><h4>${l.teams}</h4>${teamRows}</div>` : `<div class="s-card"><h4>${l.why}</h4><p class="s-why">${c.rank === 'roi' ? (lang === 'en' ? 'Ranked by ROI at the final bell, open positions marked to market. Ties go to the higher peak.' : '종료 순간 시세로 열린 포지션까지 평가한 수익률 순이에요. 동점이면 최고 기록이 높은 선수가 앞서요.') : l.whyT}</p></div>`}</div>`;
   }
   if (fl != null && fl <= ((G.flow && G.flow.cd) || 10) * 1000 && fl > -4000) {
     const n = Math.max(0, Math.ceil(fl / 1000)); const nr = c.rounds ? c.rounds[s.status === 'break' ? s.round + 1 : s.round] : null;
@@ -2785,7 +2819,7 @@ function buildAdmin() {
   if (c.type === 'duel') h += `<div class="card"><h3>1대1 경기 전 코인 밴</h3><p class="hint">각자 상대의 코인 하나를 경기 끝까지 막아요. 손익 2배·500배 코인은 막을 수 없어요.</p>${pl.map((p) => { const o = pl.find((q) => q.id !== p.id), done = p.used.ban >= p.items.ban, mine = Object.keys(o.banned).find((k) => o.banned[k] === p.id); return `<div class="ev"><div><b>${esc(p.name)}</b><p>${esc(o.name)}에게 막을 코인${mine ? ' · ' + mine + ' 막음' : ''}</p></div><div class="ctrl"><select id="adb-${p.id}" aria-label="${esc(p.name)}가 막을 코인"${off(setup && !done)}>${coinOpts(null, [c.x2.coin, c.x500.coin])}</select><button type="button" data-dban="${p.id}"${off(setup && !done)}>밴 적용</button></div></div>`; }).join('')}</div>`;
   const itSel = (p, k) => `<select data-it="${p.id}:${k}" aria-label="${esc(p.name)} ${k === 'undo' ? '거래 취소권' : '코인 밴'}"${off(s.status !== 'ended' && s.status !== 'aborted')}><option value="0"${p.items[k] ? '' : ' selected'}>없음</option><option value="1"${p.items[k] ? ' selected' : ''}>1개${p.used[k] ? ' · 씀' : ''}</option></select>`;
   h += `<div class="card wide"><h3>방송 연출</h3><div class="btns"><div class="sg" role="group" aria-label="방송 장면">${[['auto', '자동 연출'], ['grid', '전체'], ['pov', '선수'], ['stats', '지표'], ['item', '아이템전'], ['board', '순위표']].map(([k, t]) => `<button type="button" data-scene="${k}">${t}</button>`).join('')}</div><button type="button" data-camstep="-1" aria-label="이전 선수">◀</button><button type="button" data-camstep="1" aria-label="다음 선수">▶</button></div><p class="hint camst" data-camst></p><p class="hint">아래는 선수 화면을 모두 모아 본 칸이에요. 카드를 누르면 그 선수 화면을 방송에 고정하고, 자동 연출을 누르면 다시 돌아가요.</p><div class="mv" id="a-mv"></div></div>`;
-  h += `<div class="card wide"><h3>선수와 팀</h3><div class="scroll"><table class="stack"><thead><tr><th>이름</th><th>영문 이름</th>${c.teams ? '<th>팀</th>' : ''}<th>시작 자본</th><th>거래 취소권</th><th>코인 밴</th><th>조종</th></tr></thead><tbody>${pl.map((p) => `<tr><td><input data-nm="${p.id}:name" value="${esc(p.name)}" aria-label="이름"${off(setup)}></td><td><input data-nm="${p.id}:en" value="${esc(p.en)}" aria-label="영문 이름"${off(setup)}></td>${c.teams ? `<td><select data-team="${p.id}" aria-label="팀"${off(setup)}>${TEAMS.map((t) => `<option${t[0] === p.team ? ' selected' : ''}>${t[0]}</option>`).join('')}</select></td>` : ''}<td><input data-cap="${p.id}" type="number" inputmode="numeric" min="1000" step="1000" value="${p.base}" aria-label="시작 자본"${off(setup)}>${p.bonus ? `<small class="hint">팬 투표 +$${fmt(p.bonus)}</small>` : ''}</td><td>${itSel(p, 'undo')}</td><td>${itSel(p, 'ban')}</td><td>${LIVE ? (LIVE.bots ? '봇(리허설)' : '사람') : `<button type="button" data-ctl="${p.id}">${isHuman(p.id) ? '사람 → 봇' : '봇 → 사람'}</button>`}</td></tr>`).join('')}</tbody></table></div><p class="hint">이름·팀·시작 자본은 경기 전에만 바꿔요. 아이템은 경기 중에도 켜고 끌 수 있어요.</p></div>`;
+  h += `<div class="card wide"><h3>선수와 팀</h3><div class="scroll"><table class="stack"><thead><tr><th>이름</th><th>영문 이름</th><th>리그 지갑</th>${c.teams ? '<th>팀</th>' : ''}<th>시작 자본</th><th>거래 취소권</th><th>코인 밴</th><th>조종</th></tr></thead><tbody>${pl.map((p) => `<tr><td><input data-nm="${p.id}:name" value="${esc(p.name)}" aria-label="이름"${off(setup)}></td><td><input data-nm="${p.id}:en" value="${esc(p.en)}" aria-label="영문 이름"${off(setup)}></td><td><input data-nm="${p.id}:addr" value="${esc((p.pf && p.pf.addr) || '')}" placeholder="0x… (없으면 비워 두기)" aria-label="리그 지갑 주소" spellcheck="false"${off(setup)}>${p.pf ? `<small class="hint">${p.pf.nick ? av(p, 18) + ' ' + esc(p.pf.nick) + (pfLine(p, 'ko') ? ' · ' + pfLine(p, 'ko') : '') : '리그 프로필 없음 · 적은 이름을 써요'}</small>` : ''}</td>${c.teams ? `<td><select data-team="${p.id}" aria-label="팀"${off(setup)}>${TEAMS.map((t) => `<option${t[0] === p.team ? ' selected' : ''}>${t[0]}</option>`).join('')}</select></td>` : ''}<td><input data-cap="${p.id}" type="number" inputmode="numeric" min="1000" step="1000" value="${p.base}" aria-label="시작 자본"${off(setup)}>${p.bonus ? `<small class="hint">팬 투표 +$${fmt(p.bonus)}</small>` : ''}</td><td>${itSel(p, 'undo')}</td><td>${itSel(p, 'ban')}</td><td>${LIVE ? (LIVE.bots ? '봇(리허설)' : '사람') : `<button type="button" data-ctl="${p.id}">${isHuman(p.id) ? '사람 → 봇' : '봇 → 사람'}</button>`}</td></tr>`).join('')}</tbody></table></div><p class="hint">이름·리그 지갑·팀·시작 자본은 경기 전에만 바꿔요. 리그 지갑을 넣으면 그 사람의 닉네임·X·스쿼드·리그 순위를 리그 사이트에서 가져와 방송과 선수 화면에 보여 줘요. 아이템은 경기 중에도 켜고 끌 수 있어요.</p></div>`;
   h += `<div class="card wide"><h3>모니터링</h3><div class="scroll" id="a-mon"></div></div><div class="card wide"><h3>이벤트 기록</h3><div class="log" id="a-log"></div></div>`;
   $('#ag').innerHTML = h;
 }
@@ -2896,7 +2930,7 @@ function renderPlayer() {
   if (G.keys.player !== key) { buildPlayer(); G.keys.player = key; }
   const p = s.players[G.me], c = s.cfg, rows = E.standings(s), me = rows.find((r) => r.id === G.me), sp = E.pnlSplit(s, p), ev = evInfo('ko');
   const ended = s.status === 'ended' || s.status === 'aborted', ri = E.roundInfo(s), shut = ended || s.status === 'break' || p.out != null;
-  $('#t-head').innerHTML = `<div class="t-who"><b>${esc(p.name)}</b><span>${me.rank}위 / ${rows.length}명</span>${p.team ? `<span>${esc(p.team)} 팀</span>` : ''}${p.role ? `<span>${esc(p.role)}</span>` : ''}<span>${p.out != null ? '탈락' : s.status === 'running' ? '주문 받는 중' : ended ? '주문 마감' : STAT.ko[s.status]}</span>${ri ? `<span class="t-rd${p.out != null ? ' out' : ''}">${p.out != null ? `${p.out + 1}라운드 탈락 · ${p.outRank}위` : `${esc(ri.R.ko)} · ${ri.alive}명 중 ${ri.keep}명 생존`}</span>` : ''}${ri && c.minTrades && p.out == null && s.status === 'running' && (p.ro || 0) < c.minTrades ? `<span class="t-rd out">진입 ${p.ro || 0}/${c.minTrades} · 못 채우면 탈락권</span>` : ''}</div>
+  $('#t-head').innerHTML = `<div class="t-who">${av(p, 40)}<b>${esc(p.name)}</b>${pfLine(p, 'ko') ? `<span>${pfLine(p, 'ko')}</span>` : ''}<span>${me.rank}위 / ${rows.length}명</span>${p.team ? `<span>${esc(p.team)} 팀</span>` : ''}${p.role ? `<span>${esc(p.role)}</span>` : ''}<span>${p.out != null ? '탈락' : s.status === 'running' ? '주문 받는 중' : ended ? '주문 마감' : STAT.ko[s.status]}</span>${ri ? `<span class="t-rd${p.out != null ? ' out' : ''}">${p.out != null ? `${p.out + 1}라운드 탈락 · ${p.outRank}위` : `${esc(ri.R.ko)} · ${ri.alive}명 중 ${ri.keep}명 생존`}</span>` : ''}${ri && c.minTrades && p.out == null && s.status === 'running' && (p.ro || 0) < c.minTrades ? `<span class="t-rd out">진입 ${p.ro || 0}/${c.minTrades} · 못 채우면 탈락권</span>` : ''}</div>
 <div class="t-kv"><small>평가자산</small><b>${usd(me.equity)}</b></div><div class="t-kv"><small>수익률</small><b class="${tone(me.roi)}">${pct(me.roi)}</b></div><div class="t-kv"><small>주문 가능</small><b>${usd(p.cash)}</b></div><div class="t-kv"><small>실현</small><b class="${tone(sp.realized)}">${usdS(sp.realized)}</b></div><div class="t-kv"><small>미실현</small><b class="${tone(sp.unrealized)}">${usdS(sp.unrealized)}</b></div><div class="t-kv"><small>시작 자본</small><b>${usd(p.start)}${p.bonus ? ' · 투표 +$' + fmt(p.bonus) : ''}</b></div>${p.x2gain ? `<div class="t-kv"><small>2배로 더해진 몫</small><b class="${tone(p.x2gain)}">${usdS(p.x2gain)}</b></div>` : ''}${ev ? `<div class="t-ev${ev.on ? ' on' : ''}">${esc(ev.t)}</div>` : ''}<div class="t-clk">${left(c.durationMs - s.t)}</div>`;
   const ce = $('#t-chart'), W = ce.clientWidth, H = ce.clientHeight, st = stampFor(G.me, 'ko');
   ce.innerHTML = chart(G.of.coin, G.me, W, H, { n: W > 760 ? 90 : W > 480 ? 66 : 44, axis: true, marks: true, labels: true, L: L.ko, title: G.of.coin + ' · 5초봉', pad: 34 }) + `<div class="t-over">${LIVE ? '실시간 시세 · ' + esc(LIVE.venue || '') : '가짜 시세(데모)'} · ▲▼ 내 진입 · ● 청산 · ✕ 강제청산 · 주황 음영 ${c.rounds ? '핫마켓' : '손익 2배'} 구간</div>${st ? `<div class="t-stamp k-${st.k}">${esc(st.long)}</div>` : ''}`;

@@ -133,7 +133,7 @@
     (o.players || []).forEach((q) => {
       s.order.push(q.id);
       s.players[q.id] = {
-        id: q.id, name: q.name, en: q.en || q.name, team: q.team || null, role: q.role || '',
+        id: q.id, name: q.name, en: q.en || q.name, team: q.team || null, role: q.role || '', pf: q.pf || null,
         base: cfg.startCapital, bonus: 0, start: cfg.startCapital, cash: cfg.startCapital,
         pos: {}, orders: [], ohist: [], items: baseItems(cfg), used: { undo: 0, ban: 0 }, banned: {},
         fills: [], snaps: [], ledger: [], peak: cfg.startCapital, x2gain: 0, liqs: 0, trades: 0, ro: 0,
