@@ -1027,6 +1027,7 @@ const server = http.createServer(async (req, res) => {
     return fs.createReadStream(fp).pipe(res);
   }
   if (p === '/') return html(index(req));
+  if (p === '/favicon.ico') { res.writeHead(204, { 'cache-control': 'public, max-age=86400' }); return res.end(); } // 방송 화면 콘솔에 404가 안 남게
   if (p === '/check' && CHECK) return html(CHECK);
   if (p === '/api/check' && req.method === 'GET') { try { return json(await serverCheck()); } catch (e) { return json({ ok: false, reason: 'error', note: e.message }); } }
   if (p === '/admin') return html(page({ role: 'admin', views: ALL }));
@@ -1274,6 +1275,7 @@ server.listen(PORT, () => {
   if (!M) {
     const t0 = Date.now(); let warned = false;
     const wait = setInterval(() => {
+      if (M) { clearInterval(wait); return; } // 그 사이 운영자가 경기를 만들었으면 덮지 않는다
       if (COINS.every((c) => mainFeed.mark(c) > 0)) { clearInterval(wait); const ty = CFG.match.type || 'survival'; newMatch(ty, ty === 'survival' ? null : CFG.match.capital); return; }
       if (!warned && Date.now() - t0 > 15000) { warned = true; log('[시세] 15초째 시세가 안 들어온 코인: ' + COINS.filter((c) => !(mainFeed.mark(c) > 0)).join(', ') + ' · 인터넷 연결과 config.json의 symbols 이름을 확인해 주세요(--list로 이름 보기)'); }
     }, 300);

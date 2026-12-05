@@ -270,7 +270,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .st-g{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,minmax(0,1fr));gap:12px}
 .st-t{background:var(--s-panel);border-radius:14px;padding:12px 14px;display:grid;align-content:start;gap:6px;overflow:hidden}
 .st-t b{font:400 40px/1.05 var(--fd);white-space:nowrap}
-.st-t span{font-size:18px;color:var(--s-mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-t span{font-size:18px;line-height:1.3;color:var(--s-mut);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .st-bar{height:12px;border-radius:6px;background:var(--s-dn);overflow:hidden}
 .st-bar i{display:block;height:100%;background:var(--s-up)}
 .it-ban{display:flex;align-items:center;gap:18px;height:64px;padding:0 22px;border-radius:14px;background:var(--s-yel);color:#141414;white-space:nowrap;overflow:hidden}
@@ -1026,7 +1026,7 @@ function chart(coin, pid, W, H, o) {
   }
   const pd = Math.max((hi - lo) * 0.08, last * 0.0002);
   lo -= pd; hi += pd;
-  const Y = (v) => T + ((hi - v) / (hi - lo)) * (H - T - Bm), cw = (W - R - 2) / n, X = (i) => 1 + (n - a.length + i) * cw, f1 = (v) => v.toFixed(1);
+  const Y = (v) => T + ((hi - v) / (hi - lo)) * (H - T - Bm), sl = Math.max(a.length, Math.min(n, 24)), cw = (W - R - 2) / sl, X = (i) => 1 + (sl - a.length + i) * cw, f1 = (v) => v.toFixed(1);
   const idx = (ft) => (Math.floor(ft / CAN) * CAN - a[0].t) / CAN;
   const win = (t0, t1, cls) => { const i0 = Math.max(0, idx(t0)), i1 = Math.min(a.length - 1, idx(t1)); if (i1 < i0) return ''; const x0 = X(i0); return `<rect class="${cls}" x="${f1(x0)}" y="0" width="${f1(X(i1) + cw - x0)}" height="${H}"/>`; };
   let g = '';
@@ -1062,16 +1062,18 @@ function chart(coin, pid, W, H, o) {
 
 // 경기 지표 장면의 평가자산 레이스(선수마다 한 줄, 1위는 굵게)
 function race(W, H, lang) {
-  const s = G.s, ids = s.order.filter((id) => s.players[id].out == null), base = s.cfg.startCapital, tot = Math.max(2, s.cfg.durationMs / 5000 + 1);
+  const s = G.s, ids = s.order.filter((id) => s.players[id].out == null), base = s.cfg.startCapital, full = Math.max(2, s.cfg.durationMs / 5000 + 1);
   let lo = base, hi = base, n = 0;
   for (const id of ids) { const a = G.hist[id] || []; n = Math.max(n, a.length); for (const v of a) { if (v < lo) lo = v; if (v > hi) hi = v; } }
   if (n < 2) return '';
+  // 지난 만큼만 그린다: 라운드 초반에 왼쪽 끝으로 몰리지 않게(최소 2분, 앞으로 15% 여유)
+  const tot = Math.min(full, Math.max(25, Math.ceil(n * 1.15)));
   const pd = Math.max((hi - lo) * 0.08, 500);
   lo -= pd; hi += pd;
   const L0 = 96, R0 = 210, T0 = 12, B0 = 34, fs = 18, f1 = (v) => v.toFixed(1);
   const X = (i) => L0 + (i / (tot - 1)) * (W - L0 - R0), Y = (v) => T0 + ((hi - v) / (hi - lo)) * (H - T0 - B0);
   let g = `<line class="bl" x1="${L0}" x2="${W - R0}" y1="${f1(Y(base))}" y2="${f1(Y(base))}"/><text class="ax" x="${L0 - 8}" y="${f1(Y(base) + 6)}" text-anchor="end" font-size="${fs}">${usd(base)}</text>`;
-  const mins = s.cfg.durationMs / 60000, step = mins > 10 ? 5 : 2;
+  const mins = ((tot - 1) * 5000) / 60000, step = mins > 10 ? 5 : mins > 4 ? 2 : 1;
   for (let m = 0; m <= mins; m += step) g += `<text class="ax" x="${f1(X((m * 60000) / 5000))}" y="${H - 8}" text-anchor="middle" font-size="${fs}">${m}${lang === 'en' ? 'm' : '분'}</text>`;
   const lead = E.standings(s)[0].id, lab = [];
   ids.forEach((id, i) => {
@@ -2119,7 +2121,8 @@ function startLive() {
   es.addEventListener('presence', (m) => { G.pres = JSON.parse(m.data); });
   setInterval(connTick, 500);
   if (LIVE.role === 'admin') { loadSettings(); if (code()) loadSeats(); }
-  es.addEventListener('feed', (m) => { G.feed = JSON.parse(m.data); });
+  // 가벼운 줄은 호가가 안 오니 1초마다 오는 시세 상태로 연결을 잰다
+  es.addEventListener('feed', (m) => { G.feed = JSON.parse(m.data); if (!(LIVE.role === 'player' && LIVE.seat)) G.lastBook = Date.now(); });
   es.onopen = () => { G.conn = true; };
   es.onerror = () => { G.conn = false; };
   if ((LIVE.role === 'player' || LIVE.role === 'admin') && !code()) askCode();
