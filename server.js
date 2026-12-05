@@ -209,9 +209,9 @@ function matchOpts(type, capital) {
   const prices = {};
   for (const c of coins) { const m = feed.mark(c); if (m > 0) prices[c] = m; }
   const fee = vv.feeRate != null ? vv.feeRate : 0.0002;
-  const o = { type, players, prices, coins, startCapital: capital || CFG.match.capital || 100000, feeRate: fee, makerRate: vv.makerRate != null ? vv.makerRate : fee / 2, x2Coin: CFG.match.x2Coin, x500Coin: CFG.match.x500Coin, venue: vv.label, venueEn: vv.labelEn || vv.label, feedId: fid, ft0: Date.now() };
+  const o = { type, players, prices, coins, startCapital: capital || CFG.match.capital || 100000, feeRate: fee, makerRate: vv.makerRate != null ? vv.makerRate : fee / 2, x2Coin: CFG.match.x2Coin, x500Coin: CFG.match.x500Coin, venue: vv.label, venueEn: vv.labelEn || vv.label, quote: vv.quote || (vv.type === 'hyperliquid' || vv.type === 'variational' ? 'USDC' : 'USDT'), feedId: fid, ft0: Date.now() };
   if (sv) {
-    Object.assign(o, sv.opts, { players, prices, feeRate: o.feeRate, makerRate: o.makerRate, venue: o.venue, venueEn: o.venueEn, feedId: fid, ft0: o.ft0 });
+    Object.assign(o, sv.opts, { players, prices, feeRate: o.feeRate, makerRate: o.makerRate, venue: o.venue, venueEn: o.venueEn, quote: o.quote, feedId: fid, ft0: o.ft0 });
     o.coins = sv.opts.coins.filter((c) => coins.includes(c));
     o.exec = tn ? 'testnet' : 'paper';
     o.execVenue = tn ? exec.label : null;
@@ -945,7 +945,7 @@ async function serverCheck() {
 }
 const ALL = ['admin', 'player', 'broadcast-ko', 'broadcast-en', 'referee', 'rules'];
 function inject(html, live) {
-  const tag = `<script>window.CLASH_LIVE=${JSON.stringify(Object.assign({ venue: M ? M.opts.venue : V.label, bots: !!ARGS.bots, theme: themeOf(M ? M.feedId : VENUE_ID), skins: skinsAll(), skin: SKIN.id, skinAt: SKIN.at, wallet: exec && exec.agentStart && exec.testnet ? { label: exec.label } : null }, live)).replace(/</g, '\\u003c')}</script>`;
+  const tag = `<script>window.CLASH_LIVE=${JSON.stringify(Object.assign({ venue: M ? M.opts.venue : V.label, venueEn: M ? M.opts.venueEn : V.labelEn || V.label, bots: !!ARGS.bots, theme: themeOf(M ? M.feedId : VENUE_ID), skins: skinsAll(), skin: SKIN.id, skinAt: SKIN.at, wallet: exec && exec.agentStart && exec.testnet ? { label: exec.label } : null }, live)).replace(/</g, '\\u003c')}</script>`;
   const i = html.indexOf('<script>');
   return html.slice(0, i) + tag + html.slice(i);
 }
@@ -1138,7 +1138,12 @@ const server = http.createServer(async (req, res) => {
     if (w && w.role === 'locked') return json({ ok: false, reason: 'locked' });
     if (!w || !seatK || (w.role !== 'admin' && w.pid !== seatK)) return json({ ok: false, reason: 'code' });
     if (tooFast('hl' + seatK)) return json({ ok: false, reason: 'slow' });
-    if (p === '/api/hl/status') { const x = exec.status().seats[seatK]; return json({ ok: true, has: x.has, via: x.via, user: x.user, signer: x.signer, label: exec.label }); }
+    if (p === '/api/hl/status') {
+      // 연결된 지갑이면 테스트넷 잔고를 새로 읽어 함께 준다(선수 화면이 '잔고 없음'을 미리 알려 주려고)
+      if (exec.status().seats[seatK].has) await exec.refresh(seatK).catch(() => {});
+      const x = exec.status().seats[seatK];
+      return json({ ok: true, has: x.has, via: x.via, user: x.user, signer: x.signer, bal: x.bal, avail: x.avail, label: exec.label });
+    }
     if (p === '/api/hl/agent') return json(exec.agentStart(seatK, String(b.master || ''), String(b.chainId || '')));
     if (p === '/api/hl/approve') {
       const r = await exec.agentFinish(seatK, String(b.signature || ''));

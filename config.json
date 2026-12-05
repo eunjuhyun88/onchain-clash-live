@@ -407,7 +407,39 @@
   },
   "themeMemo": "venues.X.theme: 선수 화면 색(nouns·hyperliquid·aster·variational). 색을 정확히 맞추려면 venues.X.themeVars에 {\"--vacc\":\"#97fce4\"}처럼 CSS 변수를 넣어요(로고는 쓰지 않고 색만).",
   "skinsMemo": "skins: 선수 화면 스킨 목록에 덧붙이거나 고쳐요. 예: {\"aster\":{\"logo\":\"/logos/aster.svg\"},\"koto\":{\"name\":\"Koto\",\"bg\":\"#101010\",\"fg\":\"#ff3d7f\"},\"bullet\":{\"hide\":true}}. 로고 파일은 public/logos에. 기본 스킨: nouns·hyperliquid·aster·variational·bullet·gmgn·risex.",
-  "skins": {},
+  "skins": {
+    "nouns": {
+      "logo": "/logos/nouns-logo.svg",
+      "icon": "/logos/nouns-icon.png"
+    },
+    "hyperliquid": {
+      "logo": "/logos/hyperliquid-logo.svg",
+      "icon": "/logos/hyperliquid-icon.png"
+    },
+    "aster": {
+      "logo": "/logos/aster-logo.svg",
+      "icon": "/logos/aster-icon.svg"
+    },
+    "variational": {
+      "logo": "/logos/variational-logo.svg",
+      "icon": "/logos/variational-icon.png"
+    },
+    "bullet": {
+      "logo": "/logos/bullet-logo.svg",
+      "icon": "/logos/bullet-icon.png"
+    },
+    "gmgn": {
+      "logo": "/logos/gmgn-logo.svg",
+      "icon": "/logos/gmgn-icon.png"
+    },
+    "risex": {
+      "logo": "/logos/risex-logo.svg",
+      "icon": "/logos/risex-icon.png",
+      "bg": "#0b1210",
+      "fg": "#03de82",
+      "dark": true
+    }
+  },
   "execs": {
     "hyperliquid": {
       "label": "Hyperliquid 테스트넷",

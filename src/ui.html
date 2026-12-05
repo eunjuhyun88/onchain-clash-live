@@ -102,7 +102,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .stage .n{font-family:var(--ft);font-variant-numeric:tabular-nums;white-space:nowrap}
 .stage .up{color:var(--s-up)}
 .stage .dn{color:var(--s-dn)}
-.s-top{position:absolute;left:0;right:0;top:0;height:92px;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:28px;padding:0 36px;background:var(--s-yel);color:#141414}
+.s-top{position:absolute;left:0;right:0;top:0;height:92px;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;align-items:center;gap:28px;padding:0 36px;background:var(--s-yel);color:#141414}
 .s-brand{display:flex;align-items:center;gap:12px;font:900 34px/1 var(--fd);letter-spacing:.01em;white-space:nowrap}
 .s-brand .nog{width:58px;height:22px}
 .s-match{font-family:var(--fk);font-size:30px;font-weight:400;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -116,7 +116,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .s-cd span{font-size:24px;max-width:78%;text-align:center;line-height:1.3}
 .s-ev{font-size:23px;font-weight:800;padding:10px 18px;border-radius:12px;background:#141414;color:#fff;white-space:nowrap}
 .s-ev.on{background:var(--s-red);color:#fff}
-.s-main{position:absolute;left:36px;right:36px;top:112px;bottom:56px;display:grid;grid-template-columns:minmax(0,1fr) 344px;gap:28px}
+.s-main{position:absolute;left:36px;right:36px;top:112px;bottom:64px;display:grid;grid-template-columns:minmax(0,1fr) 344px;gap:28px}
 .s-lb{list-style:none;margin:0;padding:0;display:grid;align-content:start;gap:8px}
 .s-row{display:grid;grid-template-columns:48px minmax(0,1fr) 168px 96px;align-items:center;gap:14px;height:62px;padding:0 14px;border-radius:12px;background:var(--s-panel)}
 .s-row.first{background:var(--s-yelsoft)}
@@ -165,17 +165,35 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .s-feed p{margin:0;font-size:19px;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .s-feed time{font:500 17px var(--ft);font-variant-numeric:tabular-nums;color:var(--s-mut);margin-right:10px}
 .s-tm{display:grid;grid-template-columns:26px minmax(0,1fr) auto 96px;gap:10px;align-items:baseline;font-size:22px;line-height:1.55}
-.s-foot,.s-demo{position:absolute;bottom:16px;font-size:18px;color:var(--s-mut)}
+/* 스폰서 자리: 위 오른쪽 'presented by' 코너 버그 + 아래 파트너 띠(로고 · 시세 흐름 · 규칙). 점수·시계보다 눈에 덜 띄게 */
+.s-pb{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 14px 8px;border-radius:12px;background:var(--sk-bg);color:var(--sk-fg);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--sk-fg) 30%,transparent)}
+.s-pb small{font:700 11px/1 var(--ft);letter-spacing:.14em;text-transform:uppercase;opacity:.75}
+.s-pb b{font:900 24px/1 var(--fd);white-space:nowrap}
+.s-pb img{height:28px;max-width:150px;object-fit:contain;display:block}
+.s-bar{position:absolute;left:0;right:0;bottom:0;height:48px;display:flex;align-items:center;background:#141414;color:#fff;font-size:17px}
+.s-bar>em{flex:none;align-self:stretch;display:flex;align-items:center;padding:0 14px 0 36px;background:var(--s-yel);color:#141414;font:800 13px/1 var(--ft);letter-spacing:.16em;font-style:normal}
+.s-ps{flex:none;display:flex;align-items:center;gap:6px;padding:0 12px}
+.s-ps span{display:grid;place-items:center;height:30px;min-width:30px;padding:0 8px;border-radius:7px;background:var(--sk-bg);color:var(--sk-fg);font:900 15px/1 var(--fd);white-space:nowrap;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+.s-ps img{height:16px;max-width:84px;object-fit:contain;display:block}
+.s-tk{flex:1;min-width:0;overflow:hidden;align-self:stretch;display:flex;align-items:center;border-left:1px solid rgba(255,255,255,.18);mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent)}
+.s-tk>div{flex:none;display:flex;gap:34px;padding-left:34px;white-space:nowrap;animation:s-tk var(--tk-d,40s) linear infinite}
+.s-tk span{flex:none;font-variant-numeric:tabular-nums}
+.s-tk b{font-weight:800;margin-right:6px}
+.s-tk i,.s-tk em{font-style:normal}
+.s-tk .rl{color:#bbb}
+.s-tk .up{color:#ff5a55}.s-tk .dn{color:#5aa2ff}
+.stage.gl .s-tk .up{color:#2fd27c}.stage.gl .s-tk .dn{color:#ff5a55}
+@keyframes s-tk{to{transform:translateX(-50%)}}
+.s-demo{flex:none;align-self:stretch;display:flex;align-items:center;padding:0 36px 0 14px;font-size:14px;font-weight:700;color:#ddd;border-left:1px solid rgba(255,255,255,.18)}
+@media (prefers-reduced-motion:reduce){.s-tk>div{animation:none}}
 /* 방송 아래 알림: 규칙이 바뀌는 일을 7초 동안 크게(핫마켓·고배율·막판·밴·취소권·시간 추가·라운드 시작) */
-.s-lt{position:absolute;left:50%;transform:translateX(-50%);bottom:58px;z-index:5;display:flex;align-items:center;gap:22px;padding:14px 30px 14px 14px;border-radius:20px;background:var(--s-panel);color:var(--s-ink);border:4px solid #141414;box-shadow:0 24px 64px rgba(0,0,0,.28);white-space:nowrap;max-width:1840px}
+.s-lt{position:absolute;left:50%;transform:translateX(-50%);bottom:66px;z-index:5;display:flex;align-items:center;gap:22px;padding:14px 30px 14px 14px;border-radius:20px;background:var(--s-panel);color:var(--s-ink);border:4px solid #141414;box-shadow:0 24px 64px rgba(0,0,0,.28);white-space:nowrap;max-width:1840px}
 .s-lt .lt-k{padding:12px 18px;border-radius:12px;background:var(--s-yel);color:#141414;font:400 34px/1 var(--fk)}
 .s-lt.k-lev .lt-k{background:#141414;color:#fff;box-shadow:inset 0 0 0 3px var(--s-yel)}
 .s-lt.k-ban .lt-k{background:var(--s-red);color:#fff}
 .s-lt.k-info .lt-k{background:var(--s-panel2);color:var(--s-ink)}
 .s-lt b{font:400 52px/1.05 var(--fk)}
 .s-lt .lt-s{font-size:26px;color:var(--s-mut)}
-.s-foot{left:36px}
-.s-demo{right:36px}
 .s-duel{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto minmax(0,1fr);gap:16px}
 .s-pl{background:var(--s-panel);border-radius:14px;padding:16px 20px;border-top:6px solid var(--s-a);display:grid;gap:4px;align-content:start}
 .s-pl.b{border-top-color:var(--s-b)}
@@ -252,7 +270,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .g-teams i,.g-teams em{font-style:normal}
 .g-grid{display:grid;gap:12px}
 .g-cell{position:relative;display:grid;gap:6px;align-content:start;padding:10px;border-radius:12px;background:var(--s-panel);overflow:hidden}
-.g-cell.lead{box-shadow:inset 0 0 0 3px var(--s-yel)}
+.g-cell.lead{margin:0;max-width:none;font-size:inherit;box-shadow:inset 0 0 0 3px var(--s-yel)}
 .g-h{display:flex;align-items:baseline;gap:8px;white-space:nowrap;overflow:hidden;font-size:20px}
 .g-rk{font:400 26px/1 var(--fd);color:var(--s-mut)}
 .g-h b{font-family:var(--fk);font-size:23px;font-weight:400;overflow:hidden;text-overflow:ellipsis}
@@ -262,6 +280,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .g-ch{position:relative;border-radius:8px;background:var(--c-bg);box-shadow:inset 0 0 0 1px var(--s-line);overflow:hidden}
 .g-ps{font-size:18px;line-height:1.35;min-height:48px;white-space:nowrap;overflow:hidden}
 .g-ps .q{color:var(--s-dim)}
+.g-grid.pre .g-ps{min-height:0}
 .g-it{display:flex;gap:6px;min-height:26px;overflow:hidden}
 .st-race{background:var(--s-panel);border-radius:14px;padding:10px 14px;overflow:hidden}
 .st-race h4,.st-t h4{margin:0 0 4px;font-size:19px;font-weight:700;color:var(--s-mut)}
@@ -429,9 +448,6 @@ code.lnk{font-size:12px;word-break:break-all}
 .bred label.file{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:0 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer;background:var(--pan)}
 .bred label.file input{position:absolute;width:1px;height:1px;opacity:0}
 .bred label.file:focus-within{outline:3px solid var(--ink);outline-offset:2px}
-.s-on{display:inline-flex;align-items:center;gap:6px;padding:4px 12px 5px;border-radius:999px;background:var(--sk-bg);color:var(--sk-fg);font:900 22px/1 var(--fd);letter-spacing:.01em;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--sk-fg) 40%,transparent)}
-.s-on small{font:700 14px/1 var(--ft);opacity:.8;letter-spacing:0}
-.s-on img{height:22px;max-width:160px;object-fit:contain}
 .vn-reg{display:grid;grid-template-columns:110px minmax(0,2fr) minmax(0,1.4fr) minmax(0,1.4fr) auto;gap:8px;align-items:center;margin:12px 0}
 .vn-reg input,.vn-reg select{min-width:0}
 .vn-ok{color:light-dark(#0f8a52,#2fd27c);font-weight:700}.vn-bad{color:var(--warn);font-weight:700}
@@ -681,7 +697,7 @@ const left = (ms) => mmss(Math.ceil(Math.max(0, ms) / 1000) * 1000);
 const flowLeftU = () => { const f = G.flow, s = G.s; if (!LIVE || !f || !f.startAt || !s || (s.status !== 'setup' && s.status !== 'break') || (G.round && f.mid !== G.round)) return null; return f.startAt - (Date.now() + (G.skew || 0)); };
 const hhmmU = (t) => new Date(t - (G.skew || 0)).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 const setFlowU = (f) => { G.flow = f; G.skew = f.now - Date.now(); };
-// 선수 화면 스킨(서버가 config.json skins를 합쳐서 준 목록). 방송판은 운영자가 고른 스킨만 'on 거래소'로 보여 준다
+// 선수 화면 스킨(서버가 config.json skins를 합쳐서 준 목록). 방송판 오른쪽 위 'presented by'는 운영자가 고른 스킨(자동이면 시세 거래소), 아래 띠는 모든 스폰서 로고
 const skinsU = () => (LIVE && Array.isArray(LIVE.skins) ? LIVE.skins : []);
 // 회사별 로고·색: 회사에서 받은 공식 파일을 여기서 올리면 모든 화면(선수 이름표·스킨 고르기·방송판)에 바로 바뀐다
 function brandEditor(sk) {
@@ -1032,7 +1048,9 @@ function chart(coin, pid, W, H, o) {
   let g = '';
   if (s.status !== 'setup' && s.x2.state !== 'idle' && s.x2.coin === coin) { const a0 = s.x2.ft != null ? s.x2.ft : G.ftStart + s.x2.startT; g += win(a0, a0 + Math.min(s.t, s.x2.endT) - s.x2.startT, 'w2'); }
   if (s.x500on && s.cfg.x500.coin === coin) g += win(s.x500ft != null ? s.x500ft : G.ftStart + s.cfg.durationMs - s.cfg.x500.windowMs, G.ft, 'w5');
-  if (o.axis) for (let k = 0; k < 5; k++) { const v = lo + ((hi - lo) * (k + 0.5)) / 5, y = Y(v); g += `<line class="gl" x1="0" x2="${f1(W - R)}" y1="${f1(y)}" y2="${f1(y)}"/><text class="ax" x="${f1(W - R + 8)}" y="${f1(y + fs * 0.35)}" font-size="${fs}">${pxf(coin, v)}</text>`; }
+  // 축 눈금 숫자가 현재가 태그 밑에 깔리면 눈금 숫자를 뺀다(선은 남김)
+  const yc = Y(last);
+  if (o.axis) for (let k = 0; k < 5; k++) { const v = lo + ((hi - lo) * (k + 0.5)) / 5, y = Y(v); g += `<line class="gl" x1="0" x2="${f1(W - R)}" y1="${f1(y)}" y2="${f1(y)}"/>` + (Math.abs(y - yc) < fs * 1.4 ? '' : `<text class="ax" x="${f1(W - R + 8)}" y="${f1(y + fs * 0.35)}" font-size="${fs}">${pxf(coin, v)}</text>`); }
   for (let i = 0; i < a.length; i++) {
     const k = a[i], x = X(i), cl = k.c >= k.o ? 'k1' : 'k0', y1 = Y(Math.max(k.o, k.c)), y2 = Y(Math.min(k.o, k.c)), xm = f1(x + cw / 2);
     g += `<line class="${cl}" x1="${xm}" x2="${xm}" y1="${f1(Y(k.h))}" y2="${f1(Y(k.l))}"/><rect class="${cl}" x="${f1(x + cw * 0.18)}" y="${f1(y1)}" width="${f1(Math.max(1, cw * 0.64))}" height="${f1(Math.max(1, y2 - y1))}"/>`;
@@ -1053,7 +1071,6 @@ function chart(coin, pid, W, H, o) {
     else if (f.k === 'liq') g += `<path class="${cls}" d="M${f1(x - r)} ${f1(y - r)} L${f1(x + r)} ${f1(y + r)} M${f1(x + r)} ${f1(y - r)} L${f1(x - r)} ${f1(y + r)}"/>`;
     else g += `<circle class="${cls}" cx="${f1(x)}" cy="${f1(y)}" r="${f1(r * 0.75)}"/>`;
   }
-  const yc = Y(last);
   g += `<line class="lc" x1="0" x2="${f1(W - R)}" y1="${f1(yc)}" y2="${f1(yc)}"/>`;
   if (o.axis) g += `<rect class="tc" x="${f1(W - R + 3)}" y="${f1(yc - fs * 0.8)}" width="${f1(R - 6)}" height="${f1(fs * 1.6)}" rx="4"/><text class="tg" x="${f1(W - R + 8)}" y="${f1(yc + fs * 0.35)}" font-size="${fs}">${pxf(coin, last)}</text>`;
   if (o.title) g += `<text class="ti" x="10" y="${f1(fs + 6)}" font-size="${fs + 2}">${esc(o.title)}</text>`;
@@ -1177,12 +1194,14 @@ function renderStage() {
   const posc = (p) => { const a = Object.values(p.pos); return a.slice(0, 2).map((x) => `<span class="ch ${x.side === 'long' ? 'l' : 's'}">${x.coin} ${sd(x)} ${x.lev}× · ${pxc(x.coin, x.entry)}</span>`).join('') + (a.length > 2 ? `<span class="ch">+${a.length - 2}</span>` : ''); };
   const stampH = (pid) => { const st = stampFor(pid, lang); return st ? `<div class="stamp k-${st.k}">${esc(st.t)}</div>` : ''; };
   const fl = flowLeftU();
-  const clk = fl != null ? left(fl) : s.status === 'break' ? (LIVE ? '--:--' : left(BRK - G.brk)) : left(c.durationMs - s.t);
+  // 끝났거나 중단된 경기는 00:00 대신 시계를 비우고 옆의 '종료' 표시만 남긴다
+  const clk = s.status === 'ended' || s.status === 'aborted' ? '' : fl != null ? left(fl) : s.status === 'break' ? (LIVE ? '--:--' : left(BRK - G.brk)) : left(c.durationMs - s.t);
   const flT = fl == null ? '' : lang === 'en' ? (s.status === 'setup' ? 'Starts in' : 'Next round in') : s.status === 'setup' ? '시작까지' : '다음 라운드까지';
   const alive = rows.filter((r) => r.out == null), keepN = c.rounds ? E.roundInfo(s).keep : c.advance;
   const outTag = (r) => (r.out != null ? `<span class="ch bn">${r.out + 1}${lang === 'en' ? 'R out' : 'R 탈락'}</span>` : '');
-  const on = skinOn();
-  const top = `<div class="s-top"><div class="s-brand">${NOG}<span>Onchain Clash</span>${on ? `<span class="s-on" style="--sk-bg:${esc(on.bg)};--sk-fg:${esc(on.fg)}"><small>on</small>${on.logo ? `<img src="${esc(on.logo)}" alt="${esc(on.name)}">` : esc(on.name)}</span>` : ''}</div><div class="s-match">${esc(mlabel(lang))}<small>${esc(subl(lang))}</small></div><div class="s-clk tn">${tnh(clk)}</div><div class="s-ev${(ev && ev.on) || flT ? ' on' : ''}">${esc(ev ? ev.t : flT || STAT[lang][s.status])}</div></div>`;
+  // 코너 버그의 회사: 고른 스킨, 없으면 지금 시세를 받는 거래소의 스킨
+  const on = skinOn() || (LIVE && LIVE.theme && LIVE.theme.id !== 'nouns' ? skinsU().find((k) => k.id === LIVE.theme.id) || null : null);
+  const top = `<div class="s-top"><div class="s-brand">${NOG}<span>Onchain Clash</span></div><div class="s-match">${esc(mlabel(lang))}<small>${esc(subl(lang))}</small></div><div class="s-clk tn">${tnh(clk)}</div><div class="s-ev${(ev && ev.on) || flT ? ' on' : ''}">${esc(ev ? ev.t : flT || STAT[lang][s.status])}</div>${on ? `<div class="s-pb" style="--sk-bg:${esc(on.bg)};--sk-fg:${esc(on.fg)}"><small>presented by</small>${on.logo ? `<img src="${esc(on.logo)}" alt="${esc(on.name)}">` : `<b>${esc(on.name)}</b>`}</div>` : '<div></div>'}</div>`;
   const fn = freshNote();
   const alertC = fn ? `<div class="s-alert k-${fn.kind}"><small>${mmss(fn.t)}</small><b>${esc(lang === 'en' ? fn.en : fn.ko)}</b></div>` : '';
   const T = c.teams ? E.teamStandings(s) : null;
@@ -1203,14 +1222,15 @@ function renderStage() {
   // 전체 화면: 모든 선수의 화면을 한꺼번에
   const gridScene = () => {
     const ids = c.rounds ? s.order.filter((id) => s.players[id].out == null) : s.order;
-    const n = ids.length, cols = n <= 4 ? 2 : n <= 6 ? 3 : 4, rws = Math.ceil(n / cols), gh = T ? 506 : 552;
-    const cellH = (gh - (rws - 1) * 12) / rws, cellW = (1208 - (cols - 1) * 12) / cols, chH = Math.max(80, Math.round(cellH - (n <= 2 ? 190 : 150)));
+    // 경기 전에는 포지션·아이템 줄이 비어 있으니 그만큼 차트를 키운다
+    const pre = s.status === 'setup', n = ids.length, cols = n <= 4 ? 2 : n <= 6 ? 3 : 4, rws = Math.ceil(n / cols), gh = T ? 498 : 544;
+    const cellH = (gh - (rws - 1) * 12) / rws, cellW = (1208 - (cols - 1) * 12) / cols, chH = Math.max(80, Math.round(cellH - (n <= 2 ? 190 : 150) + (pre ? 30 : 0)));
     const cell = (id) => {
       const p = s.players[id], r = rows.find((x) => x.id === id), coin = focusCoin(p), ps = Object.values(p.pos);
       return `<div class="g-cell${r.rank === 1 ? ' lead' : ''}"><div class="g-h"><span class="g-rk">${r.rank}</span><b>${esc(nm(p))}${r.out == null && r.act === false && s.status === 'running' ? `<small class="need">${lang === 'en' ? 'must trade' : '진입 필요'}</small>` : ''}</b>${tag(p) ? `<small>${esc(tag(p))}</small>` : ''}<span class="n g-eq">${usd(r.equity)}</span><em class="n ${tone(r.roi)}">${pct(r.roi)}</em></div><div class="g-ch tv">${chart(coin, id, Math.round(cellW - 20), chH, { n: n <= 2 ? 60 : 36, marks: true, big: true, title: coin })}${stampH(id)}</div><div class="g-ps">${ps.length ? ps.slice(0, 2).map((x) => { const u = E.upnl(x, s.prices[x.coin]); return `<div><b class="${x.side === 'long' ? 'up' : 'dn'}">${x.coin} ${sd(x)} ${x.lev}×</b> <span class="n">${pxc(x.coin, x.entry)}</span> <span class="n ${tone(u)}">${usdS(u)}</span></div>`; }).join('') : `<div class="q">${l.none}</div>`}</div><div class="g-it">${items(p)}${bans(p)}</div></div>`;
     };
     const strip = T ? `<div class="g-teams">${T.map((t) => `<span><b>${t.rank}. ${esc(lang === 'en' ? TEN[t.team] || t.team : t.team)}</b> <i class="n">${usd(t.equity)}</i> <em class="n ${tone(t.roi)}">${pct(t.roi)}</em></span>`).join('')}</div>` : '';
-    return `<div class="s-main sgm">${strip}<div class="g-grid" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${ids.map(cell).join('')}</div></div>`;
+    return `<div class="s-main sgm">${strip}<div class="g-grid${pre ? ' pre' : ''}" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${ids.map(cell).join('')}</div></div>`;
   };
 
   // 선수 화면: 한 선수의 포지션 화면을 크게, 오른쪽에 순위
@@ -1303,11 +1323,17 @@ function renderStage() {
     const lab = nr ? (lang === 'en' ? nr.en : nr.ko).split(' · ')[0] : lang === 'en' ? 'Match' : '경기';
     ov += `<div class="s-cd"><div><small>${esc(lab)}${n ? (lang === 'en' ? ' starts in' : ' 시작까지') : ''}</small><b class="tn${n ? '' : ' go'}">${n ? tnh(String(n)) : lang === 'en' ? 'GO!' : '시작!'}</b>${nr ? `<span>${lang === 'en' ? `${nr.min} min · top ${nr.keep} survive · up to ${nr.lev}x` : `${nr.min}분 · ${nr.keep}명 생존 · 최대 ${nr.lev}배`}</span>` : ''}</div></div>`;
   }
-  const tagR = LIVE ? `${l.live} · ${esc(LIVE.venue || '')}${G.conn ? '' : ' · ⚠'}` : l.demo;
+  const tagR = LIVE ? `${l.live} · ${esc((lang === 'en' && LIVE.venueEn) || LIVE.venue || '')}${G.conn ? '' : ' · ⚠'}` : l.demo;
   let ltn = s.status === 'running' || s.status === 'paused' ? ltNote() : null;
   if (ltn && scene === 'item' && ['ban', 'undo', 'aban'].includes(ltn.kind)) ltn = null;
   if (ltn && !ov) ov = ltHtml(ltn, lang);
-  $('#stage').innerHTML = `${top}${body}<div class="s-foot">${esc(foot)}</div><div class="s-demo">${tagR}</div>${ov}`;
+  // 파트너 띠: 로고(없으면 회사 색 글씨) + 흘러가는 시세·규칙. 매초 다시 그려도 흐름이 끊기지 않게 시각으로 위치를 맞춘다
+  const sk = skinsU().filter((k) => k.id !== 'nouns');
+  const ps = sk.map((k) => `<span style="--sk-bg:${esc(k.bg)};--sk-fg:${esc(k.fg)}" title="${esc(k.name)}">${k.logo ? `<img src="${esc(k.logo)}" alt="${esc(k.name)}">` : esc(k.name)}</span>`).join('');
+  const tk = stageCoins(8).map((k) => { const ch = G.p0[k] ? s.prices[k] / G.p0[k] - 1 : 0; return `<span><b>${k}</b><i class="n">${pxf(k, s.prices[k])}</i> <em class="n ${tone(ch)}">${pct(ch)}</em></span>`; }).join('') + `<span class="rl">${esc(foot)}</span>`;
+  const tkD = 40, tkO = ((Date.now() / 1000) % tkD).toFixed(2);
+  const bar = `<div class="s-bar"><em>${sk.length ? 'PARTNERS' : 'LIVE'}</em>${sk.length ? `<div class="s-ps">${ps}</div>` : ''}<div class="s-tk"><div style="--tk-d:${tkD}s;animation-delay:-${tkO}s">${tk}${tk}</div></div><div class="s-demo">${tagR}</div></div>`;
+  $('#stage').innerHTML = `${top}${body}${bar}${ov}`;
 }
 
 function fit() {
@@ -1814,7 +1840,7 @@ function buildAdmin3() {
     h += `<div class="card wide"><h3>선수 화면 스킨 <small>거래소 이름표를 누르면 모든 선수 화면 색이 바뀌어요</small></h3><div class="skn" role="group" aria-label="선수 화면 스킨">`
       + `<button type="button" data-skn="auto" aria-pressed="${cur === 'auto'}"><b>자동</b><small>경기 거래소 색 · ${esc((LIVE.theme && LIVE.theme.label) || '시세')}</small></button>`
       + sk.map((k) => `<button type="button" data-skn="${esc(k.id)}" aria-pressed="${cur === k.id}" style="--sk-bg:${esc(k.bg)};--sk-fg:${esc(k.fg)}">${k.logo ? `<img src="${esc(k.logo)}" alt="${esc(k.name)}">` : `<b>${esc(k.name)}</b>`}<small>${k.id === 'nouns' ? '기본 · 밝게' : k.dark === false ? '밝은 화면' : '어두운 화면'}</small></button>`).join('')
-      + `</div><p class="hint">누르면 모든 선수 화면이 바로 바뀌어요(선수가 전에 따로 고른 스킨보다 먼저). 그 뒤 선수가 자기 화면에서 고르면 그 기기만 바뀌어요. 자동과 Nouns가 아닌 스킨을 고르면 방송판 제목 옆에 'on 거래소'가 붙어요.</p>`
+      + `</div><p class="hint">누르면 모든 선수 화면이 바로 바뀌어요(선수가 전에 따로 고른 스킨보다 먼저). 그 뒤 선수가 자기 화면에서 고르면 그 기기만 바뀌어요. 방송판 오른쪽 위 'presented by' 자리에는 여기서 고른 회사가 나와요(자동이면 시세를 받는 거래소). 아래 파트너 띠에는 모든 회사 로고가 나와요.</p>`
       + brandEditor(sk) + `</div>`;
   }
   h += `<div class="card wide"><h3>아이템 발동 <small>경기 중에만</small></h3>
@@ -1975,7 +2001,7 @@ function buildVenue() {
         if (d.ok && r) {
           const dec = Math.max(2, String(r.open.px).split('.')[1] ? String(r.open.px).split('.')[1].length : 2);
           line.className = 'vn-ok';
-          line.textContent = `${n}번 좌석 시험 주문 성공 · ${r.symbol} ${r.qty} (약 ${fmt(r.notional, 2)} USDT) · 산 가격 ${(+r.open.px).toFixed(dec)} → 판 가격 ${(+r.close.px).toFixed(dec)} · 사는 데 ${(r.open.ms / 1000).toFixed(2)}초, 파는 데 ${(r.close.ms / 1000).toFixed(2)}초${r.fee != null ? ' · 수수료 ' + (+r.fee).toFixed(4) + ' USDT' : ''} · 거래소 포지션 ${r.flat ? '0으로 돌아옴' : '남음 ' + r.left}`;
+          line.textContent = `${n}번 좌석 시험 주문 성공 · ${r.symbol} ${r.qty} (약 ${fmt(r.notional, 2)} ${vq()}) · 산 가격 ${(+r.open.px).toFixed(dec)} → 판 가격 ${(+r.close.px).toFixed(dec)} · 사는 데 ${(r.open.ms / 1000).toFixed(2)}초, 파는 데 ${(r.close.ms / 1000).toFixed(2)}초${r.fee != null ? ' · 수수료 ' + (+r.fee).toFixed(4) + ' ' + vq() : ''} · 거래소 포지션 ${r.flat ? '0으로 돌아옴' : '남음 ' + r.left}`;
           toast(n + '번 좌석 테스트넷 시험 주문이 체결되고 다시 0이 됐어요');
         } else {
           line.className = 'vn-bad';
@@ -2002,26 +2028,28 @@ function loadVenue(loud) {
   if (!LIVE || !G.execInfo || !code()) return;
   jpost('/api/venue', { code: code() }).then((d) => { if (d.ok) { G.venue = d.status; renderVenue(); if (loud) toast('테스트넷 계정 상태를 새로 읽었어요'); } }).catch(() => {});
 }
+// 테스트넷 증거금 화폐: 하이퍼리퀴드는 USDC, Aster는 USDT
+const vq = () => (G.venue && G.venue.kind === 'hyperliquid' ? 'USDC' : 'USDT');
 function renderVenue() {
   const V = G.venue; if (!V || !$('#vn-tab')) return;
   const s = G.s; const names = (id) => (s && s.players[id] ? s.players[id].name : '—');
   const posTxt = (pos) => Object.entries(pos || {}).filter(([, q]) => Math.abs(q) > 1e-12).map(([c, q]) => `${c} ${q > 0 ? '+' : ''}${+q.toFixed(6)}`).join(' · ') || '없음';
   const rows = Object.entries(V.seats).map(([k, x]) => `<tr><td class="num">${k.slice(1)}</td><td>${esc(names(k))}</td><td>${x.has ? `<code>${esc(x.signer)}</code>` : '<span class="hint">없음</span>'}</td><td class="num">${x.bal != null ? fmt(x.bal, 2) : '—'}</td><td>${x.has ? esc(posTxt(x.pos)) : '—'}</td><td>${!x.has ? '<span class="hint">등록 전</span>' : x.err ? `<span class="vn-bad">${esc(x.err)}</span>` : x.sync && x.sync.err ? `<span class="vn-bad">맞추기 실패 · ${esc(x.sync.err)}</span>` : x.ready ? '<span class="vn-ok">준비됨</span>' : '<span class="hint">계정 준비 필요</span>'}</td><td>${x.has ? `<div class="btns"><button type="button" data-vprep="${k}">준비</button><button type="button" data-vsmoke="${k}"${G.smoking && G.smoking[k] ? ' disabled' : x.ready ? '' : ' disabled title="계정 준비를 먼저 눌러 주세요"'}>${G.smoking && G.smoking[k] ? '시험 중…' : '시험 주문'}</button><button type="button" data-vrm="${k}">지우기</button></div>` : ''}</td></tr>`).join('');
-  const h = `<table class="stack"><thead><tr><th class="num">좌석</th><th>선수</th><th>API 지갑</th><th class="num">잔고(USDT)</th><th>거래소 포지션</th><th>상태</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+  const h = `<table class="stack"><thead><tr><th class="num">좌석</th><th>선수</th><th>API 지갑</th><th class="num">잔고(${vq()})</th><th>거래소 포지션</th><th>상태</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
   if ($('#vn-tab').dataset.h !== h) { $('#vn-tab').innerHTML = h; $('#vn-tab').dataset.h = h; }
   const f = V.feed || {}; const mp = (V.main && V.main.prices) || {}; const tp = f.prices || {};
   const dev = Object.keys(tp).filter((c) => tp[c] > 0 && mp[c] > 0).map((c) => `${c} ${pct(tp[c] / mp[c] - 1)}`).join(' · ');
   const late = f.ages ? Object.entries(f.ages).filter(([, a]) => a > 3000).map(([c]) => c) : [];
-  const info = [`주소 ${V.rest}${V.testnet ? '' : ' (테스트넷 아님 · 막힘)'}`, `크기 비율 ${V.scale} · 거래소 레버리지 ${V.levCap}× 교차`, f.open ? `테스트넷 시세 ${late.length ? '늦음 ' + late.join(', ') : '정상'}${dev ? ' · 메인넷 대비 ' + dev : ''}` : '테스트넷 시세는 계정 준비나 테스트넷 경기 때 열려요', V.recommend ? `가장 작은 잔고 ${fmt(V.recommend.minBal, 0)} USDT 기준 추천 크기 비율 ${V.recommend.scale} (config.json의 exec.scale)` : '', `보낸 요청 ${V.sent} · 실패 ${V.fail}${V.lastErr ? ' · 마지막 오류: ' + V.lastErr : ''}`].filter(Boolean).join(' · ');
+  const info = [`주소 ${V.rest}${V.testnet ? '' : ' (테스트넷 아님 · 막힘)'}`, `크기 비율 ${V.scale} · 거래소 레버리지 ${V.levCap}× 교차`, f.open ? `테스트넷 시세 ${late.length ? '늦음 ' + late.join(', ') : '정상'}${dev ? ' · 메인넷 대비 ' + dev : ''}` : '테스트넷 시세는 계정 준비나 테스트넷 경기 때 열려요', V.recommend ? `가장 작은 잔고 ${fmt(V.recommend.minBal, 0)} ${vq()} 기준 추천 크기 비율 ${V.recommend.scale} (config.json의 exec.scale)` : '', `보낸 요청 ${V.sent} · 실패 ${V.fail}${V.lastErr ? ' · 마지막 오류: ' + V.lastErr : ''}`].filter(Boolean).join(' · ');
   if ($('#vn-info').textContent !== info) $('#vn-info').textContent = info;
 }
 setInterval(() => { if (G.execInfo && LIVE && LIVE.role === 'admin' && !$('#v-admin').hidden) loadVenue(); }, 5000);
 
-// 실시간 연결 표시: 서버가 0.5초마다 보내는 호가가 늦게 오면 노란색, 5초 넘게 안 오면 빨간색
+// 실시간 연결 표시: 서버 메시지(호가·1초마다 시세 상태)가 늦게 오면 노란색, 5초 넘게 안 오면 빨간색
 function connTick() {
   const el = $('#conn');
   if (!el || !LIVE) return;
-  const age = G.lastBook ? Date.now() - G.lastBook : Infinity, fb = G.feed ? feedTxt() : '';
+  const age = G.lastMsg ? Date.now() - G.lastMsg : Infinity, fb = G.feed ? feedTxt() : '';
   let cls, t;
   if (!G.conn && age > 3000) { cls = 'bad'; t = '연결 끊김 · 다시 붙는 중'; }
   else if (age < 1500) { cls = 'ok'; t = '실시간 연결'; }
@@ -2079,6 +2107,7 @@ async function helloInU(d) {
 }
 function loadLive(d) {
   G.opts = d.opts;
+  liveNote(d.exec);
   G.s = E.createMatch(d.opts);
   G.cd = {}; G.hist = {}; G.lastS = -1e9; G.seen = new Map(); G.keys = {}; G.lastRound = 0; G.ft = d.opts.ft0 || 0; G.round = d.id || 1;
   G.p0 = Object.assign({}, G.s.prices);
@@ -2096,13 +2125,19 @@ function askCode() {
   box.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); sessionStorage.setItem('clash-code-' + LIVE.role + (LIVE.seat || ''), $('#lcode').value.trim()); box.remove(); toast('코드를 넣었어요. 틀리면 주문할 때 다시 물어봐요'); if (LIVE.role === 'admin') { loadSeats(); loadVenue(); } });
   $('#lcode').focus();
 }
+// 경기 방식에 맞는 안내: 모의 체결이면 자금이 없고, 테스트넷 경기면 선수 지갑이 테스트넷에 실제 주문을 낸다
+function liveNote(x) {
+  $('#note').textContent = x
+    ? `현장용 · ${LIVE.venue || ''} 실시간 시세. 테스트넷 경기라 선수가 지갑을 연결해 ${x.label || '거래소'}에 실제 주문을 내요(테스트넷 자금만). 체결가와 수량은 거래소 값으로 기록해요.`
+    : `현장용 · ${LIVE.venue || ''} 실시간 시세. 주문·지갑·자금은 없고, 모든 체결은 운영 서버가 그 순간 호가로 계산해 기록에 남겨요.`;
+}
 function startLive() {
   document.title = 'Onchain Clash · ' + ({ admin: '운영', player: '선수 좌석', broadcast: '방송', referee: '심판석' }[LIVE.role] || '');
   $('#brand-sub').textContent = ({ admin: '운영 화면', player: '선수 좌석', broadcast: '방송 화면', referee: '심판석' }[LIVE.role] || '경기 화면') + ' · ' + (LIVE.venue || '') + ' 실시간';
   if (LIVE.obs) document.body.classList.add('obs');
   $('#speed').hidden = true;
   if (LIVE.role !== 'admin') $('#play').hidden = true;
-  $('#note').textContent = `현장용 · ${LIVE.venue || ''} 실시간 시세. 주문·지갑·자금은 없고, 모든 체결은 운영 서버가 그 순간 호가로 계산해 기록에 남겨요.`;
+  liveNote(null);
   for (const a of $$('#tabs a')) if (!LIVE.views.includes(a.getAttribute('href').slice(1))) a.hidden = true;
   // 입장 링크(#c=코드)로 들어오면 코드를 기억하고 주소창에서는 지운다
   const hm = /(?:^#|[#&])c=([A-Za-z0-9]{4,32})/.exec(location.hash);
@@ -2117,12 +2152,12 @@ function startLive() {
   es.addEventListener('skins', (m) => { LIVE.skins = JSON.parse(m.data).skins; G.keys = {}; route(); });
   es.addEventListener('cam', (m) => { camFromSrv(JSON.parse(m.data)); });
   es.addEventListener('evs', (m) => evsInU(JSON.parse(m.data)));
-  es.addEventListener('book', (m) => { G.books = JSON.parse(m.data); G.lastBook = Date.now(); });
+  es.addEventListener('book', (m) => { G.books = JSON.parse(m.data); G.lastMsg = Date.now(); });
   es.addEventListener('presence', (m) => { G.pres = JSON.parse(m.data); });
   setInterval(connTick, 500);
   if (LIVE.role === 'admin') { loadSettings(); if (code()) loadSeats(); }
-  // 가벼운 줄은 호가가 안 오니 1초마다 오는 시세 상태로 연결을 잰다
-  es.addEventListener('feed', (m) => { G.feed = JSON.parse(m.data); if (!(LIVE.role === 'player' && LIVE.seat)) G.lastBook = Date.now(); });
+  // 연결이 살아 있는지는 1초마다 오는 시세 상태로 잰다(가벼운 줄은 호가를 안 받고, 호가는 안 바뀌면 안 온다)
+  es.addEventListener('feed', (m) => { G.feed = JSON.parse(m.data); G.lastMsg = Date.now(); });
   es.onopen = () => { G.conn = true; };
   es.onerror = () => { G.conn = false; };
   if ((LIVE.role === 'player' || LIVE.role === 'admin') && !code()) askCode();

@@ -156,7 +156,7 @@ test('0.5.8 실시간·주문·연출·로고', { timeout: 120000 }, async () =>
   assert.ok(page.includes(ak.logo));
   // 지우기: 파일도 지운다
   const rm = await post(base, '/api/brand', { code: codes.admin, id: 'aster', remove: 'files' });
-  assert.ok(rm.ok && !rm.skins.find((k) => k.id === 'aster').logo);
+  assert.ok(rm.ok && rm.skins.find((k) => k.id === 'aster').logo !== ak.logo); // 올린 파일이 빠지고 config.json의 기본 로고(있으면)로 돌아간다
   assert.equal((await fetch(base + ak.logo)).status, 404);
   assert.equal(rm.skins.find((k) => k.id === 'aster').fg, '#ffaa00', 'colors stay');
 

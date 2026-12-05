@@ -235,7 +235,8 @@ body.dragging.grow,body.dragging.grow *{cursor:row-resize!important}
 .go small{font:500 11px var(--ft);opacity:.9}
 .go.l{background:var(--up)}.go.s{background:var(--dn)}
 .go.sending{opacity:1!important;cursor:progress}
-.sbtn.wal{width:100%;margin:6px 0 2px}
+.sbtn.wal{width:100%;margin:6px 0 2px}.sbtn.wal:disabled{opacity:.7;cursor:progress}
+.wline{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;margin:4px 0;font-size:12px;color:var(--muted)}.wline code{font:inherit;color:var(--text)}.wline b{color:var(--text);font-variant-numeric:tabular-nums}.wline .bad{color:var(--dn)}.wline a{color:inherit;text-decoration:underline}
 .go.sending span::after{content:'';display:inline-block;width:.8em;height:.8em;margin-left:.45em;vertical-align:-.08em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .6s linear infinite}
 @keyframes spin{to{transform:rotate(1turn)}}
 @media (prefers-reduced-motion:reduce){.go.sending span::after{animation:none;border-right-color:currentColor;opacity:.6}}
@@ -694,7 +695,7 @@ body.final10 .clock{color:#fff;background:var(--red);border-radius:8px;padding:0
       <div class="bk">
         <div class="ph"><b data-en="Order book">호가</b><span class="sp"></span><select id="b-group" aria-label="호가 묶음" data-en-aria="Price grouping"></select></div>
         <div class="book">
-          <div class="bhead"><span data-en="Price">가격</span><span id="b-qh">수량</span><span data-en="Total (USDT)">누적(USDT)</span></div>
+          <div class="bhead"><span data-en="Price">가격</span><span id="b-qh">수량</span><span id="b-th">누적</span></div>
           <div class="bside asks" id="b-asks"></div>
           <div class="bmid"><b id="b-last" class="tn">—</b><small id="b-mark"></small><span class="sp"></span><small id="b-spr"></small></div>
           <div class="bside bids" id="b-bids"></div>
@@ -720,7 +721,7 @@ body.final10 .clock{color:#fff;background:var(--red);border-radius:8px;padding:0
         </div>
         <dl class="est" id="o-est"></dl>
         <div class="fmsg" id="o-msg"></div>
-        <button type="button" class="sbtn pri wal" id="o-wal" hidden data-en="Connect wallet to trade">지갑 연결하고 주문하기</button>
+        <button type="button" class="sbtn pri wal" id="o-wal" hidden>지갑 연결하고 주문하기</button><div class="wline" id="o-wline" hidden></div>
         <div class="gobar"><button type="button" class="go l" id="o-long"><span>매수 · 롱</span><small id="o-ll"></small></button><button type="button" class="go s" id="o-short"><span>매도 · 숏</span><small id="o-sl3"></small></button></div>
       </form>
       <dl class="acct" id="a-box"></dl>
@@ -1905,7 +1906,7 @@ const OHWHY = { user: '직접 취소', flip: '반대 포지션이 열려 취소'
 // ---------- 상태 ----------
 const G = {
   s: null, opts: null, exec: null, me: LIVE.seat || 'p1', coin: LS.get('coin', 'BTC'),
-  books: {}, mkt: {}, trades: {}, lastTradeAt: {}, feed: null, conn: false, lastBook: 0, pres: null,
+  books: {}, mkt: {}, trades: {}, lastTradeAt: {}, feed: null, conn: false, lastMsg: 0, pres: null,
   tab: 'pos', tf: LS.get('tf', 60), src: LS.get('src', 'venue'), view: 'lwc', otype: 'market', levs: LS.get('levs', {}),
   sz: '', szUnit: 'usd', lpx: '', tpsl: false, group: LS.get('group', {}), dirty: true, lastDir: {}, prevLast: {}, busy: false, ftNow: 0,
   // 실시간: 기록을 받는 중이면 들어온 묶음을 기다리게(q), 내 주문 뒤에는 바로 그리기(urgent), 코인별 마지막 호가(bookCache)
@@ -1916,6 +1917,9 @@ const G = {
 const $t = (ko, en) => (G.lang === 'en' ? en : ko);
 const vname = () => (G.lang === 'en' && G.opts && G.opts.venueEn) || (G.s && G.s.cfg.venue) || LIVE.venue || '';
 const EN = () => G.lang === 'en';
+// 증거금 화폐: 하이퍼리퀴드·Variational은 USDC, 바이낸스식(Aster)은 USDT. 옛 경기 기록엔 없어서 USDT로 둔다
+const QT = () => (G.opts && G.opts.quote) || 'USDT';
+const pair = (c) => (QT() === 'USDC' ? c + '-USDC' : c + 'USDT');
 const me = () => (G.s && !G.spect ? G.s.players[G.me] : null);
 const code = () => sessionStorage.getItem('clash-code-player' + (LIVE.seat || '')) || '';
 const lev = () => { const s = G.s; if (!s) return 20; const mx = E.maxLev(s, G.coin); const v = G.levs[G.coin] || Math.min(20, mx); return Math.max(1, Math.min(mx, v)); };
@@ -2079,21 +2083,35 @@ async function walletStatus() {
   if (!LIVE.wallet || !code() || !LIVE.seat) return;
   try { const r = await postJ('/api/hl/status', { code: code(), seat: LIVE.seat }); if (r.ok) { G.wallet = r; G.dirty = true; } } catch (e) {}
 }
+// 지갑·서버가 돌려준 실패를 선수가 알아듣는 말로
+function walletErr(e) {
+  const c = e && e.code, m = String((e && e.message) || e || '');
+  if (c === 4001 || /reject|denied|cancel/i.test(m)) return $t('지갑에서 취소했어요. 다시 누르면 처음부터 진행해요', 'You cancelled in the wallet. Tap again to retry');
+  if (c === -32002) return $t('지갑 창이 이미 열려 있어요. 브라우저의 지갑 아이콘을 눌러 확인해 주세요', 'A wallet request is already open. Click the wallet icon in your browser');
+  if (/must deposit/i.test(m)) return $t('이 지갑은 Hyperliquid 테스트넷 입금 기록이 없어요. app.hyperliquid-testnet.xyz/drip 에서 테스트넷 USDC를 받은 뒤 다시 눌러 주세요(메인넷 입금 이력이 있는 지갑만 받을 수 있어요)', 'This wallet has no Hyperliquid testnet deposit. Claim testnet USDC at app.hyperliquid-testnet.xyz/drip, then tap again (needs a wallet with a mainnet deposit)');
+  const r = { code: $t('좌석 코드가 없어요. 입장 링크로 다시 들어와 주세요', 'No seat code. Reopen your entry link'), slow: $t('너무 빨리 눌렀어요. 잠시 뒤 다시 눌러 주세요', 'Too fast. Try again in a moment'), noexec: $t('이 경기는 테스트넷 체결이 꺼져 있어요', 'Testnet trading is off for this match'), addr: $t('지갑 주소를 읽지 못했어요', 'Could not read the wallet address') };
+  return r[m] || m.slice(0, 160);
+}
 async function walletConnect() {
+  if (G.walBusy) return;
   const eth = window.ethereum;
   if (!eth) { toast($t('브라우저 지갑이 없어요', 'No browser wallet'), $t('MetaMask·Rabby 같은 지갑을 켠 브라우저에서 열어 주세요', 'Open this page in a browser with MetaMask, Rabby or a similar wallet'), 'err'); return; }
+  G.walBusy = $t('지갑에서 계정을 골라 주세요…', 'Pick an account in your wallet…'); G.dirty = true;
   try {
     const [addr] = await eth.request({ method: 'eth_requestAccounts' });
     const chainId = await eth.request({ method: 'eth_chainId' });
     const a = await postJ('/api/hl/agent', { code: code(), seat: LIVE.seat, master: addr, chainId });
     if (!a.ok) throw new Error(a.msg || a.reason);
+    G.walBusy = $t('지갑에서 서명을 승인해 주세요…', 'Approve the signature in your wallet…'); G.dirty = true;
     toast($t('지갑에서 승인해 주세요', 'Approve in your wallet'), $t('거래 전용 키(onchain-clash)를 승인하는 서명이에요. 출금 권한은 없어요', 'This signature approves a trade-only key (onchain-clash). It cannot withdraw'), '');
     const sig = await eth.request({ method: 'eth_signTypedData_v4', params: [addr, JSON.stringify(a.typed)] });
+    G.walBusy = $t('거래소에 등록하는 중…', 'Registering with the exchange…'); G.dirty = true;
     const f = await postJ('/api/hl/approve', { code: code(), seat: LIVE.seat, signature: sig });
     if (!f.ok) throw new Error(f.msg || f.reason);
     toast($t('지갑을 연결했어요', 'Wallet connected'), $t(`본 지갑 ${f.master} · 이제 이 좌석 주문은 그 지갑의 테스트넷 계정으로 들어가요`, `Wallet ${f.master} · this seat now trades on your testnet account`), 'ok');
-    walletStatus();
-  } catch (e) { toast($t('지갑을 연결하지 못했어요', 'Wallet not connected'), String((e && e.message) || e).slice(0, 160), 'err'); }
+    walletStatus(); setTimeout(walletStatus, 4000); // 서버가 계정을 준비한 뒤 잔고를 한 번 더 읽는다
+  } catch (e) { toast($t('지갑을 연결하지 못했어요', 'Wallet not connected'), walletErr(e), 'err'); }
+  G.walBusy = null; G.dirty = true;
 }
 
 // 주문마다 새 번호(cid). 답을 못 받아 다시 보내도 서버가 같은 주문으로 알아보고 처음 결과를 돌려준다
@@ -2239,7 +2257,7 @@ function connect() {
   es.addEventListener('skin', (m) => { const d = JSON.parse(m.data); G.skin = d.id; if (d.at != null) G.skinAt = d.at; applyLook(); });
   es.addEventListener('skins', (m) => { LIVE.skins = JSON.parse(m.data).skins; applyLook(); const sp = $('#skpop'); if (sp) sp.remove(); });
   es.addEventListener('evs', (m) => evsIn(JSON.parse(m.data)));
-  es.addEventListener('book', (m) => { const b = JSON.parse(m.data); G.books = b; const t = Date.now(); for (const c in b) G.bookCache[c] = { b: b[c], at: t }; G.lastBook = t; G.bookDirty = true; });
+  es.addEventListener('book', (m) => { const b = JSON.parse(m.data); G.books = b; const t = Date.now(); for (const c in b) G.bookCache[c] = { b: b[c], at: t }; G.lastMsg = t; G.bookDirty = true; });
   es.addEventListener('mkt', (m) => { G.mkt = JSON.parse(m.data); for (const c in G.mkt) if (G.mkt[c].mark > 0 && PD[c] == null) PD[c] = pdec(G.mkt[c].mark); });
   es.addEventListener('trades', (m) => {
     const d = JSON.parse(m.data); const now = Date.now();
@@ -2254,7 +2272,8 @@ function connect() {
     }
     G.tapeDirty = true;
   });
-  es.addEventListener('feed', (m) => { G.feed = JSON.parse(m.data); });
+  // 호가는 안 바뀌면 안 와서(테스트넷처럼 얇은 호가) 1초마다 오는 시세 상태로도 연결을 잰다
+  es.addEventListener('feed', (m) => { G.feed = JSON.parse(m.data); G.lastMsg = Date.now(); });
   es.addEventListener('presence', (m) => { G.pres = JSON.parse(m.data); });
   es.onopen = () => { G.conn = true; };
   es.onerror = () => { G.conn = false; };
@@ -2608,6 +2627,7 @@ function renderBook() {
   if (gsel.dataset.k !== gkey) { gsel.dataset.k = gkey; gsel.innerHTML = gs.map((x) => `<option value="${x}">${nf(x, Math.max(0, Math.round(-Math.log10(x))))}</option>`).join(''); }
   gsel.value = String(g);
   $('#b-qh').textContent = $t('수량', 'Size') + '(' + c + ')';
+  $('#b-th').textContent = $t('누적', 'Total') + ' (' + QT() + ')';
   if (!b || !b.asks || !b.asks.length) { $('#b-asks').innerHTML = ''; $('#b-bids').innerHTML = `<div class="empty">${$t('호가를 기다려요', 'Waiting for the book')}</div>`; return; }
   const asks = grouped(b.asks, 'asks', g).slice(0, rowsFit($('#b-asks'))); const bids = grouped(b.bids, 'bids', g).slice(0, rowsFit($('#b-bids')));
   let ca = 0; let cb = 0; const A = asks.map(([p, q]) => (ca += p * q)); const B = bids.map(([p, q]) => (cb += p * q)); const mx = Math.max(ca, cb, 1);
@@ -2698,7 +2718,7 @@ function renderForm() {
     ? $t(`<b>${esc(G.coin)} 최대 배율 ${lf.from}× → ${lf.to}×</b> 지금 레버리지는 ${L}×예요. 위의 레버리지 단추를 눌러 올릴 수 있어요.`, `<b>${esc(G.coin)} max leverage ${lf.from}× → ${lf.to}×</b> You are at ${L}×. Tap the leverage button above to raise it.`)
     : $t(`<b>${esc(G.coin)} 최대 배율 ${lf.from}× → ${lf.to}×</b> 새 진입은 ${lf.to}×까지예요${(G.levs[G.coin] || 0) > mx ? `. 레버리지를 ${L}×로 맞췄어요` : ''}. 열린 포지션은 그대로예요.`, `<b>${esc(G.coin)} max leverage ${lf.from}× → ${lf.to}×</b> New entries up to ${lf.to}×${(G.levs[G.coin] || 0) > mx ? `. Your leverage is now ${L}×` : ''}. Open positions stay as they are.`);
   const ln = $('#o-levn'); if (ln.innerHTML !== lnt) { ln.innerHTML = lnt; ln.hidden = !lnt; }
-  $('#o-unit').textContent = G.szUnit === 'usd' ? 'USDT' : G.coin;
+  $('#o-unit').textContent = G.szUnit === 'usd' ? QT() : G.coin;
   const n = sizeUsd(); const max = maxNotional();
   const sl = $('#o-sl'); if (document.activeElement !== sl) sl.value = String(max > 0 ? Math.min(100, Math.round(n / max * 100)) : 0);
   const eL = estimate('long'); const eS = estimate('short');
@@ -2723,6 +2743,11 @@ function renderForm() {
   const needW = !!(G.exec && LIVE.wallet && G.wallet && !G.wallet.has);
   if (needW) msg = $t('테스트넷 지갑을 연결해야 이 좌석에서 주문할 수 있어요.', 'Connect your testnet wallet to trade from this seat.');
   const wb = $('#o-wal'); if (wb.hidden === needW) wb.hidden = !needW;
+  const wt = G.walBusy || $t('지갑 연결하고 주문하기', 'Connect wallet to trade'); if (wb.textContent !== wt) wb.textContent = wt; wb.disabled = !!G.walBusy;
+  // 연결된 지갑: 주소와 테스트넷 증거금. 0이면 받는 곳을 알려 준다
+  const W0 = G.exec && LIVE.wallet && G.wallet && G.wallet.has ? G.wallet : null, wl = $('#o-wline');
+  const wh = !W0 ? '' : `<span>${$t('지갑', 'Wallet')} <code>${esc(W0.user || W0.signer || '')}</code></span>` + (W0.bal == null ? '' : W0.bal > 0 ? `<span>${$t('테스트넷 증거금', 'Testnet margin')} <b>${nf(W0.bal, 2)} USDC</b></span>` : `<span class="bad">${$t('테스트넷 USDC가 없어요', 'No testnet USDC')} · <a href="https://app.hyperliquid-testnet.xyz/drip" target="_blank" rel="noopener">${$t('받으러 가기', 'Get some')}</a></span>`);
+  if (wl.dataset.h !== wh) { wl.dataset.h = wh; wl.innerHTML = wh; wl.hidden = !wh; }
   const om = $('#o-msg'); if (om.textContent !== msg) om.textContent = msg; om.className = 'fmsg' + (p.banned[G.coin] || (eL && eL.w && (eL.w.part || eL.imp > 0.0015)) ? ' bad' : '');
   const lbtn = $('#o-long'); const sbtn = $('#o-short');
   lbtn.disabled = sbtn.disabled = off || G.busy || !(n > 0) || !!p.banned[G.coin] || (G.otype === 'limit' && !(+G.lpx > 0));
@@ -2825,7 +2850,7 @@ function renderHead() {
   const hx = $('#h-exec'); hx.hidden = false; const hxt = G.exec ? G.exec.label + $t(' 주문', ' orders') : vname() + $t(' 호가 모의 체결', ' · paper fills on the live book'); if (hx.textContent !== hxt) hx.textContent = hxt;
   hx.className = 'pill tn2';
   // 연결
-  const age = G.lastBook ? Date.now() - G.lastBook : Infinity;
+  const age = G.lastMsg ? Date.now() - G.lastMsg : Infinity;
   const cn = $('#h-conn'); let cls; let t;
   if (!G.conn && age > 3000) { cls = 'bad'; t = $t('다시 연결 중', 'Reconnecting'); } else if (age < 1500) { cls = 'ok'; t = $t('실시간', 'Live'); } else if (age < 5000) { cls = 'slow'; t = $t('지연 ', 'Delay ') + Math.round(age / 1000) + $t('초', 's'); } else { cls = 'bad'; t = age === Infinity ? $t('연결 중', 'Connecting') : $t('끊김', 'Offline'); }
   const lateCoins = G.feed ? Object.entries(G.feed.age || {}).filter(([, a]) => a > 3000).map(([k]) => k) : [];
@@ -2858,11 +2883,11 @@ function renderMarket() {
     m.idx ? `<div class="m-idx"><small>${$t('인덱스', 'Index')}</small><span>${fp(c, m.idx)}</span></div>` : '',
     f ? `<div class="m-fund"><small>${$t('펀딩', 'Funding')}<span class="fl2">${$t(', 다음까지', ' · next')}</span></small><span><span class="${tone(f.r)}">${nf(f.r * 100, 4)}%</span> <span class="mu">${hh}</span></span></div>` : '',
     d24 ? `<div class="m-ch"><small>${$t('24시간 변동', '24h change')}</small><span class="${tone(d24.pct)}">${pct(d24.pct / 100)}</span></div>` : '',
-    d24 ? `<div class="m-hi"><small>${$t('24시간 고가', '24h high')}</small><span>${fp(c, d24.hi)}</span></div><div class="m-lo"><small>${$t('24시간 저가', '24h low')}</small><span>${fp(c, d24.lo)}</span></div><div class="m-vol"><small>${$t('24시간 거래대금', '24h volume')}</small><span>${compact(d24.qv)} USDT</span></div>` : '',
+    d24 ? `<div class="m-hi"><small>${$t('24시간 고가', '24h high')}</small><span>${fp(c, d24.hi)}</span></div><div class="m-lo"><small>${$t('24시간 저가', '24h low')}</small><span>${fp(c, d24.lo)}</span></div><div class="m-vol"><small>${$t('24시간 거래대금', '24h volume')}</small><span>${compact(d24.qv)} ${QT()}</span></div>` : '',
     `<div><small>${$t('지금 최대 레버리지', 'Max leverage now')}</small><span>${E.maxLev(s, c)}×</span></div>`
   ].join('');
   const el = $('#m-stat'); if (el.dataset.h !== items) { el.innerHTML = items; el.dataset.h = items; }
-  const note = `<b>${esc(c)}USDT</b><span>${$t('무기한', 'Perp')}</span><span>${esc(tfName(G.tf))}${$t('봉', '')}</span><span>${esc($('#c-src').selectedOptions[0] ? $('#c-src').selectedOptions[0].textContent : '')}</span>`;
+  const note = `<b>${esc(pair(c))}</b><span>${$t('무기한', 'Perp')}</span><span>${esc(tfName(G.tf))}${$t('봉', '')}</span><span>${esc($('#c-src').selectedOptions[0] ? $('#c-src').selectedOptions[0].textContent : '')}</span>`;
   const cn = $('#c-note'); if (cn.dataset.h !== note) { cn.innerHTML = note; cn.dataset.h = note; }
 }
 
