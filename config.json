@@ -7,7 +7,12 @@
       "type": "binance",
       "ws": "wss://fstream.asterdex.com",
       "rest": "https://fapi.asterdex.com",
-      "symbols": { "BTC": "BTCUSDT", "ETH": "ETHUSDT", "SOL": "SOLUSDT", "ASTER": "ASTERUSDT" },
+      "symbols": {
+        "BTC": "BTCUSDT",
+        "ETH": "ETHUSDT",
+        "SOL": "SOLUSDT",
+        "ASTER": "ASTERUSDT"
+      },
       "feeRate": 0.0002,
       "memo": "feeRate는 데모 값. 경기 전에 Aster 실제 테이커 요율로 맞출 것"
     },
@@ -16,7 +21,12 @@
       "type": "variational",
       "url": "https://omni-client-api.prod.ap-northeast-1.variational.io/metadata/v2/stats",
       "pollMs": 3000,
-      "symbols": { "BTC": "BTC-PERP", "ETH": "ETH-PERP", "SOL": "SOL-PERP", "XAG": "XAG-SWAP" },
+      "symbols": {
+        "BTC": "BTC-PERP",
+        "ETH": "ETH-PERP",
+        "SOL": "SOL-PERP",
+        "XAG": "XAG-SWAP"
+      },
       "feeRate": 0,
       "memo": "수수료 없음(스프레드로만 비용). 종목 이름은 node server.js --venue variational --list 로 확인"
     },
@@ -24,7 +34,11 @@
       "label": "Hyperliquid",
       "type": "ccxt",
       "id": "hyperliquid",
-      "symbols": { "BTC": "BTC/USDC:USDC", "ETH": "ETH/USDC:USDC", "SOL": "SOL/USDC:USDC" },
+      "symbols": {
+        "BTC": "BTC/USDC:USDC",
+        "ETH": "ETH/USDC:USDC",
+        "SOL": "SOL/USDC:USDC"
+      },
       "feeRate": 0.00045,
       "memo": "npm i ccxt 필요. 다른 CCXT 거래소도 id와 symbols만 바꾸면 됨"
     },
@@ -32,7 +46,12 @@
       "label": "연습용 가짜 시세",
       "type": "sim",
       "seed": 20270129,
-      "symbols": { "BTC": "BTC", "ETH": "ETH", "SOL": "SOL", "ASTER": "ASTER" },
+      "symbols": {
+        "BTC": "BTC",
+        "ETH": "ETH",
+        "SOL": "SOL",
+        "ASTER": "ASTER"
+      },
       "feeRate": 0.0002
     }
   },
@@ -42,8 +61,132 @@
     "x2Coin": "ASTER",
     "x500Coin": "BTC",
     "players": [
-      ["1번 선수", "Player 1"], ["2번 선수", "Player 2"], ["3번 선수", "Player 3"], ["4번 선수", "Player 4"],
-      ["5번 선수", "Player 5"], ["6번 선수", "Player 6"], ["7번 선수", "Player 7"], ["8번 선수", "Player 8"]
-    ]
-  }
+      [
+        "1번 선수",
+        "Player 1"
+      ],
+      [
+        "2번 선수",
+        "Player 2"
+      ],
+      [
+        "3번 선수",
+        "Player 3"
+      ],
+      [
+        "4번 선수",
+        "Player 4"
+      ],
+      [
+        "5번 선수",
+        "Player 5"
+      ],
+      [
+        "6번 선수",
+        "Player 6"
+      ],
+      [
+        "7번 선수",
+        "Player 7"
+      ],
+      [
+        "8번 선수",
+        "Player 8"
+      ]
+    ],
+    "settings": {
+      "rank": "roi",
+      "minTrades": 1
+    }
+  },
+  "presets": [
+    {
+      "name": "기본 생존전 8인 (8·6·6분)",
+      "settings": {
+        "players": 8,
+        "rank": "roi",
+        "minTrades": 1,
+        "rounds": [
+          {
+            "min": 8,
+            "keep": 4,
+            "lev": 20
+          },
+          {
+            "min": 6,
+            "keep": 2,
+            "lev": 50,
+            "hot": 2,
+            "hotCoin": "ASTER"
+          },
+          {
+            "min": 6,
+            "keep": 1,
+            "lev": 100,
+            "x500": true,
+            "xCoin": "BTC",
+            "xLev": 500,
+            "xMin": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "빠른 시험 4인 (3·3분)",
+      "settings": {
+        "players": 4,
+        "rank": "roi",
+        "minTrades": 1,
+        "rounds": [
+          {
+            "min": 3,
+            "keep": 2,
+            "lev": 20,
+            "hot": 2,
+            "hotCoin": "SOL"
+          },
+          {
+            "min": 3,
+            "keep": 1,
+            "lev": 100,
+            "x500": true,
+            "xCoin": "BTC",
+            "xLev": 500,
+            "xMin": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "서울 결승 8인 (10·8·8분)",
+      "settings": {
+        "players": 8,
+        "rank": "roi",
+        "minTrades": 1,
+        "rounds": [
+          {
+            "min": 10,
+            "keep": 4,
+            "lev": 25
+          },
+          {
+            "min": 8,
+            "keep": 2,
+            "lev": 50,
+            "hot": 3,
+            "hotCoin": "ASTER"
+          },
+          {
+            "min": 8,
+            "keep": 1,
+            "lev": 100,
+            "x500": true,
+            "xCoin": "BTC",
+            "xLev": 500,
+            "xMin": 2
+          }
+        ]
+      }
+    }
+  ]
 }

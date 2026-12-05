@@ -1,6 +1,6 @@
 {
   "name": "onchain-clash-live",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "Onchain Clash 현장용 경기 서버 (페이퍼 경기, 실시간 거래소 시세·호가 체결)",
   "engines": { "node": ">=22" },

@@ -19,6 +19,7 @@
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 "Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;overflow-x:clip}
 .wrap{width:min(100%,1272px);margin:0 auto;padding:0 16px}
@@ -63,7 +64,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <header class="top">
   <div class="wrap">
     <div class="bar">
-      <div class="brand"><b>Onchain Clash</b><span>서울 경기 시스템 데모 0.2 · 생존전</span></div>
+      <div class="brand"><b>Onchain Clash</b><span id="brand-sub">서울 경기 시스템 데모 0.3 · 생존전</span></div>
       <div class="board" id="board"></div>
       <div class="ctl"><button id="play" type="button">일시정지</button><div class="seg" id="speed" role="group" aria-label="진행 속도"><button type="button" data-sp="1">1×</button><button type="button" data-sp="2">2×</button><button type="button" data-sp="5">5×</button><button type="button" data-sp="20">20×</button></div></div>
     </div>
@@ -72,6 +73,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 </header>
 <p class="note wrap" id="note">가짜 시세·가짜 호가(데모)와 봇 선수로 돌아가는 화면이에요. 실제 주문·지갑·자금은 없어요. 처음 화면은 8명 생존전 1라운드 막바지예요. 선수 탭에서 아무 선수나 골라 직접 주문해 볼 수 있어요.</p>
 <div class="toast" id="toast" role="status" hidden></div>
+<div class="conn" id="conn" role="status" hidden></div>
 
 <style>
 .bwrap{overflow-x:auto;margin-top:14px;border-radius:14px}
@@ -269,7 +271,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .k-rend,.k-rstart,.k-champ,.k-start{background:#fff}
 body.obs{background:#000}
 body.obs header.top,body.obs .note,body.obs .bfoot,body.obs .toast{display:none!important}
-body.obs #v-broadcast{max-width:none;padding:0;margin:0}
+body.obs #v-broadcast{width:100%;max-width:none;padding:0;margin:0}
 body.obs .bwrap{margin:0;border-radius:0;overflow:hidden;height:100vh;display:grid;place-items:center}
 body.obs .bbox{border-radius:0}
 .login{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(5,12,20,.72)}
@@ -340,8 +342,33 @@ td.num,th.num{text-align:right}
 @media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;align-items:center;gap:12px;border:0}.stack td::before{content:attr(data-l);color:var(--mut);font-weight:700;flex:none}.stack td input,.stack td select{max-width:60%}}
 </style>
 <section class="view wrap" id="v-admin" hidden>
+  <div class="ag" id="ag3"></div>
   <div class="ag" id="ag"></div>
 </section>
+<style>
+.it3{display:grid;grid-template-columns:110px repeat(3,minmax(0,220px)) auto;gap:6px;align-items:center;padding:8px 0;border-top:1px solid rgba(127,140,160,.25)}
+.it3>b{font-size:15px}
+.it3 p{grid-column:1/-1;margin:0}
+.it3 .btns{grid-column:2/-1;margin:0}
+.sp-pre{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.sp-pre select{width:auto;min-width:230px}
+.sp-pre input{width:auto;min-width:170px}
+.sp-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 12px;margin-bottom:12px}
+.sp-r input[type=number]{width:74px}
+.sp-r select{width:auto}
+.sp-r td,.sp-r th{white-space:nowrap}
+.hint.warn{color:#c2410c;font-weight:700}
+code.lnk{font-size:12px;word-break:break-all}
+.card h3 small{font-weight:600;color:#8fa3b8;font-size:13px;margin-left:6px}
+.conn{position:fixed;right:12px;bottom:12px;z-index:60;font:700 13px/1 system-ui,sans-serif;padding:8px 12px;border-radius:999px;background:#0f1b29;color:#e8f0f8;box-shadow:0 2px 10px rgba(0,0,0,.3)}
+.conn::before{content:'●';margin-right:6px}
+.conn.ok::before{color:#2fd27c}.conn.slow::before{color:#ffb020}.conn.bad::before{color:#ff5c6c}
+body.obs .conn{display:none}
+.need{color:#ff8d94;font-weight:800;margin-left:6px}
+.k-boost,.k-aban{background:#ff7a1a}
+.k-time{background:#cfe9f8}
+@media(max-width:700px){.it3{grid-template-columns:1fr 1fr}.it3>b{grid-column:1/-1}}
+</style>
 
 <style>
 .pv-top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:16px}
@@ -513,12 +540,14 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
 </section>
 
 <script>
-/* Onchain Clash 경기 엔진 · 데모 0.2 (2026-12-05)
+/* Onchain Clash 경기 엔진 · 0.3 (2026-12-05)
    페이퍼 트레이딩 경기 하나를 상태 기계 하나로 돌린다.
    모든 입력(시세, 주문, 아이템, 관리자 명령)은 log에 순서대로 쌓이고,
    같은 설정과 같은 log를 다시 넣으면 언제나 같은 결과가 나온다(replay).
    0.2: 생존전(8명 → 3라운드 → 1명), 라운드별 레버리지·핫마켓 배율,
         호가 기준 체결(주문 이벤트에 그 순간 호가를 함께 기록해 다시 계산해도 같은 값).
+   0.3: 운영자가 정하는 경기 설정(normalizeOpts: 라운드·탈락 기준·최소 거래·투표·아이템),
+        경기 중 운영자 아이템(item: 핫마켓·고배율 타임·코인 밴·시간 추가)도 기록에 남는 이벤트.
    브라우저(window.ClashEngine)와 Node(require) 양쪽에서 쓴다. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -575,11 +604,16 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
   const sideKo = (side) => (side === 'long' ? '롱' : '숏');
   const r2 = (x) => Math.round(x * 100) / 100;
   const IDLE = () => ({ state: 'idle', coin: null, startT: 0, endT: 0, mult: 2, ft: null });
+  const secTxt = (sec) => (sec % 60 ? (sec >= 60 ? Math.floor(sec / 60) + '분 ' : '') + (sec % 60) + '초' : sec / 60 + '분');
 
   function presetItems(kind) {
     if (kind === 'allUndo') return { undo: 1, ban: 0 };
     if (kind === 'duel') return { undo: 1, ban: 1 };
     return { undo: 0, ban: 0 };
+  }
+
+  function baseItems(c) {
+    return c.itemsAll ? { undo: c.itemsAll.undo | 0, ban: c.itemsAll.ban | 0 } : presetItems(c.items);
   }
 
   function applyRound(c, i) {
@@ -588,6 +622,16 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
     c.baseLev = R.lev;
     c.x2.on = R.hot > 0; c.x2.atMs = 0; c.x2.durMs = R.min * MIN; c.x2.mult = R.hot > 0 ? R.hot : 2;
     c.x500.on = !!R.x500;
+    if (R.xLev) c.eventLev = R.xLev;
+    c.x500.windowMs = (R.xMin || 2) * MIN;
+  }
+
+  // 라운드에 정해 둔 핫마켓·막판 코인을 미리 걸어 둔다(라운드 사이에 운영자가 바꿀 수 있게 라운드가 끝날 때 건다)
+  function roundCoins(c, i) {
+    const R = c.rounds && c.rounds[i];
+    if (!R) return;
+    if (R.hotCoin && c.coins.includes(R.hotCoin)) c.x2.coin = R.hotCoin;
+    if (R.xCoin && c.coins.includes(R.xCoin)) c.x500.coin = R.xCoin;
   }
 
   function createMatch(o) {
@@ -608,12 +652,16 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
       venue: o.venue || null,
       x2: { on: o.x2On != null ? !!o.x2On : true, atMs: (o.x2At != null ? o.x2At : minutes === pr.min ? pr.x2At : minutes <= 10 ? Math.round(minutes * 0.4) : minutes / 2) * MIN, durMs: 2 * MIN, coin: pick(o.x2Coin, pick(rounds ? 'SOL' : 'ASTER', coins[coins.length - 1])), fixed: !!pr.x2Fixed, mult: 2 },
       x500: { on: o.x500On != null ? !!o.x500On : true, coin: pick(o.x500Coin, pick('BTC', coins[0])), windowMs: 2 * MIN },
-      rounds
+      rounds,
+      rank: o.rank === 'roi' ? 'roi' : 'equity',
+      minTrades: Math.max(0, Math.min(5, o.minTrades | 0)),
+      vote: { bonus: o.vote && o.vote.bonus != null ? +o.vote.bonus : 10000, undo: o.vote && o.vote.undo != null ? o.vote.undo | 0 : 1, ban: o.vote && o.vote.ban != null ? o.vote.ban | 0 : 1 },
+      itemsAll: o.itemsAll ? { undo: o.itemsAll.undo | 0, ban: o.itemsAll.ban | 0 } : null
     };
-    if (rounds) applyRound(cfg, 0);
+    if (rounds) { applyRound(cfg, 0); roundCoins(cfg, 0); }
     const s = {
       v: 2, cfg, status: 'setup', t: 0, ft: o.ft0 || 0, prices: {},
-      order: [], players: {}, x2: IDLE(), x500on: false, x500ft: null,
+      order: [], players: {}, x2: IDLE(), x500on: false, x500ft: null, boost: null,
       leader: null, leadT: -1e9, notes: [], noteSeq: 0, log: [], result: null, seq: 0, vote: null,
       round: 0, rounds: []
     };
@@ -623,8 +671,8 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
       s.players[q.id] = {
         id: q.id, name: q.name, en: q.en || q.name, team: q.team || null, role: q.role || '',
         base: cfg.startCapital, bonus: 0, start: cfg.startCapital, cash: cfg.startCapital,
-        pos: {}, items: presetItems(cfg.items), used: { undo: 0, ban: 0 }, banned: {},
-        fills: [], snaps: [], ledger: [], peak: cfg.startCapital, x2gain: 0, liqs: 0, trades: 0,
+        pos: {}, items: baseItems(cfg), used: { undo: 0, ban: 0 }, banned: {},
+        fills: [], snaps: [], ledger: [], peak: cfg.startCapital, x2gain: 0, liqs: 0, trades: 0, ro: 0,
         out: null, outRank: null, outEq: null, outRoi: null
       };
     });
@@ -637,7 +685,13 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
     if (s.notes.length > 300) s.notes.splice(0, s.notes.length - 300);
   }
 
-  function maxLev(s, coin) { return s.x500on && coin === s.cfg.x500.coin ? s.cfg.eventLev : s.cfg.baseLev; }
+  function maxLev(s, coin) {
+    let m = s.x500on && coin === s.cfg.x500.coin ? s.cfg.eventLev : s.cfg.baseLev;
+    if (s.boost && !s.boost.done && coin === s.boost.coin) m = Math.max(m, s.boost.lev);
+    return m;
+  }
+  // 순위 점수: 탈락 기준이 수익률이면 수익률, 아니면 평가자산
+  function scoreOf(s, p, eq) { return s.cfg.rank === 'roi' ? (eq - p.start) / p.start : eq; }
   function slip(notional) { return 0.00005 + Math.min(0.0005, notional / 5e9); }
   function upnl(pos, px) { return (px - pos.entry) * pos.qty * dirOf(pos.side); }
   function liqPrice(pos) { return pos.entry - dirOf(pos.side) * pos.margin / pos.qty; }
@@ -742,13 +796,15 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
     const keep = c.rounds ? c.rounds[s.round].keep : c.advance;
     const rows = s.order.map((id) => {
       const p = s.players[id]; const eq = equity(s, p);
-      return { id, name: p.name, en: p.en, team: p.team, role: p.role, equity: eq, start: p.start, roi: (eq - p.start) / p.start, peak: p.peak, out: p.out, outRank: p.outRank };
+      const act = !c.rounds || !c.minTrades || p.out != null || (p.ro || 0) >= c.minTrades;
+      return { id, name: p.name, en: p.en, team: p.team, role: p.role, equity: eq, start: p.start, roi: (eq - p.start) / p.start, peak: p.peak, out: p.out, outRank: p.outRank, act, score: scoreOf(s, p, eq), pk: scoreOf(s, p, p.peak) };
     });
     rows.sort((a, b) => {
       const ao = a.out == null ? 99 : a.out; const bo = b.out == null ? 99 : b.out;
       if (ao !== bo) return bo - ao;
       if (a.out != null) return a.outRank - b.outRank;
-      return b.equity - a.equity || b.peak - a.peak || (a.id < b.id ? -1 : 1);
+      if (a.act !== b.act) return a.act ? -1 : 1;
+      return b.score - a.score || b.pk - a.pk || (a.id < b.id ? -1 : 1);
     });
     rows.forEach((r, i) => { r.rank = i + 1; r.adv = r.out == null && keep > 0 && i < keep; });
     return rows;
@@ -794,7 +850,8 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
     if (s.t > c.durationMs) s.t = c.durationMs;
     const rows = closeRound(s);
     s.status = 'break';
-    s.x2 = IDLE(); s.x500on = false; s.x500ft = null;
+    s.x2 = IDLE(); s.x500on = false; s.x500ft = null; s.boost = null;
+    roundCoins(c, s.round + 1);
     const keepIds = rows.filter((x) => x.keep).map((x) => x.id);
     const outIds = rows.filter((x) => !x.keep).map((x) => x.id);
     const rk = R.ko.split(' · ')[0]; const rke = R.en.split(' · ')[0];
@@ -827,7 +884,12 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
     }
     if (c.x500.on && !s.x500on && s.t >= c.durationMs - c.x500.windowMs) {
       s.x500on = true; s.x500ft = s.ft;
-      note(s, 'x500', '마지막 2분 · ' + c.x500.coin + ' 최대 ' + c.eventLev + '배', 'Final 2 minutes · ' + c.x500.coin + ' up to ' + c.eventLev + 'x');
+      const wm = Math.round(c.x500.windowMs / MIN);
+      note(s, 'x500', '마지막 ' + wm + '분 · ' + c.x500.coin + ' 최대 ' + c.eventLev + '배', 'Final ' + wm + ' min · ' + c.x500.coin + ' up to ' + c.eventLev + 'x');
+    }
+    if (s.boost && !s.boost.done && s.t >= s.boost.endT) {
+      s.boost.done = true;
+      if (s.t < c.durationMs) note(s, 'boostend', '고배율 타임 끝 · ' + s.boost.coin, 'Leverage window over · ' + s.boost.coin);
     }
     let best = null; let bestE = -Infinity;
     for (const id of s.order) {
@@ -835,7 +897,8 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
       if (p.out != null) continue;
       const e = equity(s, p);
       if (e > p.peak) p.peak = e;
-      if (e > bestE) { bestE = e; best = id; }
+      const sc = scoreOf(s, p, e);
+      if (sc > bestE) { bestE = sc; best = id; }
     }
     if (best !== s.leader) {
       if (s.leader && s.t > 30000 && s.t - s.leadT >= 10000) { note(s, 'lead', s.players[best].name + ' 1위로', s.players[best].en + ' takes the lead', best); s.leadT = s.t; }
@@ -901,10 +964,11 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
       if (s.status !== 'setup') return fail('started');
       const ids = (e.ranks || []).filter(Boolean);
       if (ids.some((id) => !s.players[id]) || new Set(ids).size !== ids.length) return fail('ranks');
-      for (const id of s.order) { const p = s.players[id]; p.bonus = 0; p.items = presetItems(s.cfg.items); }
-      if (ids[0]) s.players[ids[0]].bonus = 10000;
-      if (ids[1]) s.players[ids[1]].items.undo = 1;
-      if (ids[2]) s.players[ids[2]].items.ban = 1;
+      const V = s.cfg.vote;
+      for (const id of s.order) { const p = s.players[id]; p.bonus = 0; p.items = baseItems(s.cfg); }
+      if (ids[0]) s.players[ids[0]].bonus = V.bonus;
+      if (ids[1]) s.players[ids[1]].items.undo += V.undo;
+      if (ids[2]) s.players[ids[2]].items.ban += V.ban;
       for (const id of s.order) { const p = s.players[id]; p.start = p.cash = p.peak = p.base + p.bonus; }
       s.vote = ids.slice();
       return OK;
@@ -933,10 +997,10 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
         if (p.out != null) continue;
         n++;
         p.start = p.cash = p.peak = p.base;
-        p.pos = {}; p.snaps = []; p.banned = {};
+        p.pos = {}; p.snaps = []; p.banned = {}; p.ro = 0;
       }
       s.t = 0; s.status = 'running'; s.leader = null; s.leadT = -1e9;
-      s.x2 = IDLE(); s.x500on = false; s.x500ft = null;
+      s.x2 = IDLE(); s.x500on = false; s.x500ft = null; s.boost = null;
       note(s, 'rstart', R.ko + ' 시작 · ' + n + '명 중 ' + R.keep + '명 생존 · 최대 ' + R.lev + '배', R.en + ' · ' + n + ' → ' + R.keep + ' · up to ' + R.lev + 'x', null, { r: s.round });
       schedule(s);
       return OK;
@@ -1021,7 +1085,7 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
       const f = { id: ++s.seq, t: s.t, ft: s.ft, r: s.round, coin, side: e.side, k: 'open', price: fill, qty, margin: used, lev, fee };
       if (info) Object.assign(f, info);
       p.fills.push(f);
-      p.trades++;
+      p.trades++; p.ro = (p.ro || 0) + 1;
       if (info) {
         const imp = dir * (fill / info.best - 1);
         if (info.part || imp >= 0.0015) note(s, 'sweep', p.name + ' ' + coin + ' 호가 ' + info.lv + '단계 쓸어 담음' + (info.part ? ' · 깊이 부족으로 ' + money(n) + '만 체결' : ' · 평균 체결 ' + (imp * 100).toFixed(2) + '% 불리'), p.en + ' swept ' + info.lv + ' levels on ' + coin + (info.part ? ' · only ' + money(n) + ' filled' : ''), p.id, { coin, side: e.side, lv: info.lv, imp, part: info.part, n, lev });
@@ -1084,6 +1148,7 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
       p.ledger.push({ coin: sn.coin, amt: -back, k: 'undo', t: s.t });
       if (sn.pos) p.pos[sn.coin] = clone(sn.pos); else delete p.pos[sn.coin];
       f.undone = true;
+      if (f.k === 'open' && f.r === s.round) p.ro = Math.max(0, (p.ro || 0) - 1);
       for (let i = sn.fi + 1; i < p.fills.length; i++) if (p.fills[i].coin === sn.coin && p.fills[i].k === 'liq') p.fills[i].undone = true;
       p.liqs -= liqBack; p.x2gain -= x2back; p.used.undo++; p.snaps.length = 0;
       p.fills.push({ id: ++s.seq, t: s.t, ft: s.ft, r: s.round, coin: sn.coin, k: 'undo', ref: f.id });
@@ -1112,6 +1177,48 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
       s.cfg.x2.coin = e.coin; s.cfg.x2.on = true;
       startX2(s);
       return OK;
+    },
+    // 운영자 아이템(경기 중): 핫마켓, 고배율 타임, 코인 밴, 시간 추가. 발동도 기록에 남아 다시 재생하면 같은 결과.
+    item(s, e) {
+      if (s.status !== 'running') return fail('status');
+      const c = s.cfg; const sec = Math.round(+e.sec || 0);
+      if (e.kind === 'hot') {
+        if (!c.coins.includes(e.coin)) return fail('coin');
+        const m = Math.round((+e.mult || 0) * 10) / 10;
+        if (!(m >= 1.5 && m <= 10)) return fail('mult');
+        if (!(sec >= 15 && sec <= 600)) return fail('sec');
+        if (s.x2.state === 'on') return fail('busy');
+        s.x2 = { state: 'on', coin: e.coin, startT: s.t, endT: s.t + sec * 1000, mult: m, ft: s.ft, live: true };
+        note(s, 'x2', '핫마켓 발동 · ' + e.coin + ' 손익 ×' + m + ' · ' + secTxt(sec), 'Hot market · ' + e.coin + ' PnL ×' + m + ' · ' + sec + 's', null, { coin: e.coin, mult: m, sec, live: true });
+        return OK;
+      }
+      if (e.kind === 'lev') {
+        if (!c.coins.includes(e.coin)) return fail('coin');
+        const lev = Math.floor(+e.lev || 0);
+        if (!(lev > c.baseLev && lev <= 1000)) return fail('lev');
+        if (!(sec >= 15 && sec <= 600)) return fail('sec');
+        if (s.boost && !s.boost.done) return fail('busy');
+        s.boost = { coin: e.coin, lev, startT: s.t, endT: s.t + sec * 1000, ft: s.ft, done: false };
+        note(s, 'boost', '고배율 타임 · ' + e.coin + ' 최대 ' + lev + '배 · ' + secTxt(sec), 'Leverage window · ' + e.coin + ' up to ' + lev + 'x · ' + sec + 's', null, { coin: e.coin, lev, sec });
+        return OK;
+      }
+      if (e.kind === 'ban') {
+        const q = s.players[e.target];
+        if (!q) return fail('player');
+        if (q.out != null) return fail('out');
+        if (!c.coins.includes(e.coin)) return fail('coin');
+        if (q.banned[e.coin]) return fail('already');
+        q.banned[e.coin] = '_mc';
+        note(s, 'aban', '운영 밴 · ' + q.name + ' ' + e.coin + ' 막힘', 'MC ban · ' + q.en + ' blocked from ' + e.coin, null, { target: q.id, coin: e.coin });
+        return OK;
+      }
+      if (e.kind === 'time') {
+        if (!(sec >= 15 && sec <= 600)) return fail('sec');
+        c.durationMs += sec * 1000;
+        note(s, 'time', '시간 추가 +' + secTxt(sec), 'Time added +' + sec + 's', null, { sec });
+        return OK;
+      }
+      return fail('item');
     },
     end(s) {
       if (s.status !== 'running' && s.status !== 'paused') return fail('status');
@@ -1154,7 +1261,94 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
     return { i: s.round, n: c.rounds.length, R, alive, keep: R.keep, next: c.rounds[s.round + 1] || null };
   }
 
-  return { COINS, PRESETS, RULES, RULES2, MIN, createMatch, apply, replay, equity, standings, teamStandings, maxLev, liqPrice, upnl, pnlSplit, walk, trim, attachBook, roundInfo };
+  // ---- 운영 화면 '경기 설정' (생존전) ----
+  // 서버와 화면이 같은 함수로 검사한다. 범위를 벗어난 값은 errors에 적고 가까운 값으로 맞춘다.
+  const DEFAULTS = {
+    type: 'survival', players: 8, capital: 100000, rank: 'roi', minTrades: 1,
+    vote: { bonus: 10000, undo: 1, ban: 1 }, items: { undo: 0, ban: 0 },
+    rounds: [
+      { min: 8, keep: 4, lev: 20, hot: 0, x500: false },
+      { min: 6, keep: 2, lev: 50, hot: 2, x500: false },
+      { min: 6, keep: 1, lev: 100, hot: 0, x500: true, xMin: 2, xLev: 500 }
+    ]
+  };
+
+  function roundName(R, i) {
+    const k = R.x500 ? ['데스매치', 'Deathmatch'] : R.hot ? ['핫마켓전', 'Hot market'] : ['기본전', 'Classic'];
+    return { ko: (i + 1) + '라운드 · ' + k[0], en: 'Round ' + (i + 1) + ' · ' + k[1] };
+  }
+
+  function normalizeOpts(inp, env) {
+    const errors = [];
+    const all = (env && env.coins && env.coins.length ? env.coins : COINS).slice();
+    const o = inp || {};
+    const num = (v, d) => (v === '' || v == null || !isFinite(+v) ? d : +v);
+    const int = (v, d, lo, hi, what) => {
+      let x = Math.round(num(v, d));
+      if (!(x >= lo && x <= hi)) { errors.push(what + ': ' + lo + '–' + hi + ' 사이로 정해 주세요'); x = Math.min(hi, Math.max(lo, isFinite(x) ? x : d)); }
+      return x;
+    };
+    const want = Array.isArray(o.coins) ? o.coins.map(String) : all;
+    let coins = all.filter((k) => want.includes(k));
+    if (!coins.length) { errors.push('코인을 하나 이상 골라 주세요'); coins = all.slice(); }
+    const coin = (v, d) => (coins.includes(v) ? v : coins.includes(d) ? d : coins[0]);
+    const n = int(o.players, DEFAULTS.players, 2, 8, '선수 수');
+    const capital = int(o.capital, DEFAULTS.capital, 1000, 10000000, '시작 자금');
+    const rank = o.rank === 'equity' ? 'equity' : 'roi';
+    const minTrades = int(o.minTrades, DEFAULTS.minTrades, 0, 5, '라운드당 최소 진입');
+    const v = o.vote || {}; const it = o.items || {};
+    const vote = { bonus: int(v.bonus, 10000, 0, 1000000, '투표 1위 보너스'), undo: int(v.undo, 1, 0, 3, '투표 2위 취소권'), ban: int(v.ban, 1, 0, 3, '투표 3위 밴') };
+    const items = { undo: int(it.undo, 0, 0, 3, '모두에게 취소권'), ban: int(it.ban, 0, 0, 3, '모두에게 밴') };
+    const src = Array.isArray(o.rounds) && o.rounds.length ? o.rounds : DEFAULTS.rounds;
+    if (src.length > 5) errors.push('라운드는 5개까지예요');
+    const rounds = []; let alive = n;
+    src.slice(0, 5).forEach((r, i) => {
+      r = r || {};
+      const w = (i + 1) + '라운드 ';
+      if (alive <= 1) { errors.push(w + '전에 이미 한 명만 남아요. 라운드를 줄여 주세요'); return; }
+      const R = {};
+      R.min = int(r.min, 6, 1, 30, w + '시간(분)');
+      R.keep = int(r.keep, Math.max(1, alive >> 1), 1, alive - 1, w + '남길 인원');
+      R.lev = int(r.lev, 20, 1, 125, w + '최대 배율');
+      const hot = num(r.hot, 0);
+      if (hot > 0 && !(hot >= 1.5 && hot <= 10)) errors.push(w + '핫마켓 배수는 1.5–10 사이로 정해 주세요');
+      R.hot = hot > 0 ? Math.min(10, Math.max(1.5, Math.round(hot * 10) / 10)) : 0;
+      R.hotCoin = coin(r.hotCoin, env && env.x2Coin);
+      R.x500 = !!r.x500;
+      R.xCoin = coin(r.xCoin, env && env.x500Coin);
+      if (R.x500) {
+        R.xLev = int(r.xLev, Math.max(500, R.lev + 1), R.lev + 1, 1000, w + '막판 최대 배율');
+        R.xMin = int(r.xMin, 2, 1, R.min, w + '막판 시간(분)');
+      } else { R.xLev = Math.max(R.lev + 1, Math.min(1000, Math.round(num(r.xLev, 500)))); R.xMin = Math.max(1, Math.min(R.min, Math.round(num(r.xMin, 2)))); }
+      const nm = roundName(R, i); R.ko = nm.ko; R.en = nm.en;
+      rounds.push(R); alive = R.keep;
+    });
+    if (!rounds.length) { errors.push('라운드를 하나 이상 만들어 주세요'); rounds.push(Object.assign({}, DEFAULTS.rounds[0], { keep: 1, hotCoin: coins[0], xCoin: coins[0], xLev: 500, xMin: 2 }, roundName({}, 0))); }
+    const settings = { type: 'survival', players: n, capital, rank, minTrades, vote, items, coins, rounds: rounds.map((R) => ({ min: R.min, keep: R.keep, lev: R.lev, hot: R.hot, hotCoin: R.hotCoin, x500: R.x500, xCoin: R.xCoin, xLev: R.xLev, xMin: R.xMin })) };
+    const opts = { type: 'survival', rounds, startCapital: capital, coins, rank, minTrades, vote, itemsAll: items, x2Coin: rounds[0].hotCoin, x500Coin: rounds[0].xCoin };
+    return { ok: !errors.length, errors, settings, opts, players: n };
+  }
+
+  // 지금 경기 설정에 맞춘 규칙 문장(규칙 화면용)
+  function rulesText(s) {
+    const c = s.cfg;
+    if (!c.rounds) return RULES2;
+    const n = s.order.length; let a = n;
+    const flow = c.rounds.map((R, i) => { const t = (i + 1) + '라운드 ' + a + '명 → ' + R.keep + '명'; a = R.keep; return t; }).join(', ');
+    const set = c.rounds.map((R) => R.ko + ': ' + R.min + '분 · 최대 ' + R.lev + '배' + (R.hot ? ' · 핫마켓 ' + (R.hotCoin || c.x2.coin) + ' 손익 ×' + R.hot + '(라운드 내내)' : '') + (R.x500 ? ' · 마지막 ' + (R.xMin || 2) + '분 ' + (R.xCoin || c.x500.coin) + ' 최대 ' + (R.xLev || c.eventLev) + '배' : '')).join(' / ');
+    const V = c.vote; const I = c.itemsAll;
+    const out = [
+      { k: '생존전 진행', v: n + '명이 ' + c.rounds.length + '라운드를 치러요. ' + flow + '.' },
+      { k: '라운드 설정', v: set + '.' },
+      { k: '탈락 기준', v: (c.rank === 'roi' ? '라운드 끝 수익률 순이에요. 투표 보너스로 시작 자본이 달라도 같은 기준으로 봐요.' : '라운드 끝 평가자산 순이에요.') + (c.minTrades ? ' 라운드마다 최소 ' + c.minTrades + '번 진입해야 하고, 못 채우면 순위와 상관없이 아래로 가요.' : '') + ' 동점이면 그 라운드 최고 기록이 높은 선수가 남아요.' },
+      { k: '라운드마다 새 출발', v: '살아남은 선수는 라운드마다 같은 시작 자본으로 다시 출발해요.' + (V.bonus ? ' 팬 투표 1위 보너스 ' + money(V.bonus) + '는 1라운드에만 붙어요.' : '') + ' 라운드가 끝나는 순간 열린 포지션은 그 시세로 정산해요.' },
+      { k: '아이템', v: '팬 투표 ' + [V.bonus ? '1위 시작 자본 +' + money(V.bonus) : '', V.undo ? '2위 거래 취소권 ' + V.undo + '개' : '', V.ban ? '3위 코인 밴 ' + V.ban + '개' : ''].filter(Boolean).join(', ') + '.' + (I && (I.undo || I.ban) ? ' 모든 선수에게 ' + [I.undo ? '거래 취소권 ' + I.undo + '개' : '', I.ban ? '코인 밴 ' + I.ban + '개' : ''].filter(Boolean).join('·') + '.' : '') + ' 운영자는 경기 중에 핫마켓, 고배율 타임, 코인 밴, 시간 추가를 발동할 수 있고 모든 발동은 기록에 남아요.' },
+      RULES2[5], RULES2[6]
+    ];
+    return out;
+  }
+
+  return { COINS, PRESETS, RULES, RULES2, MIN, DEFAULTS, createMatch, apply, replay, equity, standings, teamStandings, maxLev, liqPrice, upnl, pnlSplit, walk, trim, attachBook, roundInfo, normalizeOpts, roundName, rulesText };
 });
 
 </script>
@@ -1375,6 +1569,7 @@ Object.assign(WHY, { locked: '코드를 너무 많이 틀렸어요. 5분 뒤 다
 const DEC = { BTC: 1, ETH: 2, SOL: 3, ASTER: 5 };
 const DCH = { BTC: 0, ETH: 1, SOL: 2, ASTER: 4 };
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+Object.assign(WHY, { mult: '배수를 확인해 주세요', sec: '시간을 확인해 주세요', busy: '같은 아이템이 이미 진행 중이에요. 끝난 뒤 다시 눌러 주세요', item: '모르는 아이템이에요', settings: '경기 설정을 확인해 주세요', name: '이름을 적어 주세요', builtin: '기본 프리셋은 바꿀 수 없어요. 다른 이름으로 저장해 주세요' });
 const fmt = (x, d = 0) => Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const usd = (x) => (x <= -0.5 ? '−' : '') + '$' + fmt(x);
 const usdS = (x) => (x >= 0.5 ? '+' : x <= -0.5 ? '−' : '') + '$' + fmt(x);
@@ -1465,6 +1660,7 @@ function playersFor(type, n) {
 function newMatch(o) {
   const pr = E.PRESETS[o.type];
   G.opts = { type: o.type, players: (o.players || playersFor(o.type, pr.n)).map((q) => Object.assign({}, q)), prices: G.F.now(), minutes: o.minutes || pr.min, baseLev: o.baseLev || 50, startCapital: o.capital || 100000, x2Coin: 'ASTER', x500Coin: 'BTC' };
+  if (o.surv) Object.assign(G.opts, o.surv.opts, { players: playersFor('survival', o.surv.players), prices: G.opts.prices });
   G.s = E.createMatch(G.opts);
   G.round++;
   G.B = S.bots(G.bseed + G.round, G.s.order);
@@ -1478,6 +1674,7 @@ function newMatch(o) {
   Object.assign(G.cam, { scene: 'grid', pid: null, why: 'auto', item: null, lastItem: null, pend: null, at: performance.now(), dur: 10000, seq: 0, lastN: 0 });
   if (!G.s.players[G.me]) G.me = G.s.order[0];
   for (const ev of o.setup || []) E.apply(G.s, ev);
+  buildRules();
 }
 
 function startNow() {
@@ -1572,7 +1769,9 @@ function evInfo(lang) {
   if (s.status === 'ended' || s.status === 'aborted') return null;
   if (s.status === 'break') { const ri = E.roundInfo(s); return ri && ri.next ? { on: false, t: `${l.nextR} · ${lang === 'en' ? ri.next.en : ri.next.ko}` } : null; }
   const x2l = c.rounds ? `${l.hot} ×${s.x2.state === 'on' ? s.x2.mult : c.x2.mult}` : l.x2;
-  if (s.x2.state === 'on') return { on: true, t: `${x2l} · ${s.x2.coin} · ${left(s.x2.endT - s.t)}` };
+  const bo = s.boost && !s.boost.done ? `${lang === 'en' ? 'Lev window' : '고배율'} ${s.boost.coin} ${s.boost.lev}× · ${left(s.boost.endT - s.t)}` : '';
+  if (s.x2.state === 'on') return { on: true, t: `${x2l} · ${s.x2.coin} · ${left(s.x2.endT - s.t)}` + (bo ? ' | ' + bo : '') };
+  if (bo) return { on: true, t: bo };
   if (s.x500on) return { on: true, t: `${l.x500} · ${c.x500.coin} ${l.upto} ${c.eventLev}×` };
   if (c.x2.on && s.x2.state === 'idle') return { on: false, t: `${x2l} ${mmss(c.x2.atMs)} · ${c.x2.coin}` };
   if (c.x500.on) return { on: false, t: `${l.x500} ${mmss(c.durationMs - c.x500.windowMs)} · ${c.x500.coin} ${c.eventLev}×` };
@@ -1613,9 +1812,9 @@ const CAN = 5000;
 // ---- 방송 연출: 자동 순서, 장면 길이, 끼어드는 사건의 우선순위
 const SEQ = ['grid', 'pov', 'pov', 'stats'];
 const DUR = { grid: 10000, pov: 8000, stats: 10000, item: 9000, board: 10000, round: 12000 };
-const CUT = { ban: 6, undo: 6, liq: 5, big: 4, sweep: 4, x2: 3, x500: 3, rstart: 9 };
+const CUT = { ban: 6, undo: 6, aban: 6, liq: 5, big: 4, sweep: 4, x2: 3, x500: 3, boost: 3, time: 2, rstart: 9 };
 const SCN = { ko: { grid: '전체 화면', pov: '선수 화면', stats: '경기 지표', item: '아이템전', board: '순위표', round: '라운드 결과' }, en: { grid: 'All screens', pov: 'Player cam', stats: 'Match stats', item: 'Item battle', board: 'Standings', round: 'Round recap' } };
-const WHYC = { ko: { liq: '강제청산 장면', big: '고배율 진입', ban: '코인 밴', undo: '거래 취소권', x2: '손익 2배·핫마켓 시작', x500: '500배 시작', auto: '자동 순환', pick: '연출 선택', sweep: '호가 쓸어 담기', rstart: '라운드 시작', rend: '라운드 끝' }, en: { liq: 'Liquidation', big: 'Big leverage', ban: 'Coin ban', undo: 'Trade Undo', x2: 'Multiplier starts', x500: '500× window', auto: 'Rotation', pick: "Director's pick", sweep: 'Book sweep', rstart: 'Round start', rend: 'Round over' } };
+const WHYC = { ko: { liq: '강제청산 장면', big: '고배율 진입', ban: '코인 밴', undo: '거래 취소권', x2: '손익 2배·핫마켓 시작', x500: '500배 시작', auto: '자동 순환', pick: '연출 선택', sweep: '호가 쓸어 담기', rstart: '라운드 시작', rend: '라운드 끝', aban: '운영 밴', boost: '고배율 타임', time: '시간 추가' }, en: { liq: 'Liquidation', big: 'Big leverage', ban: 'Coin ban', undo: 'Trade Undo', x2: 'Multiplier starts', x500: '500× window', auto: 'Rotation', pick: "Director's pick", sweep: 'Book sweep', rstart: 'Round start', rend: 'Round over', aban: 'MC ban', boost: 'Leverage window', time: 'Time added' } };
 const PAL = ['#4fb3e8', '#ff7a1a', '#64e7a0', '#ff8d94', '#ffd166', '#b49cff', '#3fd0c9', '#e8f0f8'];
 
 function addTick(ft, px) {
@@ -1652,6 +1851,7 @@ function stampFor(pid, lang) {
     if (n.kind === 'liq' && n.pid === pid) return { k: 'liq', t: (en ? 'Liquidated −$' : '강제청산 −$') + fmt(x.margin), long: `${x.coin} ${sideKo(x.side)} ${x.lev}× 포지션이 강제청산됐어요 · 잃은 증거금 $${fmt(x.margin)}` };
     if (n.kind === 'ban' && x.target === pid) return { k: 'ban', t: en ? `${x.coin} banned by ${who(n.pid)}` : `${x.coin} 밴 당함`, long: `${who(n.pid)} 선수가 ${x.coin} 코인을 막았어요. 경기 끝까지 새로 열 수 없고, 열린 포지션은 닫을 수 있어요.` };
     if (n.kind === 'ban' && n.pid === pid) return { k: 'ban', t: en ? `Ban → ${who(x.target)} ${x.coin}` : `밴 → ${who(x.target)} ${x.coin}`, long: `${who(x.target)} 선수의 ${x.coin} 코인을 막았어요.` };
+    if (n.kind === 'aban' && x.target === pid) return { k: 'ban', t: en ? `${x.coin} banned by MC` : `${x.coin} 운영 밴`, long: `운영자가 ${x.coin} 코인을 막았어요. 이번 라운드 끝까지 새로 열 수 없고, 열린 포지션은 닫을 수 있어요.` };
     if (n.kind === 'undo' && n.pid === pid) return { k: 'undo', t: en ? `Undo · ${x.coin}` : `취소권 · ${x.coin}`, long: `거래 취소권으로 ${x.coin} ${x.k === 'open' ? '진입' : '청산'}을 되돌렸어요 · 평가자산 ${usd(x.e0)} → ${usd(x.e1)}` };
     if (n.kind === 'big' && n.pid === pid) return { k: 'big', t: `${x.lev}× ${x.coin}`, long: `${x.coin} ${x.lev}배로 들어갔어요.` };
   }
@@ -1787,12 +1987,13 @@ function camTick(now) {
   if (c.mode !== 'auto' || (s.status !== 'running' && s.status !== 'paused')) { c.pend = null; return; }
   if (c.pend && now - c.pendAt > 6000) c.pend = null;
   // 아이템은 2.5초 뒤 바로, 나머지 사건은 4초 뒤에, 그리고 앞선 끼어들기에서 12초가 지났을 때만
-  const isItem = c.pend && (c.pend.kind === 'ban' || c.pend.kind === 'undo'), isRound = c.pend && c.pend.kind === 'rstart';
+  const isItem = c.pend && (c.pend.kind === 'ban' || c.pend.kind === 'undo' || c.pend.kind === 'aban'), isRound = c.pend && c.pend.kind === 'rstart';
   if (c.pend && (isRound || (isItem ? now - c.at >= 2500 : now - c.at >= 4000 && now - (c.lastCut || -1e9) >= 12000))) {
     const n = c.pend;
     c.pend = null;
     c.lastCut = now;
     if (n.kind === 'ban' || n.kind === 'undo') camCut('item', now, n.kind, { item: n });
+    else if (n.kind === 'aban' && n.x && s.players[n.x.target]) camCut('pov', now, 'aban', { pid: n.x.target });
     else if ((n.kind === 'liq' || n.kind === 'big' || n.kind === 'sweep') && s.players[n.pid]) camCut('pov', now, n.kind, { pid: n.pid });
     else if (n.kind === 'rstart') { c.seq = 0; camCut('grid', now, 'rstart'); }
     else camCut('grid', now, n.kind);
@@ -1873,7 +2074,7 @@ function renderStage() {
     const cellH = (gh - (rws - 1) * 12) / rws, cellW = (1208 - (cols - 1) * 12) / cols, chH = Math.max(80, Math.round(cellH - (n <= 2 ? 190 : 150)));
     const cell = (id) => {
       const p = s.players[id], r = rows.find((x) => x.id === id), coin = focusCoin(p), ps = Object.values(p.pos);
-      return `<div class="g-cell${r.rank === 1 ? ' lead' : ''}"><div class="g-h"><span class="g-rk">${r.rank}</span><b>${esc(nm(p))}</b>${tag(p) ? `<small>${esc(tag(p))}</small>` : ''}<span class="n g-eq">${usd(r.equity)}</span><em class="n ${tone(r.roi)}">${pct(r.roi)}</em></div><div class="g-ch tv">${chart(coin, id, Math.round(cellW - 20), chH, { n: n <= 2 ? 60 : 36, marks: true, big: true, title: coin })}${stampH(id)}</div><div class="g-ps">${ps.length ? ps.slice(0, 2).map((x) => { const u = E.upnl(x, s.prices[x.coin]); return `<div><b class="${x.side === 'long' ? 'up' : 'dn'}">${x.coin} ${sd(x)} ${x.lev}×</b> <span class="n">${pxc(x.coin, x.entry)}</span> <span class="n ${tone(u)}">${usdS(u)}</span></div>`; }).join('') : `<div class="q">${l.none}</div>`}</div><div class="g-it">${items(p)}${bans(p)}</div></div>`;
+      return `<div class="g-cell${r.rank === 1 ? ' lead' : ''}"><div class="g-h"><span class="g-rk">${r.rank}</span><b>${esc(nm(p))}${r.out == null && r.act === false && s.status === 'running' ? `<small class="need">${lang === 'en' ? 'must trade' : '진입 필요'}</small>` : ''}</b>${tag(p) ? `<small>${esc(tag(p))}</small>` : ''}<span class="n g-eq">${usd(r.equity)}</span><em class="n ${tone(r.roi)}">${pct(r.roi)}</em></div><div class="g-ch tv">${chart(coin, id, Math.round(cellW - 20), chH, { n: n <= 2 ? 60 : 36, marks: true, big: true, title: coin })}${stampH(id)}</div><div class="g-ps">${ps.length ? ps.slice(0, 2).map((x) => { const u = E.upnl(x, s.prices[x.coin]); return `<div><b class="${x.side === 'long' ? 'up' : 'dn'}">${x.coin} ${sd(x)} ${x.lev}×</b> <span class="n">${pxc(x.coin, x.entry)}</span> <span class="n ${tone(u)}">${usdS(u)}</span></div>`; }).join('') : `<div class="q">${l.none}</div>`}</div><div class="g-it">${items(p)}${bans(p)}</div></div>`;
     };
     const strip = T ? `<div class="g-teams">${T.map((t) => `<span><b>${t.rank}. ${esc(lang === 'en' ? TEN[t.team] || t.team : t.team)}</b> <i class="n">${usd(t.equity)}</i> <em class="n ${tone(t.roi)}">${pct(t.roi)}</em></span>`).join('')}</div>` : '';
     return `<div class="s-main sgm">${strip}<div class="g-grid" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${ids.map(cell).join('')}</div></div>`;
@@ -1885,7 +2086,7 @@ function renderStage() {
     const prog = cam.mode === 'auto' && s.status === 'running' ? Math.min(1, (now - cam.at) / cam.dur) : 0;
     const why = cam.why && cam.why !== 'auto' ? WHYC[lang][cam.why] || '' : '';
     const leftH = screen(cp.id, 728, 290, { badge: l.pov, mk: true, n: 48, why, whyK: cam.why, bar: prog ? `<div class="pov-bar"><i style="width:${(prog * 100).toFixed(1)}%"></i></div>` : '' });
-    const cl = `<ol class="s-cl${rows.length > 6 ? ' t8' : ''}">${rows.map((r, i) => { const p = s.players[r.id]; return `<li class="${r.id === cp.id ? 'cam' : ''}${r.out != null ? ' outp' : ''}${keepN && i === keepN - 1 && alive.length > keepN ? ' cut' : ''}"><span class="n">${r.rank}</span><b>${esc(nm(p))}${p.team ? `<small>${esc(tag(p))}</small>` : r.out != null ? `<small>${r.out + 1}R ${lang === 'en' ? 'out' : '탈락'}</small>` : ''}</b><span class="n">${usd(r.equity)}</span><em class="n ${tone(r.roi)}">${pct(r.roi)}</em></li>`; }).join('')}</ol>`;
+    const cl = `<ol class="s-cl${rows.length > 6 ? ' t8' : ''}">${rows.map((r, i) => { const p = s.players[r.id]; return `<li class="${r.id === cp.id ? 'cam' : ''}${r.out != null ? ' outp' : ''}${keepN && i === keepN - 1 && alive.length > keepN ? ' cut' : ''}"><span class="n">${r.rank}</span><b>${esc(nm(p))}${p.team ? `<small>${esc(tag(p))}</small>` : r.out != null ? `<small>${r.out + 1}R ${lang === 'en' ? 'out' : '탈락'}</small>` : ''}${r.out == null && r.act === false && s.status === 'running' ? `<small class="need">${lang === 'en' ? 'must trade' : '진입 필요'}</small>` : ''}</b><span class="n">${usd(r.equity)}</span><em class="n ${tone(r.roi)}">${pct(r.roi)}</em></li>`; }).join('')}</ol>`;
     return `<div class="s-main pv">${leftH}<div class="s-side">${cl}${T ? `<div class="s-card"><h4>${l.teams}</h4>${teamRows}</div>` : alertC || feedC}</div></div>`;
   };
 
@@ -1958,11 +2159,11 @@ function renderStage() {
 
   const scene = s.status === 'setup' && cam.mode === 'auto' ? 'grid' : s.status === 'break' && cam.mode === 'auto' ? 'round' : cam.scene === 'round' && !c.rounds ? 'board' : cam.scene;
   const body = scene === 'grid' ? gridScene() : scene === 'pov' ? povScene() : scene === 'stats' ? statsScene() : scene === 'item' ? itemScene() : scene === 'round' ? roundScene() : boardScene();
-  const foot = lang === 'en' ? `Max ${c.baseLev}× · fee ${(c.feeRate * 100).toFixed(3)}% · fills on the order book · ${SCN.en[scene]}` : `최대 ${c.baseLev}배 · 수수료 ${(c.feeRate * 100).toFixed(3)}% · 호가 기준 체결 · 평가자산 순위 · ${SCN.ko[scene]}`;
+  const foot = lang === 'en' ? `Max ${c.baseLev}× · fee ${(c.feeRate * 100).toFixed(3)}% · fills on the order book · ${c.rank === 'roi' ? 'ranked by ROI' : 'ranked by equity'} · ${SCN.en[scene]}` : `최대 ${c.baseLev}배 · 수수료 ${(c.feeRate * 100).toFixed(3)}% · 호가 기준 체결 · ${c.rank === 'roi' ? '수익률 순위' : '평가자산 순위'} · ${SCN.ko[scene]}`;
   let ov = '';
   if (s.status === 'ended' || s.status === 'aborted') {
     const done = s.status === 'ended';
-    ov = `<div class="s-res"><h2>${done ? l.final : l.stopped}</h2><ol${rows.length > 6 ? ' style="gap:5px"' : ''}>${rows.map((r) => { const p = s.players[r.id], badge = !done ? '' : c.rounds ? (r.rank === 1 ? l.champ : r.rank === 2 ? l.runner : `${r.out + 1}${lang === 'en' ? 'R out' : 'R 탈락'}`) : c.type === 'final' ? (r.rank === 1 ? l.champ : '') : r.adv ? l.adv : ''; return `<li class="${badge ? 'adv' : ''}"><span class="s-rk">${r.rank}</span><b>${esc(nm(p))}${tag(p) ? ` <small>${esc(tag(p))}</small>` : ''}</b><span class="n">${usd(r.equity)}</span><em class="n ${tone(r.roi)}">${pct(r.roi)}</em>${badge ? `<i>${badge}</i>` : '<span></span>'}</li>`; }).join('')}</ol>${T ? `<div class="s-card"><h4>${l.teams}</h4>${teamRows}</div>` : `<div class="s-card"><h4>${l.why}</h4><p class="s-why">${l.whyT}</p></div>`}</div>`;
+    ov = `<div class="s-res"><h2>${done ? l.final : l.stopped}</h2><ol${rows.length > 6 ? ' style="gap:5px"' : ''}>${rows.map((r) => { const p = s.players[r.id], badge = !done ? '' : c.rounds ? (r.rank === 1 ? l.champ : r.rank === 2 ? l.runner : `${r.out + 1}${lang === 'en' ? 'R out' : 'R 탈락'}`) : c.type === 'final' ? (r.rank === 1 ? l.champ : '') : r.adv ? l.adv : ''; return `<li class="${badge ? 'adv' : ''}"><span class="s-rk">${r.rank}</span><b>${esc(nm(p))}${tag(p) ? ` <small>${esc(tag(p))}</small>` : ''}</b><span class="n">${usd(r.equity)}</span><em class="n ${tone(r.roi)}">${pct(r.roi)}</em>${badge ? `<i>${badge}</i>` : '<span></span>'}</li>`; }).join('')}</ol>${T ? `<div class="s-card"><h4>${l.teams}</h4>${teamRows}</div>` : `<div class="s-card"><h4>${l.why}</h4><p class="s-why">${c.rank === 'roi' ? (lang === 'en' ? 'Ranked by ROI at the final bell, open positions marked to market. Ties go to the higher peak.' : '종료 순간 시세로 열린 포지션까지 평가한 수익률 순이에요. 동점이면 최고 기록이 높은 선수가 앞서요.') : l.whyT}</p></div>`}</div>`;
   }
   const tagR = LIVE ? `${l.live} · ${esc(LIVE.venue || '')}${G.conn ? '' : ' · ⚠'}` : l.demo;
   $('#stage').innerHTML = `${top}${body}<div class="s-foot">${esc(foot)}</div><div class="s-demo">${tagR}</div>${ov}`;
@@ -1993,7 +2194,7 @@ function buildAdmin() {
   const coinOpts = (sel, skip) => CO().map((k) => `<option value="${k}"${k === sel ? ' selected' : ''}${skip && skip.includes(k) ? ' disabled' : ''}>${k}</option>`).join('');
   const pOpts = (sel) => '<option value="">고르기</option>' + pl.map((p) => `<option value="${p.id}"${p.id === sel ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
   const off = (x) => (x ? '' : ' disabled');
-  let h = `<div class="card"><h3>새 경기 만들기</h3>
+  let h = LIVE ? '' : `<div class="card"><h3>새 경기 만들기</h3>
 <div class="f"><label for="aty">경기</label><select id="aty">${Object.entries(E.PRESETS).map(([k, x]) => `<option value="${k}"${k === c.type ? ' selected' : ''}>${x.ko}</option>`).join('')}</select></div>
 <div class="f2"><div class="f"><label for="amin">시간(분)</label><input id="amin" type="number" inputmode="numeric" min="2" max="60" value="${c.durationMs / 60000}"></div><div class="f"><label for="alev">기본 최대 배율</label><input id="alev" type="number" inputmode="numeric" min="1" max="125" value="${c.baseLev}"></div></div>
 <div class="f"><label for="acap">선수별 시작 자본($)</label><input id="acap" type="number" inputmode="numeric" min="1000" step="1000" value="${c.startCapital}"></div>
@@ -2006,10 +2207,10 @@ function buildAdmin() {
 <div class="ctrl"><select id="ax5c" aria-label="500배 코인"${off(!s.x500on)}>${coinOpts(c.x500.coin)}</select></div><p class="hint" id="ax5st"></p></div></div>`;
   if (c.rounds) {
     const ri = E.roundInfo(s);
-    h += `<div class="card wide"><h3>생존전 라운드</h3><div class="scroll"><table class="stack"><thead><tr><th>라운드</th><th class="num">시간</th><th class="num">남는 인원</th><th class="num">최대 배율</th><th>핫마켓</th><th>500배</th><th>결과</th></tr></thead><tbody>${c.rounds.map((R, i) => { const d = s.rounds[i]; return `<tr${i === s.round ? ' class="me"' : ''}><td><b>${esc(R.ko)}</b>${i === s.round && s.status !== 'ended' ? ' <span class="tag">' + (s.status === 'break' ? '끝남' : '지금') + '</span>' : ''}</td><td class="num">${R.min}분</td><td class="num">${i === 0 ? s.order.length : c.rounds[i - 1].keep} → ${R.keep}</td><td class="num">${R.lev}×</td><td>${R.hot ? '손익 ×' + R.hot : '—'}</td><td>${R.x500 ? '마지막 2분' : '—'}</td><td>${d ? d.rows.map((x) => `${x.keep ? '' : '<s>'}${esc(s.players[x.id].name)}${x.keep ? '' : '</s>'}`).join(' · ') : '—'}</td></tr>`; }).join('')}</tbody></table></div>
-<p class="hint">${s.status === 'break' ? `라운드 사이예요. 다음은 ${esc(ri.next ? ri.next.ko : '')}. 핫마켓·500배 코인을 위 이벤트 칸에서 고른 뒤 '다음 라운드'를 눌러요.` : '라운드 끝 평가자산 순으로 아래 절반이 탈락해요. 살아남은 선수는 다음 라운드를 같은 자본으로 시작해요.'}</p>${LIVE ? '' : `<label class="sw"><input type="checkbox" id="aauto"${G.autoNext ? ' checked' : ''}>데모: 라운드 사이 15초 뒤 자동 시작</label>`}</div>`;
+    h += `<div class="card wide"><h3>생존전 라운드</h3><div class="scroll"><table class="stack"><thead><tr><th>라운드</th><th class="num">시간</th><th class="num">남는 인원</th><th class="num">최대 배율</th><th>핫마켓</th><th>막판 고배율</th><th>결과</th></tr></thead><tbody>${c.rounds.map((R, i) => { const d = s.rounds[i]; return `<tr${i === s.round ? ' class="me"' : ''}><td><b>${esc(R.ko)}</b>${i === s.round && s.status !== 'ended' ? ' <span class="tag">' + (s.status === 'break' ? '끝남' : '지금') + '</span>' : ''}</td><td class="num">${R.min}분</td><td class="num">${i === 0 ? s.order.length : c.rounds[i - 1].keep} → ${R.keep}</td><td class="num">${R.lev}×</td><td>${R.hot ? (R.hotCoin ? R.hotCoin + ' ' : '') + '손익 ×' + R.hot : '—'}</td><td>${R.x500 ? '마지막 ' + (R.xMin || 2) + '분' + (R.xCoin ? ' ' + R.xCoin : '') + ' ' + (R.xLev || c.eventLev) + '배' : '—'}</td><td>${d ? d.rows.map((x) => `${x.keep ? '' : '<s>'}${esc(s.players[x.id].name)}${x.keep ? '' : '</s>'}`).join(' · ') : '—'}</td></tr>`; }).join('')}</tbody></table></div>
+<p class="hint">${s.status === 'break' ? `라운드 사이예요. 다음은 ${esc(ri.next ? ri.next.ko : '')}. 핫마켓·500배 코인을 위 이벤트 칸에서 고른 뒤 '다음 라운드'를 눌러요.` : `라운드 끝 ${c.rank === 'roi' ? '수익률' : '평가자산'} 순으로 남길 인원만 살아남아요${c.minTrades ? ` · 라운드마다 최소 ${c.minTrades}번 진입(못 채우면 탈락권)` : ''}. 살아남은 선수는 다음 라운드를 같은 자본으로 시작해요.`}</p>${LIVE ? '' : `<label class="sw"><input type="checkbox" id="aauto"${G.autoNext ? ' checked' : ''}>데모: 라운드 사이 15초 뒤 자동 시작</label>`}</div>`;
   }
-  if (c.items === 'vote') h += `<div class="card"><h3>팬 투표 결과 넣기</h3><p class="hint">투표는 밖에서 집계하고 결과만 넣어요. 1위 시작 자본 +$10,000, 2위 거래 취소권, 3위 코인 밴이에요.</p>
+  if (c.items === 'vote') h += `<div class="card"><h3>팬 투표 결과 넣기</h3><p class="hint">투표는 밖에서 집계하고 결과만 넣어요. ${[c.vote.bonus ? `1위 시작 자본 +$${fmt(c.vote.bonus)}` : '', c.vote.undo ? `2위 거래 취소권 ${c.vote.undo}개` : '', c.vote.ban ? `3위 코인 밴 ${c.vote.ban}개` : ''].filter(Boolean).join(', ') || '이번 설정은 투표 보상이 없어요'}이에요.</p>
 <div class="f3">${[0, 1, 2].map((i) => `<div class="f"><label for="av${i}">${i + 1}위</label><select id="av${i}"${off(setup)}>${pOpts(v[i])}</select></div>`).join('')}</div>
 <button type="button" id="avote"${off(setup)}>반영하기</button>${v.length ? `<p class="hint">반영됨: ${v.map((id, i) => `${i + 1}위 ${esc(s.players[id].name)}`).join(' · ')}</p>` : ''}</div>`;
   if (c.type === 'duel') h += `<div class="card"><h3>1대1 경기 전 코인 밴</h3><p class="hint">각자 상대의 코인 하나를 경기 끝까지 막아요. 손익 2배·500배 코인은 막을 수 없어요.</p>${pl.map((p) => { const o = pl.find((q) => q.id !== p.id), done = p.used.ban >= p.items.ban, mine = Object.keys(o.banned).find((k) => o.banned[k] === p.id); return `<div class="ev"><div><b>${esc(p.name)}</b><p>${esc(o.name)}에게 막을 코인${mine ? ' · ' + mine + ' 막음' : ''}</p></div><div class="ctrl"><select id="adb-${p.id}" aria-label="${esc(p.name)}가 막을 코인"${off(setup && !done)}>${coinOpts(null, [c.x2.coin, c.x500.coin])}</select><button type="button" data-dban="${p.id}"${off(setup && !done)}>밴 적용</button></div></div>`; }).join('')}</div>`;
@@ -2041,6 +2242,7 @@ function renderAdmin() {
   }).join('')}</tbody></table>`;
   $('#a-log').innerHTML = s.notes.slice(-40).reverse().map((n) => `<p><time>${mmss(n.t)}</time>${esc(n.ko)}</p>`).join('') || '<p class="hint">아직 기록이 없어요.</p>';
   renderMV();
+  renderAdmin3();
 }
 
 function buildPlayer() {
@@ -2125,7 +2327,7 @@ function renderPlayer() {
   if (G.keys.player !== key) { buildPlayer(); G.keys.player = key; }
   const p = s.players[G.me], c = s.cfg, rows = E.standings(s), me = rows.find((r) => r.id === G.me), sp = E.pnlSplit(s, p), ev = evInfo('ko');
   const ended = s.status === 'ended' || s.status === 'aborted', ri = E.roundInfo(s), shut = ended || s.status === 'break' || p.out != null;
-  $('#t-head').innerHTML = `<div class="t-who"><b>${esc(p.name)}</b><span>${me.rank}위 / ${rows.length}명</span>${p.team ? `<span>${esc(p.team)} 팀</span>` : ''}${p.role ? `<span>${esc(p.role)}</span>` : ''}<span>${p.out != null ? '탈락' : s.status === 'running' ? '주문 받는 중' : ended ? '주문 마감' : STAT.ko[s.status]}</span>${ri ? `<span class="t-rd${p.out != null ? ' out' : ''}">${p.out != null ? `${p.out + 1}라운드 탈락 · ${p.outRank}위` : `${esc(ri.R.ko)} · ${ri.alive}명 중 ${ri.keep}명 생존`}</span>` : ''}</div>
+  $('#t-head').innerHTML = `<div class="t-who"><b>${esc(p.name)}</b><span>${me.rank}위 / ${rows.length}명</span>${p.team ? `<span>${esc(p.team)} 팀</span>` : ''}${p.role ? `<span>${esc(p.role)}</span>` : ''}<span>${p.out != null ? '탈락' : s.status === 'running' ? '주문 받는 중' : ended ? '주문 마감' : STAT.ko[s.status]}</span>${ri ? `<span class="t-rd${p.out != null ? ' out' : ''}">${p.out != null ? `${p.out + 1}라운드 탈락 · ${p.outRank}위` : `${esc(ri.R.ko)} · ${ri.alive}명 중 ${ri.keep}명 생존`}</span>` : ''}${ri && c.minTrades && p.out == null && s.status === 'running' && (p.ro || 0) < c.minTrades ? `<span class="t-rd out">진입 ${p.ro || 0}/${c.minTrades} · 못 채우면 탈락권</span>` : ''}</div>
 <div class="t-kv"><small>평가자산</small><b>${usd(me.equity)}</b></div><div class="t-kv"><small>수익률</small><b class="${tone(me.roi)}">${pct(me.roi)}</b></div><div class="t-kv"><small>주문 가능</small><b>${usd(p.cash)}</b></div><div class="t-kv"><small>실현</small><b class="${tone(sp.realized)}">${usdS(sp.realized)}</b></div><div class="t-kv"><small>미실현</small><b class="${tone(sp.unrealized)}">${usdS(sp.unrealized)}</b></div><div class="t-kv"><small>시작 자본</small><b>${usd(p.start)}${p.bonus ? ' · 투표 +$' + fmt(p.bonus) : ''}</b></div>${p.x2gain ? `<div class="t-kv"><small>2배로 더해진 몫</small><b class="${tone(p.x2gain)}">${usdS(p.x2gain)}</b></div>` : ''}${ev ? `<div class="t-ev${ev.on ? ' on' : ''}">${esc(ev.t)}</div>` : ''}<div class="t-clk">${left(c.durationMs - s.t)}</div>`;
   const ce = $('#t-chart'), W = ce.clientWidth, H = ce.clientHeight, st = stampFor(G.me, 'ko');
   ce.innerHTML = chart(G.of.coin, G.me, W, H, { n: W > 760 ? 90 : W > 480 ? 66 : 44, axis: true, marks: true, labels: true, L: L.ko, title: G.of.coin + ' · 5초봉', pad: 34 }) + `<div class="t-over">${LIVE ? '실시간 시세 · ' + esc(LIVE.venue || '') : '가짜 시세(데모)'} · ▲▼ 내 진입 · ● 청산 · ✕ 강제청산 · 주황 음영 ${c.rounds ? '핫마켓' : '손익 2배'} 구간</div>${st ? `<div class="t-stamp k-${st.k}">${esc(st.long)}</div>` : ''}`;
@@ -2193,13 +2395,14 @@ function copyLog() {
 
 function buildRules() {
   $('#rules').innerHTML = E.RULES.map((r, i) => `<li><b><span>${i + 1}</span>${esc(r.k)}</b><p>${esc(r.v)}</p></li>`).join('');
-  $('#rules2').innerHTML = E.RULES2.map((r, i) => `<li><b><span>${i + 8}</span>${esc(r.k)}</b><p>${esc(r.v)}</p></li>`).join('');
+  const r2 = G.s && G.s.cfg && G.s.cfg.rounds && E.rulesText ? E.rulesText(G.s) : E.RULES2;
+  $('#rules2').innerHTML = r2.map((r, i) => `<li><b><span>${i + 8}</span>${esc(r.k)}</b><p>${esc(r.v)}</p></li>`).join('');
 }
 
 const VIEWS = ['admin', 'player', 'broadcast-ko', 'broadcast-en', 'referee', 'rules'];
 function route() {
   const h = location.hash.slice(1);
-  G.view = VIEWS.includes(h) ? h : 'broadcast-ko';
+  G.view = VIEWS.includes(h) ? h : LIVE ? LIVE.views[0] : 'broadcast-ko';
   if (LIVE && !LIVE.views.includes(G.view)) G.view = LIVE.views[0];
   for (const a of $$('#tabs a')) { if (a.getAttribute('href') === '#' + G.view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
   const sec = G.view.startsWith('broadcast') ? 'broadcast' : G.view;
@@ -2370,6 +2573,181 @@ function restore(d) {
   quietPast();
 }
 
+// ---- 0.3: 경기 설정 · 아이템 발동 · 선수 입장 (운영 화면) ----
+const secL = (v) => (v < 60 ? v + '초' : v % 60 ? Math.floor(v / 60) + '분 ' + (v % 60) + '초' : v / 60 + '분');
+const SPENV = () => ({ coins: G.coinsAll || CO(), x2Coin: 'ASTER', x500Coin: 'BTC' });
+const jpost = (url, body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+function initSet() {
+  G.i3 = G.i3 || {};
+  if (G.set) return;
+  G.coinsAll = G.coinsAll || CO().slice();
+  G.set = E.normalizeOpts(E.DEFAULTS, SPENV()).settings;
+  G.presets = G.presets || [{ name: '기본 생존전', builtin: true, settings: JSON.parse(JSON.stringify(G.set)) }];
+}
+function loadSettings() {
+  fetch('/api/settings').then((r) => r.json()).then((d) => { if (!d.ok) return; G.coinsAll = d.coins; G.set = d.current; G.presets = d.presets; G.keys.a3 = null; }).catch(() => {});
+}
+function loadSeats(rotate) {
+  if (!LIVE) return;
+  jpost('/api/seats', { code: code(), rotate: rotate || undefined }).then((d) => {
+    if (d.ok) { G.seatCodes = d.seats; G.keys.a3 = null; if (rotate) toast(rotate.slice(1) + '번 좌석 코드를 새로 만들었어요. 예전 링크는 이제 안 열려요'); }
+    else if (d.reason === 'code') askCode();
+  }).catch(() => {});
+}
+function setPath(o, path, v) { const k = path.split('.'); let x = o; while (k.length > 1) { const h = k.shift(); x = x[h] = x[h] || {}; } x[k[0]] = v; }
+function spCheck() {
+  const r = E.normalizeOpts(G.set, SPENV()), el = $('#sp-msg');
+  if (!el) return r;
+  if (!r.ok) { el.className = 'hint warn'; el.textContent = r.errors.join(' · '); return r; }
+  const flow = [r.players].concat(r.opts.rounds.map((R) => R.keep)).join(' → '), tot = r.opts.rounds.reduce((x, R) => x + R.min, 0);
+  el.className = 'hint';
+  el.textContent = `${flow}명 · 라운드 시간 합계 ${tot}분 · ${r.settings.rank === 'roi' ? '수익률' : '평가자산'} 기준 탈락${r.settings.minTrades ? ` · 라운드마다 최소 ${r.settings.minTrades}번 진입` : ''} · ${r.opts.rounds.map((R) => R.ko.split(' · ')[1]).join(' → ')}`;
+  return r;
+}
+function applySettings() {
+  const r = spCheck();
+  if (!r.ok) return toast('설정을 먼저 고쳐 주세요 · ' + r.errors[0]);
+  if (LIVE) {
+    jpost('/api/new', { code: code(), settings: G.set }).then((d) => {
+      if (d.ok) { G.set = d.current; toast('이 설정으로 새 경기를 열었어요. 모든 화면이 새 경기로 바뀌어요'); }
+      else if (d.reason === 'settings') toast(d.errors[0]);
+      else { toast(WHY[d.reason] || '새 경기를 열지 못했어요 (' + d.reason + ')'); if (d.reason === 'code') askCode(); }
+    }).catch(() => toast('서버에 닿지 않아요'));
+    return;
+  }
+  const s = G.s;
+  if (s.status === 'running' || s.status === 'paused' || s.status === 'break') E.apply(s, { type: 'abort' });
+  if (s.status !== 'setup') archiveNow();
+  newMatch({ type: 'survival', surv: r });
+  toast('이 설정으로 새 경기를 준비 상태로 열었어요. 시작을 누르면 시계가 돌아요');
+}
+function presetAct(kind) {
+  const sel = G.presets[+($('#sp-pre') || {}).value];
+  if (kind === 'load') { if (!sel) return; G.set = JSON.parse(JSON.stringify(sel.settings)); G.keys.a3 = null; toast(`'${sel.name}'를 불러왔어요. '이 설정으로 새 경기 열기'를 눌러야 경기에 들어가요`); return; }
+  if (!LIVE) return toast('프리셋 저장은 현장용 서버에서만 돼요');
+  const name = kind === 'save' ? $('#sp-name').value.trim() : sel && sel.name;
+  if (!name) return toast(kind === 'save' ? '저장할 이름을 적어 주세요' : '지울 프리셋을 골라 주세요');
+  if (kind === 'del' && sel && sel.builtin) return toast('기본 프리셋은 지울 수 없어요');
+  jpost('/api/presets', kind === 'save' ? { code: code(), name, settings: G.set } : { code: code(), name, remove: true }).then((d) => {
+    if (d.ok) { G.presets = d.presets; G.keys.a3 = null; toast(kind === 'save' ? `'${name}'로 저장했어요` : `'${name}'를 지웠어요`); }
+    else { toast(d.reason === 'settings' ? d.errors[0] : WHY[d.reason] || '처리하지 못했어요 (' + d.reason + ')'); if (d.reason === 'code') askCode(); }
+  }).catch(() => toast('서버에 닿지 않아요'));
+}
+const linkOf = (k) => `${location.origin}/player/${k.slice(1)}${G.seatCodes && G.seatCodes[k] ? '#c=' + G.seatCodes[k] : ''}`;
+function copyText(t, msg) {
+  const done = () => toast(msg || '복사했어요');
+  const fb = () => {
+    const ta = document.createElement('textarea');
+    ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+    ta.remove();
+    if (ok) done(); else window.prompt('아래 내용을 복사해 주세요', t);
+  };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(done, fb); else fb();
+}
+
+function buildAdmin3() {
+  initSet();
+  const s = G.s, co = CO(), pl = s.order.map((id) => s.players[id]), alive = pl.filter((p) => p.out == null), S0 = G.set, I = G.i3, pres = G.pres || {};
+  const opt = (arr, sel, f) => arr.map((v) => `<option value="${v}"${String(v) === String(sel) ? ' selected' : ''}>${f ? f(v) : v}</option>`).join('');
+  const all = G.coinsAll || co;
+  let h = `<div class="card wide"><h3>아이템 발동 <small>경기 중에만</small></h3>
+<div class="it3"><b>핫마켓</b><select id="ih-c" aria-label="핫마켓 코인">${opt(co, I['ih-c'] || co[0])}</select><select id="ih-m" aria-label="핫마켓 배수">${opt([2, 3, 5], I['ih-m'] || 3, (v) => '손익 ×' + v)}</select><select id="ih-s" aria-label="핫마켓 시간">${opt([30, 60, 120, 180], I['ih-s'] || 60, secL)}</select><button type="button" data-i3="hot">발동</button><p class="hint" id="ih-st"></p></div>
+<div class="it3"><b>고배율 타임</b><select id="il-c" aria-label="고배율 코인">${opt(co, I['il-c'] || co[0])}</select><select id="il-l" aria-label="고배율 배수">${opt([200, 300, 500, 1000], I['il-l'] || 500, (v) => '최대 ' + v + '배')}</select><select id="il-s" aria-label="고배율 시간">${opt([30, 60, 120], I['il-s'] || 60, secL)}</select><button type="button" data-i3="lev">발동</button><p class="hint" id="il-st"></p></div>
+<div class="it3"><b>운영 밴</b><select id="ib-p" aria-label="밴할 선수">${alive.map((p) => `<option value="${p.id}"${p.id === I['ib-p'] ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select><select id="ib-c" aria-label="밴할 코인">${opt(co, I['ib-c'] || co[0])}</select><span></span><button type="button" data-i3="ban">밴</button><p class="hint">그 라운드 끝까지 그 코인을 새로 열 수 없어요. 열린 포지션은 닫을 수 있어요.</p></div>
+<div class="it3"><b>시간 추가</b><div class="btns">${[30, 60, 120].map((v) => `<button type="button" data-i3t="${v}">+${secL(v)}</button>`).join('')}</div></div>
+<p class="hint">발동은 모든 화면에 바로 뜨고 경기 기록에 남아요. 심판석에서 다시 계산해도 같은 결과가 나와요.</p></div>`;
+  h += `<div class="card wide"><h3>선수 입장</h3>${LIVE ? '' : '<p class="hint">데모에서는 링크가 없어요. 현장용 서버에서 좌석 링크와 코드가 보여요.</p>'}
+<div class="scroll"><table class="stack"><thead><tr><th class="num">좌석</th><th>선수</th><th>접속</th><th>마지막 입력</th><th>입장 링크</th><th></th></tr></thead><tbody>${pl.map((p) => {
+    const k = p.id, sh = G.seatShow && G.seatShow[k];
+    return `<tr><td class="num">${k.slice(1)}</td><td>${esc(p.name)}${p.out != null ? ' <span class="tag">탈락</span>' : ''}</td><td data-pres="${k}"></td><td data-ago="${k}"></td><td>${LIVE && G.seatCodes ? `<code class="lnk">${esc(location.origin)}/player/${k.slice(1)}#c=${sh ? esc(G.seatCodes[k]) : '••••••'}</code>` : '—'}</td><td>${LIVE ? `<div class="btns"><button type="button" data-cp="${k}">링크 복사</button><button type="button" data-show="${k}">${sh ? '가리기' : '코드 보기'}</button><button type="button" data-rot="${k}">새 코드</button></div>` : ''}</td></tr>`;
+  }).join('')}</tbody></table></div>
+${LIVE ? `<div class="btns"><button type="button" id="cp-all">좌석 링크 전체 복사</button><button type="button" data-cpu="/broadcast/ko?obs=1">방송 KO 링크</button><button type="button" data-cpu="/broadcast/en?obs=1">방송 EN 링크</button><button type="button" data-cpu="/referee">심판석 링크</button></div><p class="hint">링크에 좌석 코드가 들어 있어서 누르면 바로 그 좌석으로 들어가요. 그 선수에게만 DM으로 보내 주세요. 새어 나갔으면 '새 코드'를 누르세요. 예전 링크는 바로 막혀요.</p>` : ''}</div>`;
+  const inp = (i, k, v, lab, ex) => `<input type="number" inputmode="decimal" data-spr="${i}:${k}" value="${v}" aria-label="${i + 1}라운드 ${lab}"${ex ? ' ' + ex : ''}>`;
+  const csel = (i, k, v, lab) => `<select data-spr="${i}:${k}" aria-label="${i + 1}라운드 ${lab}">${opt(all, v)}</select>`;
+  h += `<div class="card wide"><h3>경기 설정 <small>생존전</small></h3>
+<div class="sp-pre"><select id="sp-pre" aria-label="프리셋">${(G.presets || []).map((x, i) => `<option value="${i}">${esc(x.name)}${x.builtin ? '' : ' · 저장한 것'}</option>`).join('')}</select><button type="button" id="sp-load">불러오기</button><input id="sp-name" maxlength="30" placeholder="새 프리셋 이름" aria-label="새 프리셋 이름"><button type="button" id="sp-save">지금 설정 저장</button><button type="button" id="sp-del">고른 프리셋 지우기</button></div>
+<div class="sp-g">
+<div class="f"><label for="sp-n">선수 수</label><input id="sp-n" data-sp="players" type="number" inputmode="numeric" min="2" max="8" value="${S0.players}"></div>
+<div class="f"><label for="sp-cap">시작 자금($)</label><input id="sp-cap" data-sp="capital" type="number" inputmode="numeric" min="1000" step="1000" value="${S0.capital}"></div>
+<div class="f"><label for="sp-rank">탈락 기준</label><select id="sp-rank" data-sp="rank"><option value="roi"${S0.rank === 'roi' ? ' selected' : ''}>수익률 (권장)</option><option value="equity"${S0.rank === 'equity' ? ' selected' : ''}>평가자산</option></select></div>
+<div class="f"><label for="sp-min">라운드당 최소 진입</label><input id="sp-min" data-sp="minTrades" type="number" inputmode="numeric" min="0" max="5" value="${S0.minTrades}"></div>
+<div class="f"><label for="sp-vb">투표 1위 보너스($)</label><input id="sp-vb" data-sp="vote.bonus" type="number" inputmode="numeric" min="0" step="1000" value="${S0.vote.bonus}"></div>
+<div class="f"><label for="sp-vu">투표 2위 취소권</label><input id="sp-vu" data-sp="vote.undo" type="number" inputmode="numeric" min="0" max="3" value="${S0.vote.undo}"></div>
+<div class="f"><label for="sp-vn">투표 3위 밴</label><input id="sp-vn" data-sp="vote.ban" type="number" inputmode="numeric" min="0" max="3" value="${S0.vote.ban}"></div>
+<div class="f"><label for="sp-iu">모두에게 취소권</label><input id="sp-iu" data-sp="items.undo" type="number" inputmode="numeric" min="0" max="3" value="${S0.items.undo}"></div>
+<div class="f"><label for="sp-ib">모두에게 밴</label><input id="sp-ib" data-sp="items.ban" type="number" inputmode="numeric" min="0" max="3" value="${S0.items.ban}"></div>
+</div>
+<div class="scroll"><table class="sp-r"><thead><tr><th>라운드</th><th>시간(분)</th><th>남길 인원</th><th>최대 배율</th><th>핫마켓 배수<br><small>0 = 없음</small></th><th>핫마켓 코인</th><th>막판 고배율</th><th>코인</th><th>최대 배율</th><th>시간(분)</th><th></th></tr></thead><tbody>${S0.rounds.map((R, i) => `<tr><td><b>${i + 1}</b></td><td>${inp(i, 'min', R.min, '시간')}</td><td>${inp(i, 'keep', R.keep, '남길 인원')}</td><td>${inp(i, 'lev', R.lev, '최대 배율')}</td><td>${inp(i, 'hot', R.hot, '핫마켓 배수', 'step="0.5"')}</td><td>${csel(i, 'hotCoin', R.hotCoin, '핫마켓 코인')}</td><td><label class="sw"><input type="checkbox" data-spr="${i}:x500"${R.x500 ? ' checked' : ''}>켜기</label></td><td>${csel(i, 'xCoin', R.xCoin, '막판 코인')}</td><td>${inp(i, 'xLev', R.xLev, '막판 최대 배율')}</td><td>${inp(i, 'xMin', R.xMin, '막판 시간')}</td><td><button type="button" data-spdel="${i}" aria-label="${i + 1}라운드 빼기"${S0.rounds.length < 2 ? ' disabled' : ''}>빼기</button></td></tr>`).join('')}</tbody></table></div>
+<div class="btns"><button type="button" id="sp-add"${S0.rounds.length >= 5 ? ' disabled' : ''}>라운드 추가</button><button type="button" class="pri" id="sp-apply">이 설정으로 새 경기 열기</button></div>
+<p class="hint" id="sp-msg"></p><p class="hint">새 경기를 열면 지금 경기는 기록에 남기고, 같은 시세에서 새 경기를 준비 상태로 열어요. 선수 이름은 아래 '선수와 팀'에서 바꿔요.</p></div>`;
+  $('#ag3').innerHTML = h;
+  spCheck();
+}
+
+function renderAdmin3() {
+  const s = G.s, pl = s.order.map((id) => s.players[id]);
+  const key = [G.round, s.status, s.round, pl.map((p) => p.id + p.name + (p.out == null ? 1 : 0)).join(','), CO().join(','), (G.presets || []).map((x) => x.name).join(','), G.seatCodes ? Object.values(G.seatCodes).join('') : '', JSON.stringify(G.seatShow || {}), (G.coinsAll || []).join(',')].join('|');
+  if (G.keys.a3 !== key || !$('#ih-st')) { buildAdmin3(); G.keys.a3 = key; }
+  const run = s.status === 'running';
+  for (const b of $$('#ag3 [data-i3],#ag3 [data-i3t]')) b.disabled = !run;
+  const ih = s.x2.state === 'on' ? `진행 중 · ${s.x2.coin} 손익 ×${s.x2.mult} · ${left(s.x2.endT - s.t)} 남음` : s.x2.state === 'done' ? `끝남 · ${s.x2.coin}` : '대기 · 한 번에 하나만 진행돼요';
+  const bo = s.boost;
+  const il = bo && !bo.done ? `진행 중 · ${bo.coin} 최대 ${bo.lev}배 · ${left(bo.endT - s.t)} 남음` : bo ? `끝남 · ${bo.coin}` : `대기 · 지금 기본 최대 ${s.cfg.baseLev}배`;
+  if ($('#ih-st').textContent !== ih) $('#ih-st').textContent = ih;
+  if ($('#il-st').textContent !== il) $('#il-st').textContent = il;
+  const pres = G.pres || {};
+  for (const td of $$('#ag3 [data-pres]')) { const x = pres[td.dataset.pres] || {}, t = !LIVE ? '—' : x.n ? `<span class="up">● 접속 중${x.n > 1 ? ' ' + x.n : ''}</span>` : '<span class="hint">○ 없음</span>'; if (td.innerHTML !== t) td.innerHTML = t; }
+  for (const td of $$('#ag3 [data-ago]')) { const x = pres[td.dataset.ago] || {}, t = x.ago == null ? '—' : x.ago < 60 ? x.ago + '초 전' : Math.floor(x.ago / 60) + '분 전'; if (td.textContent !== t) td.textContent = t; }
+}
+
+function spEdit(t) {
+  if (t.dataset.sp) { setPath(G.set, t.dataset.sp, t.type === 'number' ? (t.value === '' ? '' : +t.value) : t.value); spCheck(); return true; }
+  if (t.dataset.spr) { const [i, k] = t.dataset.spr.split(':'), R = G.set.rounds[+i]; if (!R) return true; R[k] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? (t.value === '' ? '' : +t.value) : t.value; spCheck(); return true; }
+  return false;
+}
+$('#ag3').addEventListener('input', (e) => { spEdit(e.target); });
+$('#ag3').addEventListener('change', (e) => { const t = e.target; if (spEdit(t)) return; if (t.id && /^i[hlb]-/.test(t.id)) G.i3[t.id] = t.value; });
+$('#ag3').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || b.disabled) return;
+  const v = (id) => $(id).value;
+  if (b.dataset.i3 === 'hot') act({ type: 'item', kind: 'hot', coin: v('#ih-c'), mult: +v('#ih-m'), sec: +v('#ih-s') }, '핫마켓을 발동했어요');
+  else if (b.dataset.i3 === 'lev') act({ type: 'item', kind: 'lev', coin: v('#il-c'), lev: +v('#il-l'), sec: +v('#il-s') }, '고배율 타임을 발동했어요');
+  else if (b.dataset.i3 === 'ban') act({ type: 'item', kind: 'ban', target: v('#ib-p'), coin: v('#ib-c') }, '운영 밴을 걸었어요');
+  else if (b.dataset.i3t) act({ type: 'item', kind: 'time', sec: +b.dataset.i3t }, '시간을 늘렸어요');
+  else if (b.dataset.cp) copyText(linkOf(b.dataset.cp), b.dataset.cp.slice(1) + '번 좌석 입장 링크를 복사했어요');
+  else if (b.dataset.show) { G.seatShow = G.seatShow || {}; G.seatShow[b.dataset.show] = !G.seatShow[b.dataset.show]; }
+  else if (b.dataset.rot) { if (window.confirm(b.dataset.rot.slice(1) + '번 좌석 코드를 새로 만들까요? 예전 링크와 코드는 바로 막혀요.')) loadSeats(b.dataset.rot); }
+  else if (b.id === 'cp-all') copyText(G.s.order.map((id) => `${id.slice(1)}번 좌석 · ${G.s.players[id].name}: ${linkOf(id)}`).join('\n'), '좌석 링크를 모두 복사했어요');
+  else if (b.dataset.cpu) copyText(location.origin + b.dataset.cpu, '링크를 복사했어요');
+  else if (b.id === 'sp-add') { const R = G.set.rounds, lastR = R[R.length - 1] || {}; R.push({ min: 6, keep: Math.max(1, (lastR.keep || 2) - 1), lev: Math.min(125, (lastR.lev || 20) * 2), hot: 0, hotCoin: lastR.hotCoin, x500: false, xCoin: lastR.xCoin, xLev: 500, xMin: 2 }); G.keys.a3 = null; }
+  else if (b.dataset.spdel) { G.set.rounds.splice(+b.dataset.spdel, 1); G.keys.a3 = null; }
+  else if (b.id === 'sp-apply') applySettings();
+  else if (b.id === 'sp-load') presetAct('load');
+  else if (b.id === 'sp-save') presetAct('save');
+  else if (b.id === 'sp-del') presetAct('del');
+  else return;
+  G.keys.a3 = b.dataset.show || b.id === 'sp-add' || b.dataset.spdel ? null : G.keys.a3;
+});
+
+// 실시간 연결 표시: 서버가 0.5초마다 보내는 호가가 늦게 오면 노란색, 5초 넘게 안 오면 빨간색
+function connTick() {
+  const el = $('#conn');
+  if (!el || !LIVE) return;
+  const age = G.lastBook ? Date.now() - G.lastBook : Infinity, fb = G.feed ? feedTxt() : '';
+  let cls, t;
+  if (!G.conn && age > 3000) { cls = 'bad'; t = '연결 끊김 · 다시 붙는 중'; }
+  else if (age < 1500) { cls = 'ok'; t = '실시간 연결'; }
+  else if (age < 5000) { cls = 'slow'; t = '지연 ' + Math.round(age / 1000) + '초'; }
+  else { cls = 'bad'; t = age === Infinity ? '연결 중' : '끊김 ' + Math.round(age / 1000) + '초'; }
+  if (cls === 'ok' && fb && fb !== '정상') { cls = 'slow'; t = '시세 ' + fb; }
+  if (el.className !== 'conn ' + cls) el.className = 'conn ' + cls;
+  if (el.textContent !== t) el.textContent = t;
+  el.hidden = false;
+}
+
 function start(data) {
   if (LIVE) return startLive();
   try { if (data && data.v === 1 && data.opts && data.log && data.ui === 2) restore(data); else fresh(); }
@@ -2396,28 +2774,35 @@ function loadLive(d) {
   for (const ev of d.log) applyLive(ev);
   if (LIVE.seat && G.s.players[LIVE.seat]) G.me = LIVE.seat; else if (!G.s.players[G.me]) G.me = G.s.order[0];
   quietPast();
+  buildRules();
 }
 function askCode() {
   if (!LIVE || LIVE.role === 'broadcast' || $('#login')) return;
   const box = document.createElement('div');
   box.className = 'login'; box.id = 'login';
-  box.innerHTML = `<form><h3>${LIVE.role === 'player' ? '좌석 코드' : '운영 코드'}</h3><p>${LIVE.role === 'player' ? '운영팀이 좌석마다 나눠 준 숫자예요.' : '서버를 켤 때 화면과 data/codes.txt에 나온 숫자예요.'}</p><input id="lcode" inputmode="numeric" autocomplete="off" aria-label="코드"><button class="pri" type="submit">들어가기</button></form>`;
+  box.innerHTML = `<form><h3>${LIVE.role === 'player' ? '좌석 코드' : '운영 코드'}</h3><p>${LIVE.role === 'player' ? '운영팀이 보낸 좌석 코드예요. 입장 링크로 들어왔다면 자동으로 들어가요.' : '서버를 켤 때 화면과 data/codes.txt에 나온 운영 코드예요.'}</p><input id="lcode" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="코드"><button class="pri" type="submit">들어가기</button></form>`;
   document.body.appendChild(box);
-  box.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); sessionStorage.setItem('clash-code-' + LIVE.role + (LIVE.seat || ''), $('#lcode').value.trim()); box.remove(); toast('코드를 넣었어요. 틀리면 주문할 때 다시 물어봐요'); });
+  box.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); sessionStorage.setItem('clash-code-' + LIVE.role + (LIVE.seat || ''), $('#lcode').value.trim()); box.remove(); toast('코드를 넣었어요. 틀리면 주문할 때 다시 물어봐요'); if (LIVE.role === 'admin') loadSeats(); });
   $('#lcode').focus();
 }
 function startLive() {
   document.title = 'Onchain Clash · ' + ({ admin: '운영', player: '선수 좌석', broadcast: '방송', referee: '심판석' }[LIVE.role] || '');
+  $('#brand-sub').textContent = ({ admin: '운영 화면', player: '선수 좌석', broadcast: '방송 화면', referee: '심판석' }[LIVE.role] || '경기 화면') + ' · ' + (LIVE.venue || '') + ' 실시간';
   if (LIVE.obs) document.body.classList.add('obs');
   $('#speed').hidden = true;
   if (LIVE.role !== 'admin') $('#play').hidden = true;
   $('#note').textContent = `현장용 · ${LIVE.venue || ''} 실시간 시세. 주문·지갑·자금은 없고, 모든 체결은 운영 서버가 그 순간 호가로 계산해 기록에 남겨요.`;
   for (const a of $$('#tabs a')) if (!LIVE.views.includes(a.getAttribute('href').slice(1))) a.hidden = true;
-  buildRules();
-  const es = new EventSource('/api/stream');
+  // 입장 링크(#c=코드)로 들어오면 코드를 기억하고 주소창에서는 지운다
+  const hm = /(?:^#|[#&])c=([A-Za-z0-9]{4,32})/.exec(location.hash);
+  if (hm && (LIVE.role === 'player' || LIVE.role === 'admin')) { sessionStorage.setItem('clash-code-' + LIVE.role + (LIVE.seat || ''), hm[1]); history.replaceState(null, '', location.pathname + location.search); }
+  const es = new EventSource('/api/stream' + (LIVE.role === 'player' && LIVE.seat ? '?seat=' + LIVE.seat : ''));
   es.addEventListener('hello', (m) => { loadLive(JSON.parse(m.data)); G.keys = {}; route(); });
   es.addEventListener('evs', (m) => { if (G.s) for (const ev of JSON.parse(m.data)) applyLive(ev); });
-  es.addEventListener('book', (m) => { G.books = JSON.parse(m.data); });
+  es.addEventListener('book', (m) => { G.books = JSON.parse(m.data); G.lastBook = Date.now(); });
+  es.addEventListener('presence', (m) => { G.pres = JSON.parse(m.data); });
+  setInterval(connTick, 500);
+  if (LIVE.role === 'admin') { loadSettings(); if (code()) loadSeats(); }
   es.addEventListener('feed', (m) => { G.feed = JSON.parse(m.data); });
   es.onopen = () => { G.conn = true; };
   es.onerror = () => { G.conn = false; };

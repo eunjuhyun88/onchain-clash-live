@@ -159,3 +159,61 @@ test('온라인(프록시 뒤): 긴 코드, 접속자별 잠금, 상태 확인, 
   assert.ok(page.includes('https://clash-test.example.com/admin'), 'public base');
   assert.ok(page.includes('인터넷에 열려'), 'online note');
 });
+
+test('0.3 경기 설정·프리셋·좌석 링크·접속 표시·운영자 아이템', { timeout: 60000 }, async () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'clash-s-'));
+  const port = 22000 + Math.floor(Math.random() * 2000); const base = 'http://127.0.0.1:' + port;
+  let srv = start(['--venue', 'sim', '--port', String(port), '--data', data, '--fresh']);
+  await waitFor(() => fetch(base + '/api/settings').then((r) => r.ok), 8000, 'server up');
+  const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8'));
+  const st = await fetch(base + '/api/settings').then((r) => r.json());
+  assert.equal(st.current.rank, 'roi'); assert.equal(st.current.players, 8);
+  assert.ok(st.presets.length >= 3 && st.presets.every((x) => x.builtin));
+  assert.ok(!JSON.stringify(st).includes(codes.admin), 'no codes');
+  // 잘못된 설정은 이유와 함께 거절
+  const bad = await post(base, '/api/new', { code: codes.admin, settings: { players: 4, rounds: [{ min: 0, keep: 9 }] } });
+  assert.equal(bad.reason, 'settings'); assert.ok(bad.errors.length >= 2);
+  assert.equal((await post(base, '/api/new', { code: 'nope', settings: {} })).reason, 'code');
+  // 4인 2라운드로 새 경기
+  const es = stream(base + '/api/stream?seat=p1');
+  await waitFor(() => es.hello.length, 8000, 'hello');
+  const set = { players: 4, capital: 50000, rank: 'roi', minTrades: 1, rounds: [{ min: 2, keep: 2, lev: 30, hot: 2, hotCoin: 'SOL' }, { min: 2, keep: 1, lev: 60, x500: true, xCoin: 'ETH', xLev: 300, xMin: 1 }] };
+  const ok = await post(base, '/api/new', { code: codes.admin, settings: set });
+  assert.ok(ok.ok, JSON.stringify(ok));
+  const h = await waitFor(() => es.hello.find((x) => x.opts.players.length === 4), 8000, 'new hello');
+  assert.equal(h.opts.rounds.length, 2); assert.equal(h.opts.startCapital, 50000); assert.equal(h.opts.rank, 'roi'); assert.equal(h.opts.rounds[1].xCoin, 'ETH');
+  // 설정은 저장되고 다시 켜도 그대로
+  assert.equal(JSON.parse(fs.readFileSync(path.join(data, 'settings.json'), 'utf8')).players, 4);
+  // 프리셋 저장·삭제
+  const sv = await post(base, '/api/presets', { code: codes.admin, name: '내 시험', settings: set });
+  assert.ok(sv.ok && sv.presets.some((x) => x.name === '내 시험'));
+  assert.equal((await post(base, '/api/presets', { code: codes.admin, name: sv.presets[0].name, settings: set })).reason, 'builtin');
+  assert.ok((await post(base, '/api/presets', { code: codes.admin, name: '내 시험', remove: true })).presets.every((x) => x.name !== '내 시험'));
+  // 좌석 코드 보기·재발급: 예전 코드는 바로 막힘
+  const seats = await post(base, '/api/seats', { code: codes.admin });
+  assert.equal(seats.seats.p2, codes.seats.p2);
+  assert.equal((await post(base, '/api/seats', { code: codes.seats.p1, seat: 'p1' })).reason, 'code');
+  const rot = await post(base, '/api/seats', { code: codes.admin, rotate: 'p2' });
+  assert.notEqual(rot.seats.p2, codes.seats.p2);
+  assert.ok((await post(base, '/api/act', { code: codes.admin, ev: { type: 'start' } })).ok);
+  assert.equal((await post(base, '/api/act', { code: codes.seats.p2, seat: 'p2', ev: { type: 'order', coin: 'BTC', side: 'long', margin: 1000, lev: 5 } })).reason, 'code');
+  assert.ok((await post(base, '/api/act', { code: rot.seats.p2, seat: 'p2', ev: { type: 'order', coin: 'BTC', side: 'long', margin: 1000, lev: 5 } })).ok);
+  // 접속 표시: p1 화면 1개, p2는 방금 주문
+  const pr = await waitFor(async () => { const r = await fetch(base + '/api/stream?seat=p3'); const rd = r.body.getReader(); let txt = ''; const t0 = Date.now(); while (Date.now() - t0 < 3000) { const { value } = await rd.read(); txt += new TextDecoder().decode(value); const m = /event: presence\ndata: (.*)\n/.exec(txt); if (m) { rd.cancel(); return JSON.parse(m[1]); } } rd.cancel(); return null; }, 8000, 'presence');
+  assert.ok(pr.p1.n >= 1, 'p1 connected'); assert.ok(pr.p2.ago != null && pr.p2.ago < 10, 'p2 acted');
+  // 운영자 아이템: 고배율 타임 → 선수는 그 코인만 높은 배율
+  assert.ok((await post(base, '/api/act', { code: codes.admin, ev: { type: 'item', kind: 'lev', coin: 'ETH', lev: 200, sec: 60 } })).ok);
+  assert.ok((await post(base, '/api/act', { code: rot.seats.p2, seat: 'p2', ev: { type: 'order', coin: 'ETH', side: 'long', margin: 100, lev: 150 } })).ok);
+  assert.equal((await post(base, '/api/act', { code: rot.seats.p2, seat: 'p2', ev: { type: 'item', kind: 'time', sec: 60 } })).reason, 'role');
+  assert.ok((await post(base, '/api/act', { code: codes.admin, ev: { type: 'item', kind: 'time', sec: 30 } })).ok);
+  await waitFor(() => es.evs.some((e) => e.type === 'item' && e.kind === 'time'), 4000, 'item event');
+  es.close();
+  // 다시 켜면 저장한 설정·진행 중 경기를 이어 감
+  srv.kill('SIGKILL');
+  await sleep(300);
+  srv = start(['--venue', 'sim', '--port', String(port), '--data', data]);
+  await waitFor(() => fetch(base + '/api/settings').then((r) => r.ok), 8000, 'restart');
+  const st2 = await fetch(base + '/api/settings').then((r) => r.json());
+  assert.equal(st2.current.players, 4);
+  assert.match(fs.readFileSync(path.join(data, 'server.pid'), 'utf8'), /^\d+$/);
+});

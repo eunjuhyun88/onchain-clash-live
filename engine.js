@@ -1,9 +1,11 @@
-/* Onchain Clash 경기 엔진 · 데모 0.2 (2026-12-05)
+/* Onchain Clash 경기 엔진 · 0.3 (2026-12-05)
    페이퍼 트레이딩 경기 하나를 상태 기계 하나로 돌린다.
    모든 입력(시세, 주문, 아이템, 관리자 명령)은 log에 순서대로 쌓이고,
    같은 설정과 같은 log를 다시 넣으면 언제나 같은 결과가 나온다(replay).
    0.2: 생존전(8명 → 3라운드 → 1명), 라운드별 레버리지·핫마켓 배율,
         호가 기준 체결(주문 이벤트에 그 순간 호가를 함께 기록해 다시 계산해도 같은 값).
+   0.3: 운영자가 정하는 경기 설정(normalizeOpts: 라운드·탈락 기준·최소 거래·투표·아이템),
+        경기 중 운영자 아이템(item: 핫마켓·고배율 타임·코인 밴·시간 추가)도 기록에 남는 이벤트.
    브라우저(window.ClashEngine)와 Node(require) 양쪽에서 쓴다. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -60,11 +62,16 @@
   const sideKo = (side) => (side === 'long' ? '롱' : '숏');
   const r2 = (x) => Math.round(x * 100) / 100;
   const IDLE = () => ({ state: 'idle', coin: null, startT: 0, endT: 0, mult: 2, ft: null });
+  const secTxt = (sec) => (sec % 60 ? (sec >= 60 ? Math.floor(sec / 60) + '분 ' : '') + (sec % 60) + '초' : sec / 60 + '분');
 
   function presetItems(kind) {
     if (kind === 'allUndo') return { undo: 1, ban: 0 };
     if (kind === 'duel') return { undo: 1, ban: 1 };
     return { undo: 0, ban: 0 };
+  }
+
+  function baseItems(c) {
+    return c.itemsAll ? { undo: c.itemsAll.undo | 0, ban: c.itemsAll.ban | 0 } : presetItems(c.items);
   }
 
   function applyRound(c, i) {
@@ -73,6 +80,16 @@
     c.baseLev = R.lev;
     c.x2.on = R.hot > 0; c.x2.atMs = 0; c.x2.durMs = R.min * MIN; c.x2.mult = R.hot > 0 ? R.hot : 2;
     c.x500.on = !!R.x500;
+    if (R.xLev) c.eventLev = R.xLev;
+    c.x500.windowMs = (R.xMin || 2) * MIN;
+  }
+
+  // 라운드에 정해 둔 핫마켓·막판 코인을 미리 걸어 둔다(라운드 사이에 운영자가 바꿀 수 있게 라운드가 끝날 때 건다)
+  function roundCoins(c, i) {
+    const R = c.rounds && c.rounds[i];
+    if (!R) return;
+    if (R.hotCoin && c.coins.includes(R.hotCoin)) c.x2.coin = R.hotCoin;
+    if (R.xCoin && c.coins.includes(R.xCoin)) c.x500.coin = R.xCoin;
   }
 
   function createMatch(o) {
@@ -93,12 +110,16 @@
       venue: o.venue || null,
       x2: { on: o.x2On != null ? !!o.x2On : true, atMs: (o.x2At != null ? o.x2At : minutes === pr.min ? pr.x2At : minutes <= 10 ? Math.round(minutes * 0.4) : minutes / 2) * MIN, durMs: 2 * MIN, coin: pick(o.x2Coin, pick(rounds ? 'SOL' : 'ASTER', coins[coins.length - 1])), fixed: !!pr.x2Fixed, mult: 2 },
       x500: { on: o.x500On != null ? !!o.x500On : true, coin: pick(o.x500Coin, pick('BTC', coins[0])), windowMs: 2 * MIN },
-      rounds
+      rounds,
+      rank: o.rank === 'roi' ? 'roi' : 'equity',
+      minTrades: Math.max(0, Math.min(5, o.minTrades | 0)),
+      vote: { bonus: o.vote && o.vote.bonus != null ? +o.vote.bonus : 10000, undo: o.vote && o.vote.undo != null ? o.vote.undo | 0 : 1, ban: o.vote && o.vote.ban != null ? o.vote.ban | 0 : 1 },
+      itemsAll: o.itemsAll ? { undo: o.itemsAll.undo | 0, ban: o.itemsAll.ban | 0 } : null
     };
-    if (rounds) applyRound(cfg, 0);
+    if (rounds) { applyRound(cfg, 0); roundCoins(cfg, 0); }
     const s = {
       v: 2, cfg, status: 'setup', t: 0, ft: o.ft0 || 0, prices: {},
-      order: [], players: {}, x2: IDLE(), x500on: false, x500ft: null,
+      order: [], players: {}, x2: IDLE(), x500on: false, x500ft: null, boost: null,
       leader: null, leadT: -1e9, notes: [], noteSeq: 0, log: [], result: null, seq: 0, vote: null,
       round: 0, rounds: []
     };
@@ -108,8 +129,8 @@
       s.players[q.id] = {
         id: q.id, name: q.name, en: q.en || q.name, team: q.team || null, role: q.role || '',
         base: cfg.startCapital, bonus: 0, start: cfg.startCapital, cash: cfg.startCapital,
-        pos: {}, items: presetItems(cfg.items), used: { undo: 0, ban: 0 }, banned: {},
-        fills: [], snaps: [], ledger: [], peak: cfg.startCapital, x2gain: 0, liqs: 0, trades: 0,
+        pos: {}, items: baseItems(cfg), used: { undo: 0, ban: 0 }, banned: {},
+        fills: [], snaps: [], ledger: [], peak: cfg.startCapital, x2gain: 0, liqs: 0, trades: 0, ro: 0,
         out: null, outRank: null, outEq: null, outRoi: null
       };
     });
@@ -122,7 +143,13 @@
     if (s.notes.length > 300) s.notes.splice(0, s.notes.length - 300);
   }
 
-  function maxLev(s, coin) { return s.x500on && coin === s.cfg.x500.coin ? s.cfg.eventLev : s.cfg.baseLev; }
+  function maxLev(s, coin) {
+    let m = s.x500on && coin === s.cfg.x500.coin ? s.cfg.eventLev : s.cfg.baseLev;
+    if (s.boost && !s.boost.done && coin === s.boost.coin) m = Math.max(m, s.boost.lev);
+    return m;
+  }
+  // 순위 점수: 탈락 기준이 수익률이면 수익률, 아니면 평가자산
+  function scoreOf(s, p, eq) { return s.cfg.rank === 'roi' ? (eq - p.start) / p.start : eq; }
   function slip(notional) { return 0.00005 + Math.min(0.0005, notional / 5e9); }
   function upnl(pos, px) { return (px - pos.entry) * pos.qty * dirOf(pos.side); }
   function liqPrice(pos) { return pos.entry - dirOf(pos.side) * pos.margin / pos.qty; }
@@ -227,13 +254,15 @@
     const keep = c.rounds ? c.rounds[s.round].keep : c.advance;
     const rows = s.order.map((id) => {
       const p = s.players[id]; const eq = equity(s, p);
-      return { id, name: p.name, en: p.en, team: p.team, role: p.role, equity: eq, start: p.start, roi: (eq - p.start) / p.start, peak: p.peak, out: p.out, outRank: p.outRank };
+      const act = !c.rounds || !c.minTrades || p.out != null || (p.ro || 0) >= c.minTrades;
+      return { id, name: p.name, en: p.en, team: p.team, role: p.role, equity: eq, start: p.start, roi: (eq - p.start) / p.start, peak: p.peak, out: p.out, outRank: p.outRank, act, score: scoreOf(s, p, eq), pk: scoreOf(s, p, p.peak) };
     });
     rows.sort((a, b) => {
       const ao = a.out == null ? 99 : a.out; const bo = b.out == null ? 99 : b.out;
       if (ao !== bo) return bo - ao;
       if (a.out != null) return a.outRank - b.outRank;
-      return b.equity - a.equity || b.peak - a.peak || (a.id < b.id ? -1 : 1);
+      if (a.act !== b.act) return a.act ? -1 : 1;
+      return b.score - a.score || b.pk - a.pk || (a.id < b.id ? -1 : 1);
     });
     rows.forEach((r, i) => { r.rank = i + 1; r.adv = r.out == null && keep > 0 && i < keep; });
     return rows;
@@ -279,7 +308,8 @@
     if (s.t > c.durationMs) s.t = c.durationMs;
     const rows = closeRound(s);
     s.status = 'break';
-    s.x2 = IDLE(); s.x500on = false; s.x500ft = null;
+    s.x2 = IDLE(); s.x500on = false; s.x500ft = null; s.boost = null;
+    roundCoins(c, s.round + 1);
     const keepIds = rows.filter((x) => x.keep).map((x) => x.id);
     const outIds = rows.filter((x) => !x.keep).map((x) => x.id);
     const rk = R.ko.split(' · ')[0]; const rke = R.en.split(' · ')[0];
@@ -312,7 +342,12 @@
     }
     if (c.x500.on && !s.x500on && s.t >= c.durationMs - c.x500.windowMs) {
       s.x500on = true; s.x500ft = s.ft;
-      note(s, 'x500', '마지막 2분 · ' + c.x500.coin + ' 최대 ' + c.eventLev + '배', 'Final 2 minutes · ' + c.x500.coin + ' up to ' + c.eventLev + 'x');
+      const wm = Math.round(c.x500.windowMs / MIN);
+      note(s, 'x500', '마지막 ' + wm + '분 · ' + c.x500.coin + ' 최대 ' + c.eventLev + '배', 'Final ' + wm + ' min · ' + c.x500.coin + ' up to ' + c.eventLev + 'x');
+    }
+    if (s.boost && !s.boost.done && s.t >= s.boost.endT) {
+      s.boost.done = true;
+      if (s.t < c.durationMs) note(s, 'boostend', '고배율 타임 끝 · ' + s.boost.coin, 'Leverage window over · ' + s.boost.coin);
     }
     let best = null; let bestE = -Infinity;
     for (const id of s.order) {
@@ -320,7 +355,8 @@
       if (p.out != null) continue;
       const e = equity(s, p);
       if (e > p.peak) p.peak = e;
-      if (e > bestE) { bestE = e; best = id; }
+      const sc = scoreOf(s, p, e);
+      if (sc > bestE) { bestE = sc; best = id; }
     }
     if (best !== s.leader) {
       if (s.leader && s.t > 30000 && s.t - s.leadT >= 10000) { note(s, 'lead', s.players[best].name + ' 1위로', s.players[best].en + ' takes the lead', best); s.leadT = s.t; }
@@ -386,10 +422,11 @@
       if (s.status !== 'setup') return fail('started');
       const ids = (e.ranks || []).filter(Boolean);
       if (ids.some((id) => !s.players[id]) || new Set(ids).size !== ids.length) return fail('ranks');
-      for (const id of s.order) { const p = s.players[id]; p.bonus = 0; p.items = presetItems(s.cfg.items); }
-      if (ids[0]) s.players[ids[0]].bonus = 10000;
-      if (ids[1]) s.players[ids[1]].items.undo = 1;
-      if (ids[2]) s.players[ids[2]].items.ban = 1;
+      const V = s.cfg.vote;
+      for (const id of s.order) { const p = s.players[id]; p.bonus = 0; p.items = baseItems(s.cfg); }
+      if (ids[0]) s.players[ids[0]].bonus = V.bonus;
+      if (ids[1]) s.players[ids[1]].items.undo += V.undo;
+      if (ids[2]) s.players[ids[2]].items.ban += V.ban;
       for (const id of s.order) { const p = s.players[id]; p.start = p.cash = p.peak = p.base + p.bonus; }
       s.vote = ids.slice();
       return OK;
@@ -418,10 +455,10 @@
         if (p.out != null) continue;
         n++;
         p.start = p.cash = p.peak = p.base;
-        p.pos = {}; p.snaps = []; p.banned = {};
+        p.pos = {}; p.snaps = []; p.banned = {}; p.ro = 0;
       }
       s.t = 0; s.status = 'running'; s.leader = null; s.leadT = -1e9;
-      s.x2 = IDLE(); s.x500on = false; s.x500ft = null;
+      s.x2 = IDLE(); s.x500on = false; s.x500ft = null; s.boost = null;
       note(s, 'rstart', R.ko + ' 시작 · ' + n + '명 중 ' + R.keep + '명 생존 · 최대 ' + R.lev + '배', R.en + ' · ' + n + ' → ' + R.keep + ' · up to ' + R.lev + 'x', null, { r: s.round });
       schedule(s);
       return OK;
@@ -506,7 +543,7 @@
       const f = { id: ++s.seq, t: s.t, ft: s.ft, r: s.round, coin, side: e.side, k: 'open', price: fill, qty, margin: used, lev, fee };
       if (info) Object.assign(f, info);
       p.fills.push(f);
-      p.trades++;
+      p.trades++; p.ro = (p.ro || 0) + 1;
       if (info) {
         const imp = dir * (fill / info.best - 1);
         if (info.part || imp >= 0.0015) note(s, 'sweep', p.name + ' ' + coin + ' 호가 ' + info.lv + '단계 쓸어 담음' + (info.part ? ' · 깊이 부족으로 ' + money(n) + '만 체결' : ' · 평균 체결 ' + (imp * 100).toFixed(2) + '% 불리'), p.en + ' swept ' + info.lv + ' levels on ' + coin + (info.part ? ' · only ' + money(n) + ' filled' : ''), p.id, { coin, side: e.side, lv: info.lv, imp, part: info.part, n, lev });
@@ -569,6 +606,7 @@
       p.ledger.push({ coin: sn.coin, amt: -back, k: 'undo', t: s.t });
       if (sn.pos) p.pos[sn.coin] = clone(sn.pos); else delete p.pos[sn.coin];
       f.undone = true;
+      if (f.k === 'open' && f.r === s.round) p.ro = Math.max(0, (p.ro || 0) - 1);
       for (let i = sn.fi + 1; i < p.fills.length; i++) if (p.fills[i].coin === sn.coin && p.fills[i].k === 'liq') p.fills[i].undone = true;
       p.liqs -= liqBack; p.x2gain -= x2back; p.used.undo++; p.snaps.length = 0;
       p.fills.push({ id: ++s.seq, t: s.t, ft: s.ft, r: s.round, coin: sn.coin, k: 'undo', ref: f.id });
@@ -597,6 +635,48 @@
       s.cfg.x2.coin = e.coin; s.cfg.x2.on = true;
       startX2(s);
       return OK;
+    },
+    // 운영자 아이템(경기 중): 핫마켓, 고배율 타임, 코인 밴, 시간 추가. 발동도 기록에 남아 다시 재생하면 같은 결과.
+    item(s, e) {
+      if (s.status !== 'running') return fail('status');
+      const c = s.cfg; const sec = Math.round(+e.sec || 0);
+      if (e.kind === 'hot') {
+        if (!c.coins.includes(e.coin)) return fail('coin');
+        const m = Math.round((+e.mult || 0) * 10) / 10;
+        if (!(m >= 1.5 && m <= 10)) return fail('mult');
+        if (!(sec >= 15 && sec <= 600)) return fail('sec');
+        if (s.x2.state === 'on') return fail('busy');
+        s.x2 = { state: 'on', coin: e.coin, startT: s.t, endT: s.t + sec * 1000, mult: m, ft: s.ft, live: true };
+        note(s, 'x2', '핫마켓 발동 · ' + e.coin + ' 손익 ×' + m + ' · ' + secTxt(sec), 'Hot market · ' + e.coin + ' PnL ×' + m + ' · ' + sec + 's', null, { coin: e.coin, mult: m, sec, live: true });
+        return OK;
+      }
+      if (e.kind === 'lev') {
+        if (!c.coins.includes(e.coin)) return fail('coin');
+        const lev = Math.floor(+e.lev || 0);
+        if (!(lev > c.baseLev && lev <= 1000)) return fail('lev');
+        if (!(sec >= 15 && sec <= 600)) return fail('sec');
+        if (s.boost && !s.boost.done) return fail('busy');
+        s.boost = { coin: e.coin, lev, startT: s.t, endT: s.t + sec * 1000, ft: s.ft, done: false };
+        note(s, 'boost', '고배율 타임 · ' + e.coin + ' 최대 ' + lev + '배 · ' + secTxt(sec), 'Leverage window · ' + e.coin + ' up to ' + lev + 'x · ' + sec + 's', null, { coin: e.coin, lev, sec });
+        return OK;
+      }
+      if (e.kind === 'ban') {
+        const q = s.players[e.target];
+        if (!q) return fail('player');
+        if (q.out != null) return fail('out');
+        if (!c.coins.includes(e.coin)) return fail('coin');
+        if (q.banned[e.coin]) return fail('already');
+        q.banned[e.coin] = '_mc';
+        note(s, 'aban', '운영 밴 · ' + q.name + ' ' + e.coin + ' 막힘', 'MC ban · ' + q.en + ' blocked from ' + e.coin, null, { target: q.id, coin: e.coin });
+        return OK;
+      }
+      if (e.kind === 'time') {
+        if (!(sec >= 15 && sec <= 600)) return fail('sec');
+        c.durationMs += sec * 1000;
+        note(s, 'time', '시간 추가 +' + secTxt(sec), 'Time added +' + sec + 's', null, { sec });
+        return OK;
+      }
+      return fail('item');
     },
     end(s) {
       if (s.status !== 'running' && s.status !== 'paused') return fail('status');
@@ -639,5 +719,92 @@
     return { i: s.round, n: c.rounds.length, R, alive, keep: R.keep, next: c.rounds[s.round + 1] || null };
   }
 
-  return { COINS, PRESETS, RULES, RULES2, MIN, createMatch, apply, replay, equity, standings, teamStandings, maxLev, liqPrice, upnl, pnlSplit, walk, trim, attachBook, roundInfo };
+  // ---- 운영 화면 '경기 설정' (생존전) ----
+  // 서버와 화면이 같은 함수로 검사한다. 범위를 벗어난 값은 errors에 적고 가까운 값으로 맞춘다.
+  const DEFAULTS = {
+    type: 'survival', players: 8, capital: 100000, rank: 'roi', minTrades: 1,
+    vote: { bonus: 10000, undo: 1, ban: 1 }, items: { undo: 0, ban: 0 },
+    rounds: [
+      { min: 8, keep: 4, lev: 20, hot: 0, x500: false },
+      { min: 6, keep: 2, lev: 50, hot: 2, x500: false },
+      { min: 6, keep: 1, lev: 100, hot: 0, x500: true, xMin: 2, xLev: 500 }
+    ]
+  };
+
+  function roundName(R, i) {
+    const k = R.x500 ? ['데스매치', 'Deathmatch'] : R.hot ? ['핫마켓전', 'Hot market'] : ['기본전', 'Classic'];
+    return { ko: (i + 1) + '라운드 · ' + k[0], en: 'Round ' + (i + 1) + ' · ' + k[1] };
+  }
+
+  function normalizeOpts(inp, env) {
+    const errors = [];
+    const all = (env && env.coins && env.coins.length ? env.coins : COINS).slice();
+    const o = inp || {};
+    const num = (v, d) => (v === '' || v == null || !isFinite(+v) ? d : +v);
+    const int = (v, d, lo, hi, what) => {
+      let x = Math.round(num(v, d));
+      if (!(x >= lo && x <= hi)) { errors.push(what + ': ' + lo + '–' + hi + ' 사이로 정해 주세요'); x = Math.min(hi, Math.max(lo, isFinite(x) ? x : d)); }
+      return x;
+    };
+    const want = Array.isArray(o.coins) ? o.coins.map(String) : all;
+    let coins = all.filter((k) => want.includes(k));
+    if (!coins.length) { errors.push('코인을 하나 이상 골라 주세요'); coins = all.slice(); }
+    const coin = (v, d) => (coins.includes(v) ? v : coins.includes(d) ? d : coins[0]);
+    const n = int(o.players, DEFAULTS.players, 2, 8, '선수 수');
+    const capital = int(o.capital, DEFAULTS.capital, 1000, 10000000, '시작 자금');
+    const rank = o.rank === 'equity' ? 'equity' : 'roi';
+    const minTrades = int(o.minTrades, DEFAULTS.minTrades, 0, 5, '라운드당 최소 진입');
+    const v = o.vote || {}; const it = o.items || {};
+    const vote = { bonus: int(v.bonus, 10000, 0, 1000000, '투표 1위 보너스'), undo: int(v.undo, 1, 0, 3, '투표 2위 취소권'), ban: int(v.ban, 1, 0, 3, '투표 3위 밴') };
+    const items = { undo: int(it.undo, 0, 0, 3, '모두에게 취소권'), ban: int(it.ban, 0, 0, 3, '모두에게 밴') };
+    const src = Array.isArray(o.rounds) && o.rounds.length ? o.rounds : DEFAULTS.rounds;
+    if (src.length > 5) errors.push('라운드는 5개까지예요');
+    const rounds = []; let alive = n;
+    src.slice(0, 5).forEach((r, i) => {
+      r = r || {};
+      const w = (i + 1) + '라운드 ';
+      if (alive <= 1) { errors.push(w + '전에 이미 한 명만 남아요. 라운드를 줄여 주세요'); return; }
+      const R = {};
+      R.min = int(r.min, 6, 1, 30, w + '시간(분)');
+      R.keep = int(r.keep, Math.max(1, alive >> 1), 1, alive - 1, w + '남길 인원');
+      R.lev = int(r.lev, 20, 1, 125, w + '최대 배율');
+      const hot = num(r.hot, 0);
+      if (hot > 0 && !(hot >= 1.5 && hot <= 10)) errors.push(w + '핫마켓 배수는 1.5–10 사이로 정해 주세요');
+      R.hot = hot > 0 ? Math.min(10, Math.max(1.5, Math.round(hot * 10) / 10)) : 0;
+      R.hotCoin = coin(r.hotCoin, env && env.x2Coin);
+      R.x500 = !!r.x500;
+      R.xCoin = coin(r.xCoin, env && env.x500Coin);
+      if (R.x500) {
+        R.xLev = int(r.xLev, Math.max(500, R.lev + 1), R.lev + 1, 1000, w + '막판 최대 배율');
+        R.xMin = int(r.xMin, 2, 1, R.min, w + '막판 시간(분)');
+      } else { R.xLev = Math.max(R.lev + 1, Math.min(1000, Math.round(num(r.xLev, 500)))); R.xMin = Math.max(1, Math.min(R.min, Math.round(num(r.xMin, 2)))); }
+      const nm = roundName(R, i); R.ko = nm.ko; R.en = nm.en;
+      rounds.push(R); alive = R.keep;
+    });
+    if (!rounds.length) { errors.push('라운드를 하나 이상 만들어 주세요'); rounds.push(Object.assign({}, DEFAULTS.rounds[0], { keep: 1, hotCoin: coins[0], xCoin: coins[0], xLev: 500, xMin: 2 }, roundName({}, 0))); }
+    const settings = { type: 'survival', players: n, capital, rank, minTrades, vote, items, coins, rounds: rounds.map((R) => ({ min: R.min, keep: R.keep, lev: R.lev, hot: R.hot, hotCoin: R.hotCoin, x500: R.x500, xCoin: R.xCoin, xLev: R.xLev, xMin: R.xMin })) };
+    const opts = { type: 'survival', rounds, startCapital: capital, coins, rank, minTrades, vote, itemsAll: items, x2Coin: rounds[0].hotCoin, x500Coin: rounds[0].xCoin };
+    return { ok: !errors.length, errors, settings, opts, players: n };
+  }
+
+  // 지금 경기 설정에 맞춘 규칙 문장(규칙 화면용)
+  function rulesText(s) {
+    const c = s.cfg;
+    if (!c.rounds) return RULES2;
+    const n = s.order.length; let a = n;
+    const flow = c.rounds.map((R, i) => { const t = (i + 1) + '라운드 ' + a + '명 → ' + R.keep + '명'; a = R.keep; return t; }).join(', ');
+    const set = c.rounds.map((R) => R.ko + ': ' + R.min + '분 · 최대 ' + R.lev + '배' + (R.hot ? ' · 핫마켓 ' + (R.hotCoin || c.x2.coin) + ' 손익 ×' + R.hot + '(라운드 내내)' : '') + (R.x500 ? ' · 마지막 ' + (R.xMin || 2) + '분 ' + (R.xCoin || c.x500.coin) + ' 최대 ' + (R.xLev || c.eventLev) + '배' : '')).join(' / ');
+    const V = c.vote; const I = c.itemsAll;
+    const out = [
+      { k: '생존전 진행', v: n + '명이 ' + c.rounds.length + '라운드를 치러요. ' + flow + '.' },
+      { k: '라운드 설정', v: set + '.' },
+      { k: '탈락 기준', v: (c.rank === 'roi' ? '라운드 끝 수익률 순이에요. 투표 보너스로 시작 자본이 달라도 같은 기준으로 봐요.' : '라운드 끝 평가자산 순이에요.') + (c.minTrades ? ' 라운드마다 최소 ' + c.minTrades + '번 진입해야 하고, 못 채우면 순위와 상관없이 아래로 가요.' : '') + ' 동점이면 그 라운드 최고 기록이 높은 선수가 남아요.' },
+      { k: '라운드마다 새 출발', v: '살아남은 선수는 라운드마다 같은 시작 자본으로 다시 출발해요.' + (V.bonus ? ' 팬 투표 1위 보너스 ' + money(V.bonus) + '는 1라운드에만 붙어요.' : '') + ' 라운드가 끝나는 순간 열린 포지션은 그 시세로 정산해요.' },
+      { k: '아이템', v: '팬 투표 ' + [V.bonus ? '1위 시작 자본 +' + money(V.bonus) : '', V.undo ? '2위 거래 취소권 ' + V.undo + '개' : '', V.ban ? '3위 코인 밴 ' + V.ban + '개' : ''].filter(Boolean).join(', ') + '.' + (I && (I.undo || I.ban) ? ' 모든 선수에게 ' + [I.undo ? '거래 취소권 ' + I.undo + '개' : '', I.ban ? '코인 밴 ' + I.ban + '개' : ''].filter(Boolean).join('·') + '.' : '') + ' 운영자는 경기 중에 핫마켓, 고배율 타임, 코인 밴, 시간 추가를 발동할 수 있고 모든 발동은 기록에 남아요.' },
+      RULES2[5], RULES2[6]
+    ];
+    return out;
+  }
+
+  return { COINS, PRESETS, RULES, RULES2, MIN, DEFAULTS, createMatch, apply, replay, equity, standings, teamStandings, maxLev, liqPrice, upnl, pnlSplit, walk, trim, attachBook, roundInfo, normalizeOpts, roundName, rulesText };
 });
