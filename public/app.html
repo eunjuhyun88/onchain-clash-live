@@ -2109,7 +2109,7 @@ function brandEditor(sk) {
 <div class="bred-pv"><span>지우기</span><button type="button" id="br-rm"${k.logo || k.icon ? '' : ' disabled'}>로고·아이콘 지우기</button><button type="button" id="br-reset">색까지 처음대로</button></div></div>
 <p class="hint">SVG·PNG·WebP·JPG, 600KB까지. 가로 로고는 위 바탕색 위에 보일 판(어두운 바탕이면 흰 로고)으로, 아이콘은 정사각으로 올려 주세요. 아이콘은 태블릿·휴대폰의 동그란 스킨 버튼에 나와요. SVG는 스크립트나 바깥 주소가 들어 있으면 받지 않아요.</p></div>`;
 }
-const BRWHY = { big: '파일이 600KB보다 커요', type: 'SVG·PNG·WebP·JPG 파일만 올릴 수 있어요', svg: '이 SVG에는 스크립트나 바깥 주소가 들어 있어서 받지 않았어요. 회사에서 받은 원본 SVG나 PNG로 올려 주세요', file: '파일을 읽지 못했어요', color: '색 값이 맞지 않아요', skin: '없는 스킨이에요', code: '운영 코드가 필요해요' };
+const BRWHY = { big: '파일이 600KB보다 커요', type: 'SVG·PNG·WebP·JPG 파일만 올릴 수 있어요', svg: '이 SVG에는 스크립트나 바깥 주소가 들어 있어서 받지 않았어요. 회사에서 받은 원본 SVG나 PNG로 올려 주세요', file: '파일을 읽지 못했어요', color: '색 값이 맞지 않아요', skin: '없는 스킨이에요', code: '관리자 로그인이 필요해요' };
 async function brandPost(body, okMsg) {
   try {
     const r = await fetch('/api/brand', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ code: code() }, body)) }).then((x) => x.json());
@@ -3557,10 +3557,24 @@ function askCode() {
   if (!LIVE || LIVE.role === 'broadcast' || $('#login')) return;
   const box = document.createElement('div');
   box.className = 'login'; box.id = 'login';
+  if (LIVE.role === 'admin') return adminLogin(box);
   box.innerHTML = `<form><h3>${LIVE.role === 'player' ? '좌석 코드' : '운영 코드'}</h3><p>${LIVE.role === 'player' ? '운영팀이 보낸 좌석 코드예요. 입장 링크로 들어왔다면 자동으로 들어가요.' : '서버를 켤 때 화면과 data/codes.txt에 나온 운영 코드예요.'}</p><input id="lcode" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="코드"><button class="pri" type="submit">들어가기</button></form>`;
   document.body.appendChild(box);
   box.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); sessionStorage.setItem('clash-code-' + LIVE.role + (LIVE.seat || ''), $('#lcode').value.trim()); box.remove(); toast('코드를 넣었어요. 틀리면 주문할 때 다시 물어봐요'); if (LIVE.role === 'admin') { loadSeats(); loadVenue(); } });
   $('#lcode').focus();
+}
+// 관리자는 아이디·비밀번호로 로그인하고, 받은 세션 토큰을 운영 코드 자리에 넣어 보낸다(12시간)
+function adminLogin(box) {
+  box.innerHTML = `<form><h3>관리자 로그인</h3><p>운영팀이 만든 관리자 계정이에요. 이 화면에서 바꾼 것은 모두 계정 이름과 함께 기록에 남아요.</p><input id="lid" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="아이디" placeholder="아이디"><input id="lpw" type="password" autocomplete="current-password" aria-label="비밀번호" placeholder="비밀번호"><button class="pri" type="submit">로그인</button></form>`;
+  document.body.appendChild(box);
+  box.querySelector('form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    jpost('/api/login', { id: $('#lid').value.trim(), password: $('#lpw').value }).then((d) => {
+      if (!d.ok) { $('#lpw').value = ''; return toast(d.reason === 'locked' ? '틀린 시도가 많아 5분 동안 막혔어요' : '아이디나 비밀번호가 맞지 않아요'); }
+      sessionStorage.setItem('clash-code-admin', d.token); box.remove(); toast(d.id + ' 계정으로 들어왔어요'); loadSeats(); loadVenue();
+    }).catch(() => toast('서버에 닿지 않았어요'));
+  });
+  $('#lid').focus();
 }
 // 경기 방식에 맞는 안내: 모의 체결이면 자금이 없고, 테스트넷 경기면 선수 지갑이 테스트넷에 실제 주문을 낸다
 function liveNote(x) {
@@ -3578,7 +3592,7 @@ function startLive() {
   for (const a of $$('#tabs a')) if (!LIVE.views.includes(a.getAttribute('href').slice(1))) a.hidden = true;
   // 입장 링크(#c=코드)로 들어오면 코드를 기억하고 주소창에서는 지운다
   const hm = /(?:^#|[#&])c=([A-Za-z0-9]{4,32})/.exec(location.hash);
-  if (hm && (LIVE.role === 'player' || LIVE.role === 'admin')) { sessionStorage.setItem('clash-code-' + LIVE.role + (LIVE.seat || ''), hm[1]); history.replaceState(null, '', location.pathname + location.search); }
+  if (hm && LIVE.role === 'player') { sessionStorage.setItem('clash-code-' + LIVE.role + (LIVE.seat || ''), hm[1]); history.replaceState(null, '', location.pathname + location.search); }
   // 방송·운영·심판은 호가·체결 없이 가벼운 줄(lite)로. 예전 선수 화면만 호가를 받는다
   G.qU = []; G.loadingU = false;
   const es = new EventSource('/api/stream' + (LIVE.role === 'player' && LIVE.seat ? '?seat=' + LIVE.seat : '?lite=1'));

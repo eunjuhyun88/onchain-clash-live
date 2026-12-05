@@ -5,6 +5,7 @@
 const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
+const ADMIN = require('../test/admin-login');
 const path = require('path');
 const http = require('http');
 
@@ -51,6 +52,7 @@ function stream(q, onEvent) {
   let out = ''; srv.stdout.on('data', (d) => { out += d; }); srv.stderr.on('data', (d) => { out += d; });
   for (let i = 0; i < 80; i++) { try { await req('GET', '/api/health'); break; } catch (e) { await sleep(100); } }
   const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8'));
+  codes.admin = (await req('POST', '/api/login', { id: ADMIN.ID, password: ADMIN.PW })).token;
   const nw = await req('POST', '/api/new', { code: codes.admin, settings: { players: 8, capital: 100000, rounds: [{ min: 10, keep: 4, lev: 20 }] } });
   if (!nw.ok) throw new Error('new ' + JSON.stringify(nw));
   await sleep(1500);

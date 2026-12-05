@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { spawn } = require('child_process');
+const { adminToken } = require('./admin-login');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -45,7 +46,7 @@ test('0.5.8 실시간·주문·연출·로고', { timeout: 120000 }, async () =>
   const port = 26000 + Math.floor(Math.random() * 3000); const base = 'http://127.0.0.1:' + port;
   start(['--venue', 'sim', '--port', String(port), '--data', data, '--fresh', '--hello-inline', '5']);
   await waitFor(() => fetch(base + '/api/health').then((r) => r.ok), 10000, 'up');
-  const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8'));
+  const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8')); codes.admin = await adminToken(base);
   const nw = await post(base, '/api/new', { code: codes.admin, settings: { players: 4, capital: 100000, rounds: [{ min: 5, keep: 2, lev: 20 }] } });
   assert.ok(nw.ok, JSON.stringify(nw));
   await sleep(600);

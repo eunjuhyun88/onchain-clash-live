@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { spawn } = require('child_process');
+const { adminToken } = require('./admin-login');
 const fs = require('fs'); const os = require('os'); const path = require('path');
 const H = require('../hl.js'); const V = require('../evm.js');
 const { startMockHl } = require('./mock-hl.js');
@@ -19,7 +20,7 @@ test('지갑 연결한 좌석의 주문이 Hyperliquid 테스트넷 체결값으
   procs.push(p); let out = ''; p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; });
   try {
     await waitFor(() => fetch(base + '/api/health').then((r) => r.ok), 10000, 'up');
-    const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8'));
+    const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8')); codes.admin = await adminToken(base);
     const P = (u, b) => fetch(base + u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then((r) => r.json());
     const page = await fetch(base + '/player/1').then((r) => r.text());
     assert.ok(/"wallet":\{"label":"Hyperliquid/.test(page), 'player page knows wallet connect is available');

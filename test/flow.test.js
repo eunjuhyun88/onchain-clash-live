@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { spawn } = require('child_process');
+const { adminToken } = require('./admin-login');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -43,7 +44,7 @@ test('경기 진행: 준비 · 예약 시작 · 라운드 사이 자동 시작 �
   const port = 22000 + Math.floor(Math.random() * 2000); const base = 'http://127.0.0.1:' + port;
   const srv = start(['--venue', 'sim', '--port', String(port), '--data', data, '--fresh']);
   await waitFor(() => fetch(base + '/').then((r) => r.ok), 8000, 'server up');
-  const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8'));
+  const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8')); codes.admin = await adminToken(base);
   const A = (ev) => post(base, '/api/act', { code: codes.admin, ev });
   const P = (seat, ev) => post(base, '/api/act', { code: codes.seats[seat], seat, ev });
   // 2명 · 3라운드(1분씩) 생존전
@@ -116,7 +117,7 @@ test('경기 진행: 쉬는 시간을 두면 라운드 사이에 자동으로 �
   const port = 24000 + Math.floor(Math.random() * 2000); const base = 'http://127.0.0.1:' + port;
   let srv = start(['--venue', 'sim', '--port', String(port), '--data', data, '--fresh']);
   await waitFor(() => fetch(base + '/').then((r) => r.ok), 8000, 'server up');
-  const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8'));
+  const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8')); codes.admin = await adminToken(base);
   const A = (ev) => post(base, '/api/act', { code: codes.admin, ev });
   assert.ok((await post(base, '/api/new', { code: codes.admin, settings: { players: 3, capital: 10000, rounds: [{ min: 1, keep: 2, lev: 20 }, { min: 1, keep: 1, lev: 20 }] } })).ok);
   let S = stream(base + '/api/stream');

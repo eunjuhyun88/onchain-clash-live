@@ -71,13 +71,13 @@ function newPin(n) {
 }
 function saveCodes(c) {
   fs.writeFileSync(path.join(DATA, 'codes.json'), JSON.stringify(c, null, 2), { mode: 0o600 });
-  fs.writeFileSync(path.join(DATA, 'codes.txt'), `운영 코드 ${c.admin}\n심판 코드 ${c.referee}\n` + Object.entries(c.seats).map(([k, v]) => `${k.slice(1)}번 좌석 ${v}`).join('\n') + '\n', { mode: 0o600 });
+  fs.writeFileSync(path.join(DATA, 'codes.txt'), `심판 코드 ${c.referee}\n` + Object.entries(c.seats).map(([k, v]) => `${k.slice(1)}번 좌석 ${v}`).join('\n') + '\n', { mode: 0o600 });
 }
 function loadCodes() {
   const f = path.join(DATA, 'codes.json');
   if (fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, 'utf8'));
   // 현장 LAN은 외우기 쉬운 숫자, 인터넷에 여는 --online 은 긴 영문·숫자 코드
-  const c = { admin: newPin(6), referee: newPin(6), seats: {} };
+  const c = { referee: newPin(6), seats: {} };
   for (let i = 1; i <= 8; i++) c.seats['p' + i] = newPin(4);
   saveCodes(c);
   return c;
@@ -147,6 +147,8 @@ if (ARGS.list) {
 }
 
 const CODES = loadCodes();
+// 관리자는 운영 코드 대신 아이디·비밀번호로 로그인하고, 바꾼 것은 모두 data/audit.jsonl 에 남는다(admins.js)
+const ADMINS = require('./admins').createAdmins({ dir: DATA });
 // 운영 화면에서 바꾼 선수 이름(경기 전에만)은 data/names.json 에 남아 다음 경기에도 쓴다
 const NAMES_FILE = path.join(DATA, 'names.json');
 if (fs.existsSync(NAMES_FILE)) { try { CFG.match.players = JSON.parse(fs.readFileSync(NAMES_FILE, 'utf8')); } catch (e) {} }
@@ -624,7 +626,8 @@ function who(code, seat, ip) {
   const t = Date.now(); const m = ip === null ? [] : (misses[ip] || (misses[ip] = []));
   while (m.length && t - m[0] > 300000) m.shift();
   if (m.length > 20) return { role: 'locked' };
-  if (code && code === CODES.admin) return { role: 'admin' };
+  const a = code ? ADMINS.session(code) : null;
+  if (a) return { role: 'admin', admin: a };
   if (seat && CODES.seats[seat] && code === CODES.seats[seat]) return { role: 'player', pid: seat };
   m.push(t);
   return null;
@@ -640,6 +643,7 @@ async function act(body, ip) {
   if (!w) return { ok: false, reason: 'code' };
   if (w.role === 'locked') return { ok: false, reason: 'locked' };
   const cid = typeof body.cid === 'string' && /^[A-Za-z0-9_-]{6,40}$/.test(body.cid) ? body.cid : null;
+  if (w.role === 'admin') return auditAct(w, body, cid);
   if (!cid) return actAs(w, body);
   const k = (w.pid || w.role) + '|' + cid;
   const hit = CIDS.get(k);
@@ -647,6 +651,15 @@ async function act(body, ip) {
   const pr = actAs(w, body);
   CIDS.set(k, { at: Date.now(), p: pr });
   if (CIDS.size > 5000) CIDS.delete(CIDS.keys().next().value);
+  return pr;
+}
+// 관리자가 보낸 경기 조작은 결과와 함께 감사 기록에 남긴다(같은 cid 재전송은 처음 결과만)
+async function auditAct(w, body, cid) {
+  const k = 'admin|' + cid;
+  const hit = cid && CIDS.get(k);
+  if (hit) { NET.dups++; return Object.assign({}, await hit.p, { dup: true }); }
+  const pr = actAs(w, body).then((r) => { ADMINS.audit(w.admin, 'act', { ev: clean(body.ev || {}), match: M ? M.id : null, ok: !!r.ok, reason: r.reason || null }); return r; }, (e) => { ADMINS.audit(w.admin, 'act', { ev: clean(body.ev || {}), match: M ? M.id : null, ok: false, reason: 'error' }); throw e; });
+  if (cid) CIDS.set(k, { at: Date.now(), p: pr });
   return pr;
 }
 // 답에 그 사이 생긴 기록을 같이 싣는다: 실시간 줄이 앞단 프록시에서 늦게 와도 화면이 바로 바뀌게(겹친 것은 화면이 번호로 거른다)
@@ -987,7 +1000,7 @@ function index(req) {
     + `<link rel="stylesheet" href="/fonts/fonts.css"><style>${css}</style>`
     + `<header><div>${NOG}<h1>Onchain Clash</h1><p>Nouns Onchain World Seoul</p></div></header><main>`
     + `<p>시세: ${M ? M.opts.venue : V.label}${ARGS.replay ? ' (녹화 재생)' : ''}${mode ? ' · ' + mode : ''}${ARGS.bots ? ' · 빈 좌석은 봇' : ''}. ${where}</p>`
-    + sec('운영·심판', row('/admin', '운영 화면', '<small>운영 코드 필요</small>') + row('/referee', '심판석'))
+    + sec('운영·심판', row('/admin', '운영 화면', '<small>관리자 로그인 필요</small>') + row('/referee', '심판석'))
     + sec('방송 (OBS 브라우저 소스 1920×1080)', row('/broadcast/ko?obs=1', '방송 KO', '<small>어두운 판은 주소 끝에 &amp;theme=dark</small>') + row('/broadcast/en?obs=1', '방송 EN', '<small>상승 초록·하락 빨강</small>'))
     + sec('선수 거래 화면', Array.from({ length: 8 }, (_, i) => row('/player/' + (i + 1), (i + 1) + '번 좌석', '<small>좌석 코드 필요</small>')).join(''))
     + `</main></html>`;
@@ -1020,7 +1033,7 @@ const LOGC = new Map(); // 압축해 둔 꽉 찬 기록 묶음: `${경기}.${fro
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   const html = (s) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(s); };
-  const json = (o, code) => { res.writeHead(code || 200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
+  let json = (o, code) => { res.writeHead(code || 200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
   const p = u.pathname;
   if (p.startsWith('/fonts/')) {
     // 글꼴 파일(서버에 같이 넣은 것): 이름은 영문 소문자·숫자·-·. 만
@@ -1140,6 +1153,24 @@ const server = http.createServer(async (req, res) => {
     const xs = exec ? exec.status() : null;
     return json({ ok: true, version: E.VERSION, venue: M ? M.opts.venue : V.label, feedOk: coinsNow().every((c) => ages[c] <= 3000), feedAgeMs: ages, match: M ? { id: M.id, status: M.s.status, round: M.s.round, exec: M.exec ? 'testnet' : 'paper' } : null, exec: xs ? { label: xs.label, testnet: xs.testnet, seatsWithKeys: Object.values(xs.seats).filter((x) => x.has).length, sent: xs.sent, fail: xs.fail } : null, viewers: clients.size, upSec: Math.round(process.uptime()) });
   }
+  if (req.method === 'POST' && (p === '/api/login' || p === '/api/logout')) {
+    // 관리자 로그인: 아이디·비밀번호 → 12시간 세션 토큰. 틀린 시도는 좌석 코드와 같은 잠금(5분 20번)에 같이 센다
+    const ip = clientIp(req);
+    let b; try { b = await readBody(req, 2000); } catch (e) { return json({ ok: false, reason: 'json' }, 400); }
+    if (p === '/api/logout') return json({ ok: ADMINS.logout(String(b.code || '')) });
+    const t = Date.now(); const m = ip === null ? [] : (misses[ip] || (misses[ip] = []));
+    while (m.length && t - m[0] > 300000) m.shift();
+    if (m.length > 20) return json({ ok: false, reason: 'locked' });
+    const token = ADMINS.login(b.id, b.password, ip);
+    if (!token) { m.push(t); return json({ ok: false, reason: 'login' }); }
+    return json({ ok: true, token, id: ADMINS.session(token) });
+  }
+  // 관리자가 부른 변경 요청은 답과 함께 감사 기록에 남긴다(자주 다시 읽는 상태 조회는 빼고)
+  const auditJson = (w, b) => {
+    if (!w || w.role !== 'admin' || p === '/api/venue' || p === '/api/hl/status') return;
+    const raw = json;
+    json = (o, c) => { ADMINS.audit(w.admin, p, { body: Object.assign({}, b, { code: undefined }), ok: !!(o && o.ok), reason: (o && (o.reason || o.msg)) || null }); return raw(o, c); };
+  };
   if (req.method === 'POST' && p.startsWith('/api/hl/')) {
     // 선수 지갑 연결: 좌석 코드(또는 운영 코드 + 좌석)로. 개인키는 서버에서 만들고 화면으로 나가지 않는다
     if (!exec || !exec.agentStart) return json({ ok: false, reason: 'noexec', msg: '이 서버는 Hyperliquid 테스트넷 체결로 켜져 있지 않아요' });
@@ -1149,6 +1180,7 @@ const server = http.createServer(async (req, res) => {
     const w = who(b.code, seatK, ip);
     if (w && w.role === 'locked') return json({ ok: false, reason: 'locked' });
     if (!w || !seatK || (w.role !== 'admin' && w.pid !== seatK)) return json({ ok: false, reason: 'code' });
+    auditJson(w, b);
     if (tooFast('hl' + seatK)) return json({ ok: false, reason: 'slow' });
     if (p === '/api/hl/status') {
       // 연결된 지갑이면 테스트넷 잔고를 새로 읽어 함께 준다(선수 화면이 '잔고 없음'을 미리 알려 주려고)
@@ -1171,6 +1203,7 @@ const server = http.createServer(async (req, res) => {
     const w = who(b.code, null, ip);
     if (w && w.role === 'locked') return json({ ok: false, reason: 'locked' });
     if (!w || w.role !== 'admin') return json({ ok: false, reason: 'code' });
+    auditJson(w, Object.assign({}, b, { file: b.file ? '[file ' + String(b.file).length + 'B]' : undefined }));
     try { return json(brandEv(b)); } catch (e) { log('[오류] 로고 저장 · ' + e.message); return json({ ok: false, reason: 'error' }); }
   }
   const POSTS = ['/api/act', '/api/new', '/api/names', '/api/presets', '/api/seats', '/api/venue', '/api/venue/keys', '/api/venue/prepare', '/api/venue/flatten', '/api/venue/smoke', '/api/venue/fund'];
@@ -1187,6 +1220,7 @@ const server = http.createServer(async (req, res) => {
     const w = who(b.code, null, ip);
     if (w && w.role === 'locked') return json({ ok: false, reason: 'locked' });
     if (!w || w.role !== 'admin') return json({ ok: false, reason: 'code' });
+    auditJson(w, b);
     if (p.startsWith('/api/venue')) {
       if (!exec) return json({ ok: false, reason: 'noexec', msg: 'config.json에 exec(테스트넷 체결) 설정이 없어요' });
       if (p === '/api/venue') { feedFor(EXEC_FEED_ID); return json({ ok: true, status: venueStatus() }); }
@@ -1246,7 +1280,7 @@ const server = http.createServer(async (req, res) => {
       return json({ ok: true });
     }
     if (p === '/api/seats') {
-      // 좌석 코드 보기·새로 발급(운영 코드 필요). 바꾸면 그 좌석의 예전 코드는 바로 막혀요.
+      // 좌석 코드 보기·새로 발급(관리자 로그인 필요). 바꾸면 그 좌석의 예전 코드는 바로 막혀요.
       if (b.rotate) {
         const k = String(b.rotate);
         if (!/^p[1-8]$/.test(k)) return json({ ok: false, reason: 'player' });
@@ -1297,7 +1331,7 @@ setInterval(loop, 250);
 server.keepAliveTimeout = 65000; server.headersTimeout = 66000;
 server.listen(PORT, () => {
   log(`Onchain Clash 경기 서버 ${E.VERSION} · http://localhost:${PORT} · 시세 ${V.label}${ARGS.replay ? ' (녹화 재생)' : ''}${exec ? ' · 테스트넷 체결 준비됨(' + exec.label + ')' : ''}`);
-  log(`운영 코드 ${CODES.admin} · 좌석 코드는 ${path.join(DATA, 'codes.txt')}`);
+  log(`관리자 ${ADMINS.count()}명${ADMINS.count() ? '' : ' (없어요: node admins.js add 아이디 로 만들어 주세요)'} · 감사 기록 ${path.join(DATA, 'audit.jsonl')} · 좌석 코드는 ${path.join(DATA, 'codes.txt')}`);
   // 시세가 모든 코인에 들어오면 첫 경기를 연다(지난 경기를 이어 가는 중이면 그대로)
   if (!M) {
     const t0 = Date.now(); let warned = false;

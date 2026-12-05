@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { spawn } = require('child_process');
+const { adminToken } = require('./admin-login');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -45,7 +46,7 @@ test('모의 체결: 지정가가 닿으면 서버가 체결, 익절이 닿으�
   const port = 20000 + Math.floor(Math.random() * 2000); const base = 'http://127.0.0.1:' + port;
   start(['--venue', 'sim', '--port', String(port), '--data', data, '--fresh']);
   await waitFor(() => fetch(base + '/').then((r) => r.ok), 8000, 'server up');
-  const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8'));
+  const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8')); codes.admin = await adminToken(base);
   // 글꼴은 서버가 직접 준다(인터넷 없이도 같은 모양), 폴더 밖 파일은 못 읽는다, 현장 점검 화면과 점검 결과
   const fc = await fetch(base + '/fonts/fonts.css');
   assert.equal(fc.status, 200); assert.match(await fc.text(), /Londrina Solid[\s\S]*Do Hyeon|Do Hyeon[\s\S]*Londrina Solid/);
@@ -127,7 +128,7 @@ test('테스트넷 체결: 키 등록·계정 준비 → 주문은 거래소 체
     const port = 22000 + Math.floor(Math.random() * 2000); const base = 'http://127.0.0.1:' + port;
     const srv = start(['--venue', 'sim', '--exec-feed', 'sim', '--exec-rest', 'http://127.0.0.1:' + mport, '--exec-scale', '0.1', '--port', String(port), '--data', data, '--fresh']);
     await waitFor(() => fetch(base + '/').then((r) => r.ok), 8000, 'server up');
-    const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8'));
+    const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8')); codes.admin = await adminToken(base);
     const AD = (p, b) => post(base, p, Object.assign({ code: codes.admin }, b || {}));
     assert.equal((await post(base, '/api/venue', { code: 'nope' })).reason, 'code');
     // 좌석 키 등록: 개인키는 응답·로그·상태 어디에도 안 나온다

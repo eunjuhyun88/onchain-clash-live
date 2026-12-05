@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { spawn } = require('child_process');
+const { adminToken } = require('./admin-login');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -41,8 +42,8 @@ test('연습 시세로 경기 한 판: 코드, 좌석, 주문(서버 호가), �
   const port = 18000 + Math.floor(Math.random() * 2000); const base = 'http://127.0.0.1:' + port;
   let srv = start(['--venue', 'sim', '--port', String(port), '--data', data, '--fresh']);
   await waitFor(() => fetch(base + '/').then((r) => r.ok), 8000, 'server up');
-  const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8'));
-  assert.match(codes.admin, /^\d{6}$/); assert.match(codes.seats.p1, /^\d{4}$/);
+  const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8')); codes.admin = await adminToken(base);
+  assert.match(codes.admin, /^[0-9a-f]{48}$/); assert.ok(!('admin' in JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8'))), 'no shared admin code'); assert.match(codes.seats.p1, /^\d{4}$/);
   let es = stream(base + '/api/stream');
   const h = await waitFor(() => es.hello[0], 8000, 'hello');
   assert.equal(h.opts.type, 'survival'); assert.equal(h.opts.players.length, 8); assert.deepEqual(h.opts.coins, ['BTC', 'ETH', 'SOL', 'ASTER']);
@@ -76,6 +77,8 @@ test('연습 시세로 경기 한 판: 코드, 좌석, 주문(서버 호가), �
   srv.kill('SIGKILL'); await sleep(300);
   srv = start(['--venue', 'sim', '--port', String(port), '--data', data]);
   await waitFor(() => fetch(base + '/').then((r) => r.ok), 8000, 'restart');
+  assert.equal((await A({ type: 'pause' })).reason, 'code'); // 로그인 세션은 서버 메모리에만: 다시 켜면 다시 로그인
+  codes.admin = await adminToken(base);
   es = stream(base + '/api/stream');
   const h3 = await waitFor(() => es.hello[0], 4000, 'hello3');
   s = E.replay(h3.opts, h3.log);
@@ -118,7 +121,7 @@ test('녹화 재생(Aster 형식): 시세가 3초 끊기면 그 코인 주문 �
   const port = 20500 + Math.floor(Math.random() * 1000); const base = 'http://127.0.0.1:' + port;
   start(['--venue', 'aster', '--replay', rec, '--port', String(port), '--data', data, '--fresh']);
   await waitFor(() => fetch(base + '/').then((r) => r.ok), 8000, 'up');
-  const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8'));
+  const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8')); codes.admin = await adminToken(base);
   const es = stream(base + '/api/stream');
   await waitFor(() => es.hello[0], 6000, 'hello');
   const A = (ev) => post(base, '/api/act', { code: codes.admin, ev });
@@ -141,8 +144,8 @@ test('온라인(프록시 뒤): 긴 코드, 접속자별 잠금, 상태 확인, 
   const port = 20000 + Math.floor(Math.random() * 2000); const base = 'http://127.0.0.1:' + port;
   start(['--venue', 'sim', '--online', '--port', String(port), '--data', data, '--fresh']);
   await waitFor(() => fetch(base + '/api/health').then((r) => r.ok), 8000, 'server up');
-  const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8'));
-  assert.match(codes.admin, /^[a-z2-9]{10}$/); assert.match(codes.seats.p1, /^[a-z2-9]{8}$/);
+  const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8')); codes.admin = await adminToken(base);
+  assert.match(codes.admin, /^[0-9a-f]{48}$/); assert.match(codes.seats.p1, /^[a-z2-9]{8}$/);
   const hz = await waitFor(async () => { const j = await fetch(base + '/api/health').then((r) => r.json()); return j.match && j.feedOk ? j : null; }, 8000, 'health');
   assert.equal(hz.ok, true); assert.equal(hz.match.status, 'setup');
   assert.ok(!JSON.stringify(hz).includes(codes.admin), 'no codes in health');
@@ -165,7 +168,7 @@ test('0.3 경기 설정·프리셋·좌석 링크·접속 표시·운영자 아�
   const port = 22000 + Math.floor(Math.random() * 2000); const base = 'http://127.0.0.1:' + port;
   let srv = start(['--venue', 'sim', '--port', String(port), '--data', data, '--fresh']);
   await waitFor(() => fetch(base + '/api/settings').then((r) => r.ok), 8000, 'server up');
-  const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8'));
+  const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8')); codes.admin = await adminToken(base);
   const st = await fetch(base + '/api/settings').then((r) => r.json());
   assert.equal(st.current.rank, 'roi'); assert.equal(st.current.players, 8);
   assert.ok(st.presets.length >= 3 && st.presets.every((x) => x.builtin));
@@ -209,6 +212,15 @@ test('0.3 경기 설정·프리셋·좌석 링크·접속 표시·운영자 아�
   await waitFor(() => es.evs.some((e) => e.type === 'item' && e.kind === 'time'), 4000, 'item event');
   es.close();
   // 다시 켜면 저장한 설정·진행 중 경기를 이어 감
+  // 감사 기록: 관리자 이름과 함께 남고, 체인이 맞고, 토큰·코드는 안 남는다
+  const { verifyAudit } = require('../admins');
+  const audit = fs.readFileSync(path.join(data, 'audit.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.equal(verifyAudit(path.join(data, 'audit.jsonl')).ok, true);
+  assert.ok(audit.some((r) => r.admin === 'tester' && r.action === '/api/seats' && r.detail.body.rotate === 'p2'), 'seat rotate audited');
+  assert.ok(audit.some((r) => r.admin === 'tester' && r.action === 'act' && r.detail.ev.type === 'start' && r.detail.ok), 'start audited');
+  assert.ok(audit.some((r) => r.action === '/api/new' && r.detail.ok === false && r.detail.reason === 'settings'), 'rejected change audited');
+  const raw = JSON.stringify(audit);
+  assert.ok(!raw.includes(codes.admin) && !raw.includes(codes.seats.p1), 'no secrets in audit');
   srv.kill('SIGKILL');
   await sleep(300);
   srv = start(['--venue', 'sim', '--port', String(port), '--data', data]);

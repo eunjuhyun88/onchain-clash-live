@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { spawn } = require('child_process');
+const { adminToken } = require('./admin-login');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -54,7 +55,7 @@ test('스킨: 운영자만 바꾸고 모든 화면에 가며 다시 켜도 남�
   const args = ['--venue', 'sim', '--port', String(port), '--data', data, '--config', cfgFile, '--logos', logos];
   let srv = start([...args, '--fresh']);
   await waitFor(() => fetch(base + '/').then((r) => r.ok), 8000, 'server up');
-  const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8'));
+  const codes = JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8')); codes.admin = await adminToken(base);
 
   // 페이지에 합친 스킨 목록: 뺀 것(bullet)은 없고, 새 것(koto)은 끝에, 틀린 값은 버린다
   const L = live(await fetch(base + '/player/1').then((r) => r.text()));
@@ -101,6 +102,6 @@ test('스킨: 운영자만 바꾸고 모든 화면에 가며 다시 켜도 남�
   srv = start(args);
   await waitFor(() => fetch(base + '/').then((r) => r.ok), 8000, 'server up again');
   assert.equal(live(await fetch(base + '/player/2').then((r) => r.text())).skin, 'koto');
-  assert.ok((await post(base, '/api/act', { code: JSON.parse(fs.readFileSync(path.join(data, 'codes.json'), 'utf8')).admin, ev: { type: 'skin', kind: 'auto' } })).ok);
+  assert.ok((await post(base, '/api/act', { code: await adminToken(base), ev: { type: 'skin', kind: 'auto' } })).ok);
   assert.equal(live(await fetch(base + '/player/2').then((r) => r.text())).skin, 'auto');
 });
