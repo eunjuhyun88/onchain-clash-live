@@ -548,9 +548,27 @@ function index(req) {
   const local = /^(localhost|127\.)/i.test(host);
   const base = host && !local && /^[a-z0-9.-]+(:\d{1,5})?$/i.test(host) ? `${proto}://${host}` : `http://${ips[0] || 'localhost'}:${PORT}`;
   const where = ARGS.online ? '인터넷에 열려 있어요. 운영·좌석 코드는 필요한 사람에게만 따로 보내 주세요.' : '같은 와이파이·LAN에서만 열어요.';
-  const row = (h, t, n) => `<li><a href="${h}">${t}</a> <code>${base}${h}</code>${n ? ' · ' + n : ''}</li>`;
+  const row = (h, t, n) => `<li><a href="${h}">${t}</a> <code>${base}${h}</code>${n || ''}</li>`;
   const mode = M ? (M.exec ? `${exec ? exec.label : '테스트넷'} 주문 체결` : '실제 호가 모의 체결') : '';
-  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Onchain Clash 경기 서버</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:32px auto;padding:0 16px}code{font-size:13px;background:#eef2f6;padding:2px 6px;border-radius:5px}li{margin:6px 0}</style><h1>Onchain Clash 경기 서버</h1><p>시세: ${M ? M.opts.venue : V.label}${ARGS.replay ? ' (녹화 재생)' : ''}${mode ? ' · ' + mode : ''}${ARGS.bots ? ' · 빈 좌석은 봇' : ''}. ${where}</p><h2>운영·심판</h2><ul>${row('/admin', '운영 화면', '운영 코드 필요')}${row('/referee', '심판석')}</ul><h2>방송(OBS 브라우저 소스 1920×1080)</h2><ul>${row('/broadcast/ko?obs=1', '방송 KO')}${row('/broadcast/en?obs=1', '방송 EN')}</ul><h2>선수 거래 화면</h2><ul>${Array.from({ length: 8 }, (_, i) => row('/player/' + (i + 1), (i + 1) + '번 좌석', '좌석 코드 필요')).join('')}</ul>`;
+  const NOG = '<svg viewBox="0 0 16 6" width="46" height="17" aria-hidden="true"><path fill="#e8502a" d="M3 0h6v6H3zM10 0h6v6h-6zM9 2h1v1H9zM0 2h3v1H1v2H0z"/><path fill="#fff" d="M4 1h2v4H4zM11 1h2v4h-2z"/><path fill="#111" d="M6 1h2v4H6zM13 1h2v4h-2z"/></svg>';
+  const css = ':root{color-scheme:light dark;--bg:light-dark(#f2f3f6,#141414);--pan:light-dark(#fff,#1f2023);--ink:light-dark(#141414,#f5f5f5);--mut:light-dark(#5b5d64,#a9abb3);--line:light-dark(#e3e4e8,#2f3136)}'
+    + '*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",-apple-system,"Apple SD Gothic Neo",system-ui,sans-serif}'
+    + 'header{background:#ffc110;color:#141414}header div,main{max-width:820px;margin:0 auto;padding:18px 16px}header div{display:flex;align-items:center;gap:12px}'
+    + 'h1{margin:0;font:900 30px/1 "Londrina Solid","Do Hyeon",sans-serif;letter-spacing:.01em}header p{margin:0 0 0 auto;font-size:14px;font-weight:500;text-align:right}'
+    + 'main>p{margin:0 0 14px;color:var(--mut);font-size:15px}section{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:6px 16px;margin:0 0 12px}'
+    + 'h2{margin:10px 0 4px;font:400 21px/1.3 "Do Hyeon","Noto Sans KR",sans-serif}ul{list-style:none;margin:0;padding:0}li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:9px 0;border-top:1px solid var(--line)}'
+    + 'li:first-child{border-top:0}a{color:var(--ink);font-weight:700;text-decoration:none;border-bottom:2px solid #ffc110}a:hover{background:#fff3cc;color:#141414}'
+    + 'code{font:13px ui-monospace,Menlo,monospace;background:var(--bg);padding:2px 6px;border-radius:6px;overflow-wrap:anywhere}small{color:var(--mut);font-size:13px}'
+    + '@media(max-width:560px){header p{display:none}}';
+  const sec = (h, items) => `<section><h2>${h}</h2><ul>${items}</ul></section>`;
+  return `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Onchain Clash 경기 서버</title>`
+    + `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Londrina+Solid:wght@900&family=Noto+Sans+KR:wght@400;500;700&display=swap"><style>${css}</style>`
+    + `<header><div>${NOG}<h1>Onchain Clash</h1><p>Nouns Onchain World Seoul</p></div></header><main>`
+    + `<p>시세: ${M ? M.opts.venue : V.label}${ARGS.replay ? ' (녹화 재생)' : ''}${mode ? ' · ' + mode : ''}${ARGS.bots ? ' · 빈 좌석은 봇' : ''}. ${where}</p>`
+    + sec('운영·심판', row('/admin', '운영 화면', '<small>운영 코드 필요</small>') + row('/referee', '심판석'))
+    + sec('방송 (OBS 브라우저 소스 1920×1080)', row('/broadcast/ko?obs=1', '방송 KO', '<small>어두운 판은 주소 끝에 &amp;theme=dark</small>') + row('/broadcast/en?obs=1', '방송 EN', '<small>상승 초록·하락 빨강</small>'))
+    + sec('선수 거래 화면', Array.from({ length: 8 }, (_, i) => row('/player/' + (i + 1), (i + 1) + '번 좌석', '<small>좌석 코드 필요</small>')).join(''))
+    + `</main></html>`;
 }
 
 function readBody(req, max) {
