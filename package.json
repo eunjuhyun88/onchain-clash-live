@@ -1,8 +1,8 @@
 {
   "name": "onchain-clash-live",
-  "version": "0.3.0",
+  "version": "0.5.0",
   "private": true,
-  "description": "Onchain Clash 현장용 경기 서버 (페이퍼 경기, 실시간 거래소 시세·호가 체결)",
+  "description": "Onchain Clash 현장용 경기 서버 (선수 거래 화면, 실제 호가 모의 체결 또는 Aster 테스트넷 주문)",
   "engines": { "node": ">=22" },
   "scripts": {
     "start": "node server.js",

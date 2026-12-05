@@ -5,6 +5,8 @@
    0.2: 생존전(8명 → 3라운드 → 1명), 라운드별 레버리지·핫마켓 배율,
         호가 기준 체결(주문 이벤트에 그 순간 호가를 함께 기록해 다시 계산해도 같은 값).
    0.4: 부분 청산(close frac), 익절·손절(tpsl: 포지션에 걸어 두고 서버가 시세를 보고 close를 넣는다).
+   0.5: 지정가 주문(limit·cancel·lfill: 증거금을 잡아 두고 체결가가 닿으면 서버가 lfill을 넣는다),
+        거래소 체결(x: 테스트넷 거래소가 알려 준 체결가·수량을 그대로 쓴다), 메이커 수수료, 주문 내역.
    0.3: 운영자가 정하는 경기 설정(normalizeOpts: 라운드·탈락 기준·최소 거래·투표·아이템),
         경기 중 운영자 아이템(item: 핫마켓·고배율 타임·코인 밴·시간 추가)도 기록에 남는 이벤트.
    브라우저(window.ClashEngine)와 Node(require) 양쪽에서 쓴다. */
@@ -37,7 +39,7 @@
   const RULES = [
     { k: '거래 취소권', v: '본인의 마지막 체결 하나를 그 코인에 한해 없던 일로 한다. 그 뒤 같은 코인 포지션이 강제청산됐어도 함께 되돌리고 수수료도 돌려준다. 다른 코인은 건드리지 않는다.' },
     { k: '손익 2배', v: '2분 동안 지정 코인 가격이 움직인 만큼의 손익을 한 번 더 더한다. 구간 전에 연 포지션도 구간 안의 움직임은 2배다. 더한 몫은 바로 잔고에 들어가고 청산 기준은 원래 손익으로 본다. 늘어난 손실은 남은 잔고까지만 빼서 계좌가 마이너스가 되지 않는다.' },
-    { k: '코인 밴', v: '막힌 코인은 새로 열거나 늘릴 수 없고, 이미 연 포지션은 닫기만 할 수 있다. 시장가만 있어서 미체결 주문은 없다.' },
+    { k: '코인 밴', v: '막힌 코인은 새로 열거나 늘릴 수 없고, 이미 연 포지션은 닫기만 할 수 있다. 그 코인에 걸어 둔 지정가 진입 주문은 밴과 함께 취소되고, 청산 주문은 남는다.' },
     { k: '최종 평가', v: '종료 순간의 시세로 열린 포지션까지 평가한 계좌 평가자산 순으로 정한다. 동점이면 경기 중 최고 평가자산이 높은 선수가 앞선다.' },
     { k: '모의 수수료', v: '거래소 팩의 요율을 쓴다. 데모는 진입과 청산 모두 0.02%다.' },
     { k: '관객 투표', v: '투표는 시스템 밖에서 집계하고, 관리자가 1·2·3위와 손익 2배 코인을 입력한다.' },
@@ -106,6 +108,9 @@
       baseLev: o.baseLev || 50,
       eventLev: o.eventLev || 500,
       feeRate: o.feeRate != null ? o.feeRate : 0.0002,
+      makerRate: o.makerRate != null ? o.makerRate : (o.feeRate != null ? o.feeRate : 0.0002) / 2,
+      exec: o.exec === 'testnet' ? 'testnet' : 'paper',
+      execVenue: o.execVenue || null,
       startCapital: o.startCapital || 100000,
       coins,
       venue: o.venue || null,
@@ -130,7 +135,7 @@
       s.players[q.id] = {
         id: q.id, name: q.name, en: q.en || q.name, team: q.team || null, role: q.role || '',
         base: cfg.startCapital, bonus: 0, start: cfg.startCapital, cash: cfg.startCapital,
-        pos: {}, items: baseItems(cfg), used: { undo: 0, ban: 0 }, banned: {},
+        pos: {}, orders: [], ohist: [], items: baseItems(cfg), used: { undo: 0, ban: 0 }, banned: {},
         fills: [], snaps: [], ledger: [], peak: cfg.startCapital, x2gain: 0, liqs: 0, trades: 0, ro: 0,
         out: null, outRank: null, outEq: null, outRoi: null
       };
@@ -154,8 +159,10 @@
   function slip(notional) { return 0.00005 + Math.min(0.0005, notional / 5e9); }
   function upnl(pos, px) { return (px - pos.entry) * pos.qty * dirOf(pos.side); }
   function liqPrice(pos) { return pos.entry - dirOf(pos.side) * pos.margin / pos.qty; }
+  // 대기 중인 지정가 주문에 잡아 둔 증거금
+  function held(p) { let m = 0; for (const o of p.orders || []) m += o.margin; return m; }
   function equity(s, p) {
-    let e = p.cash;
+    let e = p.cash + held(p);
     for (const k in p.pos) { const ps = p.pos[k]; e += ps.margin + upnl(ps, s.prices[k]); }
     return e;
   }
@@ -163,7 +170,7 @@
   function pnlSplit(s, p) {
     let u = 0; let m = 0;
     for (const k in p.pos) { const ps = p.pos[k]; u += upnl(ps, s.prices[k]); m += ps.margin; }
-    return { realized: p.cash + m - p.start, unrealized: u };
+    return { realized: p.cash + m + held(p) - p.start, unrealized: u, held: held(p) };
   }
 
   // 호가 걷기: ob = [[가격, 수량], ...] 좋은 가격부터. side 'buy'는 매도 호가(오름차순), 'sell'은 매수 호가(내림차순)를 쓴다.
@@ -210,8 +217,174 @@
       const sell = ps.side === 'long';
       const lv = levels(ev.coin, sell ? 'bids' : 'asks');
       if (lv && lv.length) ev.ob = trim(lv, sell ? 'sell' : 'buy', { qty: ps.qty * (ev.frac > 0 && ev.frac < 1 ? ev.frac : 1) }, s.prices[ev.coin]);
+    } else if (ev.type === 'limit') {
+      // 지정가가 바로 체결될 가격인지 보려고 그 순간 최우선 매수·매도 호가를 남긴다
+      const b = levels(ev.coin, 'bids'); const a = levels(ev.coin, 'asks');
+      if (b && b.length && a && a.length) ev.bbo = [+b[0][0], +a[0][0]];
     }
     return ev;
+  }
+
+  // ---- 체결을 계좌에 반영(시장가·지정가·거래소 체결이 같은 길을 쓴다) ----
+  const OH_MAX = 40;
+  function ohPush(p, o, st, why, t, extra) {
+    p.ohist.push(Object.assign({ oid: o.oid, coin: o.coin, side: o.side, px: o.px, qty: o.q0 || o.qty, reduce: !!o.reduce, lev: o.lev, st, why: why || null, t0: o.t, t }, extra || {}));
+    if (p.ohist.length > OH_MAX) p.ohist.splice(0, p.ohist.length - OH_MAX);
+  }
+  // 조건에 맞는 대기 주문을 거두고 잡아 둔 증거금을 돌려준다(손익이 아니라 기록에는 안 남긴다)
+  function dropOrders(s, p, pred, why) {
+    if (!p.orders || !p.orders.length) return 0;
+    let n = 0;
+    p.orders = p.orders.filter((o) => {
+      if (!pred(o)) return true;
+      p.cash += o.margin; n++;
+      ohPush(p, o, 'cancel', why, s.t);
+      return false;
+    });
+    return n;
+  }
+
+  function openFill(s, p, coin, side, lev, fill, qty, used, fee, info) {
+    const cur = p.pos[coin];
+    p.snaps.push({ coin, pos: clone(cur), li: p.ledger.length, fi: p.fills.length, kind: 'open', qty });
+    if (p.snaps.length > 20) p.snaps.shift();
+    p.cash -= used + fee;
+    p.ledger.push({ coin, amt: -(used + fee), k: 'open', t: s.t });
+    if (cur) {
+      const q = cur.qty + qty;
+      cur.entry = (cur.entry * cur.qty + fill * qty) / q;
+      cur.qty = q; cur.margin += used;
+      cur.lev = Math.max(1, Math.round((cur.entry * cur.qty) / cur.margin));
+    } else {
+      p.pos[coin] = { coin, side, qty, entry: fill, margin: used, lev, t: s.t };
+    }
+    // 이 포지션과 반대인 진입 대기 주문, 이제는 맞지 않는 청산 대기 주문은 거둔다
+    dropOrders(s, p, (o) => o.coin === coin && (o.reduce ? o.side === side : o.side !== side), 'flip');
+    const f = { id: ++s.seq, t: s.t, ft: s.ft, r: s.round, coin, side, k: 'open', price: fill, qty, margin: used, lev, fee };
+    if (info) Object.assign(f, info);
+    p.fills.push(f);
+    p.trades++; p.ro = (p.ro || 0) + 1;
+    return f;
+  }
+
+  // qc만큼 닫는다. frac은 화면이 요청한 비율(기록용)
+  function closeFill(s, p, coin, qc, fill, fee, why, info, frac) {
+    const cur = p.pos[coin];
+    const full = qc >= cur.qty * (1 - 1e-9);
+    if (full) qc = cur.qty;
+    const dir = dirOf(cur.side);
+    const mc = full ? cur.margin : cur.margin * (qc / cur.qty); // 닫는 몫의 증거금
+    const pnl = (fill - cur.entry) * qc * dir;
+    const pay = Math.max(0, mc + pnl) - fee;
+    p.snaps.push({ coin, pos: clone(cur), li: p.ledger.length, fi: p.fills.length, kind: 'close', qty: qc });
+    if (p.snaps.length > 20) p.snaps.shift();
+    p.cash += pay;
+    p.ledger.push({ coin, amt: pay, k: 'close', t: s.t });
+    if (full) { delete p.pos[coin]; dropOrders(s, p, (o) => o.coin === coin && o.reduce, 'closed'); }
+    else { cur.qty -= qc; cur.margin -= mc; }
+    const f = { id: ++s.seq, t: s.t, ft: s.ft, r: s.round, coin, side: cur.side, k: 'close', price: fill, qty: qc, pnl: pnl - fee, fee, lev: cur.lev };
+    if (!full) f.frac = frac != null ? frac : qc / (cur.qty + qc);
+    if (why) f.why = why;
+    if (info) Object.assign(f, info);
+    p.fills.push(f);
+    p.trades++;
+    if (why === 'tp' || why === 'sl') {
+      const pl = pnl - fee; const sg = pl >= 0 ? '+' : '−';
+      note(s, 'tpsl', p.name + ' ' + coin + ' ' + (why === 'tp' ? '익절' : '손절') + ' 체결 · ' + sg + money(Math.abs(pl)), p.en + ' ' + (why === 'tp' ? 'take-profit' : 'stop-loss') + ' on ' + coin + ' · ' + sg + money(Math.abs(pl)), p.id, { coin, why, pnl: pl, side: cur.side, lev: cur.lev });
+    }
+    return f;
+  }
+
+  // 거래소 체결 정보 x = { px, qty, id? } 검사
+  function xFill(x) {
+    if (!x || typeof x !== 'object') return null;
+    const px = +x.px; const qty = +x.qty;
+    if (!(px > 0 && qty > 0) || !isFinite(px) || !isFinite(qty)) return null;
+    const info = { ex: 1 };
+    if (x.id != null) info.xid = String(x.id).slice(0, 40);
+    return { px, qty, info };
+  }
+
+  // ---- 주문 전 검사: 엔진과 서버(거래소로 보내기 전)가 같은 함수를 쓴다 ----
+  function preOrder(s, e) {
+    if (s.status !== 'running') return fail('status');
+    const p = s.players[e.pid];
+    if (!p) return fail('player');
+    if (p.out != null) return fail('out');
+    const c = s.cfg; const coin = e.coin;
+    if (!c.coins.includes(coin)) return fail('coin');
+    if (e.side !== 'long' && e.side !== 'short') return fail('side');
+    if (p.banned[coin]) return fail('banned');
+    const lev = Math.floor(e.lev);
+    if (!(lev >= 1 && lev <= maxLev(s, coin))) return fail('lev');
+    const margin = r2(+e.margin);
+    if (!(margin >= 1)) return fail('margin');
+    const cur = p.pos[coin];
+    if (cur && cur.side !== e.side) return fail('opposite');
+    const want = margin * lev;
+    if (p.cash < margin + want * c.feeRate) return fail('cash');
+    return { ok: true, p, coin, lev, margin, want, cur };
+  }
+
+  function preClose(s, e) {
+    if (s.status !== 'running') return fail('status');
+    const p = s.players[e.pid];
+    if (!p) return fail('player');
+    if (p.out != null) return fail('out');
+    const cur = p.pos[e.coin];
+    if (!cur) return fail('nopos');
+    const frac = e.frac == null ? 1 : +e.frac;
+    if (!(frac > 0 && frac <= 1)) return fail('frac');
+    return { ok: true, p, cur, frac, full: frac >= 0.999 };
+  }
+
+  // 지정가: 진입 주문은 증거금을 잡아 두고, 청산 주문(reduce)은 열린 포지션의 반대 방향으로 건다.
+  // 지금 호가에서 바로 체결될 가격이면 받지 않는다(바로 사고팔 때는 시장가).
+  function preLimit(s, e) {
+    if (s.status !== 'running') return fail('status');
+    const p = s.players[e.pid];
+    if (!p) return fail('player');
+    if (p.out != null) return fail('out');
+    const c = s.cfg; const coin = e.coin;
+    if (!c.coins.includes(coin)) return fail('coin');
+    const cur = p.pos[coin];
+    const reduce = !!e.reduce;
+    if (reduce && !cur) return fail('nopos');
+    const side = reduce ? (cur.side === 'long' ? 'short' : 'long') : e.side;
+    if (side !== 'long' && side !== 'short') return fail('side');
+    const px = +e.px; const mark = s.prices[coin];
+    if (!(px > 0) || !(mark > 0) || Math.abs(px / mark - 1) > 0.3) return fail('px');
+    if ((p.orders || []).length >= 10) return fail('orders');
+    const ref = Array.isArray(e.bbo) && e.bbo.length === 2 && +e.bbo[0] > 0 && +e.bbo[1] > 0 ? (side === 'long' ? +e.bbo[1] : +e.bbo[0]) : mark;
+    if (side === 'long' ? px >= ref : px <= ref) return fail('cross');
+    if (reduce) {
+      const frac = e.frac == null ? 1 : +e.frac;
+      if (!(frac > 0 && frac <= 1)) return fail('frac');
+      return { ok: true, p, coin, side, px, reduce, cur, frac, qty: cur.qty * frac };
+    }
+    if (p.banned[coin]) return fail('banned');
+    if (cur && cur.side !== side) return fail('opposite');
+    const lev = Math.floor(e.lev);
+    if (!(lev >= 1 && lev <= maxLev(s, coin))) return fail('lev');
+    const margin = r2(+e.margin);
+    if (!(margin >= 1)) return fail('margin');
+    const n = margin * lev;
+    if (p.cash < margin + n * c.makerRate) return fail('cash');
+    const d = dirOf(side);
+    const tp = e.tp == null || +e.tp === 0 ? null : +e.tp;
+    const sl = e.sl == null || +e.sl === 0 ? null : +e.sl;
+    if (tp != null && !(tp > 0 && (tp - px) * d > 0)) return fail('tp');
+    if (sl != null && !(sl > 0 && (px - sl) * d > 0)) return fail('sl');
+    return { ok: true, p, coin, side, px, reduce, lev, margin, qty: n / px, tp, sl };
+  }
+
+  // 서버가 거래소로 보내기 전에 부르는 검사(상태는 바꾸지 않는다)
+  function precheck(s, e) {
+    if (!e) return fail('unknown');
+    if (e.type === 'order') return preOrder(s, e);
+    if (e.type === 'close') return preClose(s, e);
+    if (e.type === 'limit') return preLimit(s, e);
+    return OK;
   }
 
   function startX2(s) {
@@ -242,6 +415,7 @@
       const p = s.players[id]; const ps = p.pos[coin];
       if (!ps || ps.margin + upnl(ps, px) > 0) continue;
       delete p.pos[coin]; p.liqs++;
+      dropOrders(s, p, (o) => o.coin === coin && o.reduce, 'closed');
       p.ledger.push({ coin, amt: 0, k: 'liq', t: s.t });
       p.fills.push({ id: ++s.seq, t: s.t, ft: s.ft, r: s.round, coin, side: ps.side, k: 'liq', price: px, qty: ps.qty, margin: ps.margin, lev: ps.lev });
       note(s, 'liq', p.name + ' ' + coin + ' ' + ps.lev + '배 ' + sideKo(ps.side) + ' 청산 · −' + money(ps.margin),
@@ -281,6 +455,7 @@
 
   // 라운드 끝: 열린 포지션을 시세로 정산하고 순위대로 남길 선수를 정한다
   function settle(s, p) {
+    dropOrders(s, p, () => true, 'round');
     for (const k of Object.keys(p.pos)) {
       const ps = p.pos[k]; const px = s.prices[k]; const u = upnl(ps, px);
       p.cash += Math.max(0, ps.margin + u);
@@ -349,6 +524,9 @@
     if (s.boost && !s.boost.done && s.t >= s.boost.endT) {
       s.boost.done = true;
       if (s.t < c.durationMs) note(s, 'boostend', '고배율 타임 끝 · ' + s.boost.coin, 'Leverage window over · ' + s.boost.coin);
+      // 고배율 타임에 걸어 둔 진입 대기 주문 중 이제 한도를 넘는 것은 거둔다
+      const bc = s.boost.coin;
+      for (const id of s.order) { const p = s.players[id]; dropOrders(s, p, (o) => o.coin === bc && !o.reduce && o.lev > maxLev(s, bc), 'lev'); }
     }
     let best = null; let bestE = -Infinity;
     for (const id of s.order) {
@@ -456,7 +634,7 @@
         if (p.out != null) continue;
         n++;
         p.start = p.cash = p.peak = p.base;
-        p.pos = {}; p.snaps = []; p.banned = {}; p.ro = 0;
+        p.pos = {}; p.orders = []; p.snaps = []; p.banned = {}; p.ro = 0;
       }
       s.t = 0; s.status = 'running'; s.leader = null; s.leadT = -1e9;
       s.x2 = IDLE(); s.x500on = false; s.x500ft = null; s.boost = null;
@@ -499,25 +677,20 @@
       return OK;
     },
     order(s, e) {
-      if (s.status !== 'running') return fail('status');
-      const p = s.players[e.pid];
-      if (!p) return fail('player');
-      if (p.out != null) return fail('out');
-      const c = s.cfg; const coin = e.coin;
-      if (!c.coins.includes(coin)) return fail('coin');
-      if (e.side !== 'long' && e.side !== 'short') return fail('side');
-      if (p.banned[coin]) return fail('banned');
-      const lev = Math.floor(e.lev);
-      if (!(lev >= 1 && lev <= maxLev(s, coin))) return fail('lev');
-      const margin = r2(+e.margin);
-      if (!(margin >= 1)) return fail('margin');
-      const cur = p.pos[coin];
-      if (cur && cur.side !== e.side) return fail('opposite');
+      const k = preOrder(s, e);
+      if (!k.ok) return k;
+      const { p, coin, lev, margin, want } = k; const c = s.cfg;
       const dir = dirOf(e.side);
-      const want = margin * lev;
-      if (p.cash < margin + want * c.feeRate) return fail('cash');
       let fill; let qty; let n = want; let used = margin; let info = null;
-      if (e.ob != null) {
+      if (e.x != null) {
+        // 테스트넷 거래소가 체결한 값 그대로
+        const x = xFill(e.x);
+        if (!x) return fail('x');
+        fill = x.px; qty = x.qty; n = fill * qty;
+        if (n > want * 1.05) return fail('x');
+        used = n / lev; info = x.info;
+        if (p.cash < used + n * c.feeRate) return fail('cash');
+      } else if (e.ob != null) {
         const w = walk(e.ob, dir > 0 ? 'buy' : 'sell', { usd: want }, s.prices[coin]);
         if (!w) return fail('book');
         if (!(w.n >= Math.max(10, want * 0.01))) return fail('depth');
@@ -528,24 +701,8 @@
         fill = s.prices[coin] * (1 + dir * slip(want));
         qty = want / fill;
       }
-      const fee = n * c.feeRate;
-      p.snaps.push({ coin, pos: clone(cur), li: p.ledger.length, fi: p.fills.length, kind: 'open', qty });
-      if (p.snaps.length > 20) p.snaps.shift();
-      p.cash -= used + fee;
-      p.ledger.push({ coin, amt: -(used + fee), k: 'open', t: s.t });
-      if (cur) {
-        const q = cur.qty + qty;
-        cur.entry = (cur.entry * cur.qty + fill * qty) / q;
-        cur.qty = q; cur.margin += used;
-        cur.lev = Math.max(1, Math.round((cur.entry * cur.qty) / cur.margin));
-      } else {
-        p.pos[coin] = { coin, side: e.side, qty, entry: fill, margin: used, lev, t: s.t };
-      }
-      const f = { id: ++s.seq, t: s.t, ft: s.ft, r: s.round, coin, side: e.side, k: 'open', price: fill, qty, margin: used, lev, fee };
-      if (info) Object.assign(f, info);
-      p.fills.push(f);
-      p.trades++; p.ro = (p.ro || 0) + 1;
-      if (info) {
+      openFill(s, p, coin, e.side, lev, fill, qty, used, n * c.feeRate, info);
+      if (info && info.best) {
         const imp = dir * (fill / info.best - 1);
         if (info.part || imp >= 0.0015) note(s, 'sweep', p.name + ' ' + coin + ' 호가 ' + info.lv + '단계 쓸어 담음' + (info.part ? ' · 깊이 부족으로 ' + money(n) + '만 체결' : ' · 평균 체결 ' + (imp * 100).toFixed(2) + '% 불리'), p.en + ' swept ' + info.lv + ' levels on ' + coin + (info.part ? ' · only ' + money(n) + ' filled' : ''), p.id, { coin, side: e.side, lv: info.lv, imp, part: info.part, n, lev });
       }
@@ -553,20 +710,19 @@
       return OK;
     },
     close(s, e) {
-      if (s.status !== 'running') return fail('status');
-      const p = s.players[e.pid];
-      if (!p) return fail('player');
-      if (p.out != null) return fail('out');
-      const cur = p.pos[e.coin];
-      if (!cur) return fail('nopos');
-      const frac = e.frac == null ? 1 : +e.frac;
-      if (!(frac > 0 && frac <= 1)) return fail('frac');
-      const full = frac >= 0.999;
-      const qc = full ? cur.qty : cur.qty * frac; // 이번에 닫는 수량
+      const k = preClose(s, e);
+      if (!k.ok) return k;
+      const { p, cur, frac, full } = k;
+      let qc = full ? cur.qty : cur.qty * frac; // 이번에 닫는 수량
       const dir = dirOf(cur.side);
       const px = s.prices[e.coin];
       let fill; let info = null;
-      if (e.ob != null) {
+      if (e.x != null) {
+        const x = xFill(e.x);
+        if (!x) return fail('x');
+        // 전부 닫기에서 거래소 수량 자릿수 때문에 1% 안쪽으로 모자란 것은 전부로 본다
+        qc = full && x.qty >= cur.qty * 0.99 ? cur.qty : Math.min(cur.qty, x.qty); fill = x.px; info = x.info;
+      } else if (e.ob != null) {
         const w = walk(e.ob, dir > 0 ? 'sell' : 'buy', { qty: qc }, px);
         if (!w) return fail('book');
         let n = w.n; let q = w.q;
@@ -574,25 +730,80 @@
         fill = n / q;
         info = { best: w.best, lv: w.used, part: w.part };
       } else fill = px * (1 - dir * slip(qc * px));
-      const mc = full ? cur.margin : cur.margin * frac; // 닫는 몫의 증거금
-      const pnl = (fill - cur.entry) * qc * dir;
-      const fee = fill * qc * s.cfg.feeRate;
-      const pay = Math.max(0, mc + pnl) - fee;
-      p.snaps.push({ coin: e.coin, pos: clone(cur), li: p.ledger.length, fi: p.fills.length, kind: 'close', qty: qc });
-      if (p.snaps.length > 20) p.snaps.shift();
-      p.cash += pay;
-      p.ledger.push({ coin: e.coin, amt: pay, k: 'close', t: s.t });
-      if (full) delete p.pos[e.coin];
-      else { cur.qty -= qc; cur.margin -= mc; }
-      const f = { id: ++s.seq, t: s.t, ft: s.ft, r: s.round, coin: e.coin, side: cur.side, k: 'close', price: fill, qty: qc, pnl: pnl - fee, fee, lev: cur.lev };
-      if (!full) f.frac = frac;
-      if (e.why === 'tp' || e.why === 'sl') f.why = e.why;
-      if (info) Object.assign(f, info);
-      p.fills.push(f);
-      p.trades++;
-      if (f.why) {
-        const pl = pnl - fee; const sg = pl >= 0 ? '+' : '−';
-        note(s, 'tpsl', p.name + ' ' + e.coin + ' ' + (f.why === 'tp' ? '익절' : '손절') + ' 체결 · ' + sg + money(Math.abs(pl)), p.en + ' ' + (f.why === 'tp' ? 'take-profit' : 'stop-loss') + ' on ' + e.coin + ' · ' + sg + money(Math.abs(pl)), p.id, { coin: e.coin, why: f.why, pnl: pl, side: cur.side, lev: cur.lev });
+      const why = e.why === 'tp' || e.why === 'sl' ? e.why : null;
+      closeFill(s, p, e.coin, qc, fill, fill * qc * s.cfg.feeRate, why, info, full ? null : frac);
+      return OK;
+    },
+    // 지정가 걸기
+    limit(s, e) {
+      const k = preLimit(s, e);
+      if (!k.ok) return k;
+      const { p } = k;
+      const o = { oid: ++s.seq, coin: k.coin, side: k.side, px: k.px, qty: k.qty, q0: k.qty, t: s.t, ft: s.ft, r: s.round };
+      if (k.reduce) { o.reduce = true; o.lev = k.cur.lev; o.margin = 0; o.frac = k.frac; }
+      else {
+        o.lev = k.lev; o.margin = k.margin;
+        if (k.tp != null) o.tp = k.tp;
+        if (k.sl != null) o.sl = k.sl;
+        p.cash -= k.margin;
+      }
+      p.orders.push(o);
+      return OK;
+    },
+    // 대기 주문 취소: oid 하나, 또는 oid 'all'(coin이 있으면 그 코인만). why는 서버가 자동으로 거둘 때 쓴다.
+    cancel(s, e) {
+      if (s.status !== 'running' && s.status !== 'paused') return fail('status');
+      const p = s.players[e.pid];
+      if (!p) return fail('player');
+      const why = ['lev', 'banned', 'flip', 'closed', 'venue'].includes(e.why) ? e.why : 'user';
+      const n = dropOrders(s, p, (o) => (e.oid === 'all' ? !e.coin || o.coin === e.coin : o.oid === +e.oid), why);
+      return n ? OK : fail('noorder');
+    },
+    // 지정가 체결(서버가 넣는다): at = 그 가격에 닿은 체결가. x가 있으면 거래소 체결 값.
+    lfill(s, e) {
+      if (s.status !== 'running') return fail('status');
+      const p = s.players[e.pid];
+      if (!p) return fail('player');
+      if (p.out != null) return fail('out');
+      const o = (p.orders || []).find((x) => x.oid === +e.oid);
+      if (!o) return fail('noorder');
+      const c = s.cfg; const d = dirOf(o.side);
+      let fill = o.px; let qty = o.qty; let rate = c.makerRate; const info = { lim: o.oid };
+      if (e.x != null) {
+        const x = xFill(e.x);
+        if (!x) return fail('x');
+        fill = x.px; qty = Math.min(o.qty, x.qty); rate = c.feeRate; Object.assign(info, x.info);
+      } else {
+        const at = +e.at;
+        if (!(at > 0) || (d > 0 ? at > o.px : at < o.px)) return fail('cross');
+      }
+      const done = qty >= o.qty * (1 - 1e-9);
+      if (o.reduce) {
+        const cur = p.pos[o.coin];
+        if (!cur || cur.side === o.side) return fail('nopos');
+        const qc = Math.min(qty, cur.qty);
+        if (done) { p.orders = p.orders.filter((x) => x !== o); ohPush(p, o, 'fill', null, s.t, { avg: fill }); }
+        else o.qty -= qc;
+        closeFill(s, p, o.coin, qc, fill, fill * qc * rate, null, info, qc / cur.qty);
+        return OK;
+      }
+      if (p.banned[o.coin]) return fail('banned');
+      if (o.lev > maxLev(s, o.coin)) return fail('lev');
+      const cur = p.pos[o.coin];
+      if (cur && cur.side !== o.side) return fail('opposite');
+      const res = done ? o.margin : o.margin * (qty / o.qty); // 잡아 둔 증거금 중 이번 몫
+      const n = fill * qty; const used = n / o.lev; const fee = n * rate;
+      if (p.cash + res < used + fee) return fail('cash');
+      if (done) { p.orders = p.orders.filter((x) => x !== o); ohPush(p, o, 'fill', null, s.t, { avg: fill }); }
+      else { o.qty -= qty; o.margin -= res; }
+      p.cash += res;
+      openFill(s, p, o.coin, o.side, o.lev, fill, qty, used, fee, info);
+      if (o.lev >= 100) note(s, 'big', p.name + ' ' + o.coin + ' ' + o.lev + '배 ' + sideKo(o.side) + ' 지정가 체결', p.en + ' limit fill ' + o.lev + 'x ' + o.side + ' on ' + o.coin, p.id, { coin: o.coin, side: o.side, lev: o.lev });
+      // 주문에 같이 건 익절·손절(지금 시세 기준으로 맞는 쪽일 때만)
+      const ps = p.pos[o.coin]; const px = s.prices[o.coin];
+      if (ps && px > 0) {
+        if (o.tp != null && ps.tp == null && (o.tp - px) * d > 0) ps.tp = o.tp;
+        if (o.sl != null && ps.sl == null && (px - o.sl) * d > 0) ps.sl = o.sl;
       }
       return OK;
     },
@@ -654,6 +865,7 @@
       } else if (s.status !== 'running') return fail('status');
       if (q.banned[e.coin]) return fail('already');
       q.banned[e.coin] = p.id; p.used.ban++;
+      dropOrders(s, q, (o) => o.coin === e.coin && !o.reduce, 'banned');
       note(s, 'ban', p.name + ' → ' + q.name + ' · ' + e.coin + ' 코인 밴', p.en + ' banned ' + e.coin + ' for ' + q.en, p.id, { target: q.id, coin: e.coin });
       return OK;
     },
@@ -696,6 +908,7 @@
         if (!c.coins.includes(e.coin)) return fail('coin');
         if (q.banned[e.coin]) return fail('already');
         q.banned[e.coin] = '_mc';
+        dropOrders(s, q, (o) => o.coin === e.coin && !o.reduce, 'banned');
         note(s, 'aban', '운영 밴 · ' + q.name + ' ' + e.coin + ' 막힘', 'MC ban · ' + q.en + ' blocked from ' + e.coin, null, { target: q.id, coin: e.coin });
         return OK;
       }
@@ -756,6 +969,31 @@
     return out;
   }
 
+  // 지정가 점검(서버가 시세마다 부른다): rg = { BTC: { lo, hi } } 지난 점검 뒤 체결가 범위(없으면 지금 시세).
+  // fills: 가격이 닿은 주문 → lfill, drop: 더는 맞지 않는 주문 → cancel(why)
+  function ordersDue(s, rg) {
+    const fills = []; const drop = [];
+    if (s.status !== 'running') return { fills, drop };
+    for (const id of s.order) {
+      const p = s.players[id];
+      if (p.out != null || !p.orders || !p.orders.length) continue;
+      for (const o of p.orders) {
+        const cur = p.pos[o.coin];
+        if (o.reduce) { if (!cur || cur.side === o.side) { drop.push({ pid: id, oid: o.oid, why: 'closed' }); continue; } }
+        else if (p.banned[o.coin]) { drop.push({ pid: id, oid: o.oid, why: 'banned' }); continue; }
+        else if (o.lev > maxLev(s, o.coin)) { drop.push({ pid: id, oid: o.oid, why: 'lev' }); continue; }
+        else if (cur && cur.side !== o.side) { drop.push({ pid: id, oid: o.oid, why: 'flip' }); continue; }
+        // rg: 코인별 { lo, hi } 또는 주문마다 부르는 함수(주문 뒤 체결만 보게). { none: true }면 이번엔 닿은 체결이 없다.
+        const r = typeof rg === 'function' ? rg(o) : rg && rg[o.coin]; const px = s.prices[o.coin];
+        if (r && r.none) continue;
+        const lo = r && r.lo > 0 ? r.lo : px; const hi = r && r.hi > 0 ? r.hi : px;
+        if (!(lo > 0 && hi > 0)) continue;
+        if (o.side === 'long' ? lo <= o.px : hi >= o.px) fills.push({ pid: id, oid: o.oid, coin: o.coin, at: o.side === 'long' ? lo : hi });
+      }
+    }
+    return { fills, drop };
+  }
+
   // 지금 라운드 정보(화면용): 라운드 번호, 이름, 남길 인원, 살아 있는 인원
   function roundInfo(s) {
     const c = s.cfg;
@@ -796,6 +1034,8 @@
     let coins = all.filter((k) => want.includes(k));
     if (!coins.length) { errors.push('코인을 하나 이상 골라 주세요'); coins = all.slice(); }
     const coin = (v, d) => (coins.includes(v) ? v : coins.includes(d) ? d : coins[0]);
+    const exec = o.exec === 'testnet' ? 'testnet' : 'paper';
+    if (exec === 'testnet' && env && env.execOk === false) errors.push('테스트넷 체결이 설정되지 않았어요(config.json의 exec)');
     const n = int(o.players, DEFAULTS.players, 2, 8, '선수 수');
     const capital = int(o.capital, DEFAULTS.capital, 1000, 10000000, '시작 자금');
     const rank = o.rank === 'equity' ? 'equity' : 'roi';
@@ -828,8 +1068,8 @@
       rounds.push(R); alive = R.keep;
     });
     if (!rounds.length) { errors.push('라운드를 하나 이상 만들어 주세요'); rounds.push(Object.assign({}, DEFAULTS.rounds[0], { keep: 1, hotCoin: coins[0], xCoin: coins[0], xLev: 500, xMin: 2 }, roundName({}, 0))); }
-    const settings = { type: 'survival', players: n, capital, rank, minTrades, vote, items, coins, rounds: rounds.map((R) => ({ min: R.min, keep: R.keep, lev: R.lev, hot: R.hot, hotCoin: R.hotCoin, x500: R.x500, xCoin: R.xCoin, xLev: R.xLev, xMin: R.xMin })) };
-    const opts = { type: 'survival', rounds, startCapital: capital, coins, rank, minTrades, vote, itemsAll: items, x2Coin: rounds[0].hotCoin, x500Coin: rounds[0].xCoin };
+    const settings = { type: 'survival', exec, players: n, capital, rank, minTrades, vote, items, coins, rounds: rounds.map((R) => ({ min: R.min, keep: R.keep, lev: R.lev, hot: R.hot, hotCoin: R.hotCoin, x500: R.x500, xCoin: R.xCoin, xLev: R.xLev, xMin: R.xMin })) };
+    const opts = { type: 'survival', exec, rounds, startCapital: capital, coins, rank, minTrades, vote, itemsAll: items, x2Coin: rounds[0].hotCoin, x500Coin: rounds[0].xCoin };
     return { ok: !errors.length, errors, settings, opts, players: n };
   }
 
@@ -847,10 +1087,14 @@
       { k: '탈락 기준', v: (c.rank === 'roi' ? '라운드 끝 수익률 순이에요. 투표 보너스로 시작 자본이 달라도 같은 기준으로 봐요.' : '라운드 끝 평가자산 순이에요.') + (c.minTrades ? ' 라운드마다 최소 ' + c.minTrades + '번 진입해야 하고, 못 채우면 순위와 상관없이 아래로 가요.' : '') + ' 동점이면 그 라운드 최고 기록이 높은 선수가 남아요.' },
       { k: '라운드마다 새 출발', v: '살아남은 선수는 라운드마다 같은 시작 자본으로 다시 출발해요.' + (V.bonus ? ' 팬 투표 1위 보너스 ' + money(V.bonus) + '는 1라운드에만 붙어요.' : '') + ' 라운드가 끝나는 순간 열린 포지션은 그 시세로 정산해요.' },
       { k: '아이템', v: '팬 투표 ' + [V.bonus ? '1위 시작 자본 +' + money(V.bonus) : '', V.undo ? '2위 거래 취소권 ' + V.undo + '개' : '', V.ban ? '3위 코인 밴 ' + V.ban + '개' : ''].filter(Boolean).join(', ') + '.' + (I && (I.undo || I.ban) ? ' 모든 선수에게 ' + [I.undo ? '거래 취소권 ' + I.undo + '개' : '', I.ban ? '코인 밴 ' + I.ban + '개' : ''].filter(Boolean).join('·') + '.' : '') + ' 운영자는 경기 중에 핫마켓, 고배율 타임, 코인 밴, 시간 추가를 발동할 수 있고 모든 발동은 기록에 남아요.' },
-      RULES2[5], RULES2[6]
+      c.exec === 'testnet'
+        ? { k: '체결 방식', v: (c.execVenue || 'Aster') + ' 테스트넷 거래소에 실제 주문을 넣고, 거래소가 알려 준 체결가와 수량으로 기록해요. 평가와 청산은 그 테스트넷 시세로 봐요. 테스트넷 자금이라 실제 돈은 오가지 않아요.' }
+        : RULES2[5],
+      { k: '주문 종류', v: '시장가, 지정가, 익절·손절을 써요. 지정가는 지금 호가에서 바로 체결되지 않는 가격에만 걸리고, 그 가격에 거래가 닿으면 지정가로 체결돼요(메이커 수수료 ' + (c.makerRate * 100).toFixed(3) + '%, 시장가 ' + (c.feeRate * 100).toFixed(3) + '%). 진입 지정가는 증거금을 잡아 두고, 취소하면 바로 돌려받아요. 라운드가 끝나면 걸어 둔 주문은 모두 취소돼요. 포지션은 25%·50%·전부 단위로 나눠 닫을 수 있어요.' },
+      RULES2[6]
     ];
     return out;
   }
 
-  return { COINS, PRESETS, RULES, RULES2, MIN, DEFAULTS, createMatch, apply, replay, equity, standings, teamStandings, maxLev, liqPrice, upnl, pnlSplit, walk, trim, attachBook, roundInfo, normalizeOpts, roundName, rulesText, tpslDue };
+  return { VERSION: '0.5', COINS, PRESETS, RULES, RULES2, MIN, DEFAULTS, createMatch, apply, replay, equity, standings, teamStandings, maxLev, liqPrice, upnl, pnlSplit, held, walk, trim, attachBook, roundInfo, normalizeOpts, roundName, rulesText, tpslDue, ordersDue, precheck };
 });

@@ -14,7 +14,26 @@
         "ASTER": "ASTERUSDT"
       },
       "feeRate": 0.0002,
-      "memo": "feeRate는 데모 값. 경기 전에 Aster 실제 테이커 요율로 맞출 것"
+      "memo": "feeRate는 데모 값. 경기 전에 Aster 실제 테이커 요율로 맞출 것",
+      "makerRate": 0.0001
+    },
+    "asterTestnet": {
+      "label": "Aster 테스트넷",
+      "type": "binance",
+      "ws": "wss://fstream.asterdex-testnet.com",
+      "wsAlt": [
+        "wss://fstream5.asterdex-testnet.com"
+      ],
+      "rest": "https://fapi.asterdex-testnet.com",
+      "symbols": {
+        "BTC": "BTCUSDT",
+        "ETH": "ETHUSDT",
+        "SOL": "SOLUSDT",
+        "ASTER": "ASTERUSDT"
+      },
+      "feeRate": 0.0002,
+      "makerRate": 0.0001,
+      "memo": "테스트넷 시세·호가. 체결 방식이 testnet인 경기는 이 시세로 평가·청산해요. 종목이 없으면 경기 설정에서 그 코인을 빼 주세요"
     },
     "variational": {
       "label": "Variational",
@@ -188,5 +207,41 @@
         ]
       }
     }
-  ]
+  ],
+  "exec": {
+    "label": "Aster 테스트넷",
+    "type": "aster",
+    "rest": "https://fapi.asterdex-testnet.com",
+    "chainId": 714,
+    "feed": "asterTestnet",
+    "symbols": {
+      "BTC": "BTCUSDT",
+      "ETH": "ETHUSDT",
+      "SOL": "SOLUSDT",
+      "ASTER": "ASTERUSDT"
+    },
+    "levCap": 20,
+    "scale": 1,
+    "memo": "좌석마다 테스트넷 API 지갑(Pro API)을 운영 화면 '테스트넷 계정'에서 등록. scale은 거래소 주문 수량 = 경기 수량 × scale(테스트넷 잔고가 작을 때 줄임). levCap은 거래소 계정에 거는 레버리지(교차 증거금)"
+  },
+  "chart": {
+    "binance": {
+      "BTC": "BTCUSDT",
+      "ETH": "ETHUSDT",
+      "SOL": "SOLUSDT",
+      "ASTER": "ASTERUSDT"
+    },
+    "hyperliquid": {
+      "BTC": "BTC",
+      "ETH": "ETH",
+      "SOL": "SOL",
+      "ASTER": "ASTER"
+    },
+    "tradingview": {
+      "BTC": "BINANCE:BTCUSDT.P",
+      "ETH": "BINANCE:ETHUSDT.P",
+      "SOL": "BINANCE:SOLUSDT.P",
+      "ASTER": "BINANCE:ASTERUSDT.P"
+    }
+  }
 }

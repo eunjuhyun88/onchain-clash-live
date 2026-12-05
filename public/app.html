@@ -343,6 +343,7 @@ td.num,th.num{text-align:right}
 </style>
 <section class="view wrap" id="v-admin" hidden>
   <div class="ag" id="ag3"></div>
+  <div class="ag" id="ag4" hidden></div>
   <div class="ag" id="ag"></div>
 </section>
 <style>
@@ -360,6 +361,10 @@ td.num,th.num{text-align:right}
 .hint.warn{color:#c2410c;font-weight:700}
 code.lnk{font-size:12px;word-break:break-all}
 .card h3 small{font-weight:600;color:#8fa3b8;font-size:13px;margin-left:6px}
+.vn-reg{display:grid;grid-template-columns:110px minmax(0,2fr) minmax(0,1.4fr) minmax(0,1.4fr) auto;gap:8px;align-items:center;margin:12px 0}
+.vn-reg input,.vn-reg select{min-width:0}
+.vn-ok{color:var(--up,#22c55e);font-weight:700}.vn-bad{color:#ff6b6b;font-weight:700}
+@media(max-width:800px){.vn-reg{grid-template-columns:1fr 1fr}}
 .conn{position:fixed;right:12px;bottom:12px;z-index:60;font:700 13px/1 system-ui,sans-serif;padding:8px 12px;border-radius:999px;background:#0f1b29;color:#e8f0f8;box-shadow:0 2px 10px rgba(0,0,0,.3)}
 .conn::before{content:'●';margin-right:6px}
 .conn.ok::before{color:#2fd27c}.conn.slow::before{color:#ffb020}.conn.bad::before{color:#ff5c6c}
@@ -546,6 +551,9 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
    같은 설정과 같은 log를 다시 넣으면 언제나 같은 결과가 나온다(replay).
    0.2: 생존전(8명 → 3라운드 → 1명), 라운드별 레버리지·핫마켓 배율,
         호가 기준 체결(주문 이벤트에 그 순간 호가를 함께 기록해 다시 계산해도 같은 값).
+   0.4: 부분 청산(close frac), 익절·손절(tpsl: 포지션에 걸어 두고 서버가 시세를 보고 close를 넣는다).
+   0.5: 지정가 주문(limit·cancel·lfill: 증거금을 잡아 두고 체결가가 닿으면 서버가 lfill을 넣는다),
+        거래소 체결(x: 테스트넷 거래소가 알려 준 체결가·수량을 그대로 쓴다), 메이커 수수료, 주문 내역.
    0.3: 운영자가 정하는 경기 설정(normalizeOpts: 라운드·탈락 기준·최소 거래·투표·아이템),
         경기 중 운영자 아이템(item: 핫마켓·고배율 타임·코인 밴·시간 추가)도 기록에 남는 이벤트.
    브라우저(window.ClashEngine)와 Node(require) 양쪽에서 쓴다. */
@@ -578,7 +586,7 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
   const RULES = [
     { k: '거래 취소권', v: '본인의 마지막 체결 하나를 그 코인에 한해 없던 일로 한다. 그 뒤 같은 코인 포지션이 강제청산됐어도 함께 되돌리고 수수료도 돌려준다. 다른 코인은 건드리지 않는다.' },
     { k: '손익 2배', v: '2분 동안 지정 코인 가격이 움직인 만큼의 손익을 한 번 더 더한다. 구간 전에 연 포지션도 구간 안의 움직임은 2배다. 더한 몫은 바로 잔고에 들어가고 청산 기준은 원래 손익으로 본다. 늘어난 손실은 남은 잔고까지만 빼서 계좌가 마이너스가 되지 않는다.' },
-    { k: '코인 밴', v: '막힌 코인은 새로 열거나 늘릴 수 없고, 이미 연 포지션은 닫기만 할 수 있다. 시장가만 있어서 미체결 주문은 없다.' },
+    { k: '코인 밴', v: '막힌 코인은 새로 열거나 늘릴 수 없고, 이미 연 포지션은 닫기만 할 수 있다. 그 코인에 걸어 둔 지정가 진입 주문은 밴과 함께 취소되고, 청산 주문은 남는다.' },
     { k: '최종 평가', v: '종료 순간의 시세로 열린 포지션까지 평가한 계좌 평가자산 순으로 정한다. 동점이면 경기 중 최고 평가자산이 높은 선수가 앞선다.' },
     { k: '모의 수수료', v: '거래소 팩의 요율을 쓴다. 데모는 진입과 청산 모두 0.02%다.' },
     { k: '관객 투표', v: '투표는 시스템 밖에서 집계하고, 관리자가 1·2·3위와 손익 2배 코인을 입력한다.' },
@@ -647,6 +655,9 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
       baseLev: o.baseLev || 50,
       eventLev: o.eventLev || 500,
       feeRate: o.feeRate != null ? o.feeRate : 0.0002,
+      makerRate: o.makerRate != null ? o.makerRate : (o.feeRate != null ? o.feeRate : 0.0002) / 2,
+      exec: o.exec === 'testnet' ? 'testnet' : 'paper',
+      execVenue: o.execVenue || null,
       startCapital: o.startCapital || 100000,
       coins,
       venue: o.venue || null,
@@ -671,7 +682,7 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
       s.players[q.id] = {
         id: q.id, name: q.name, en: q.en || q.name, team: q.team || null, role: q.role || '',
         base: cfg.startCapital, bonus: 0, start: cfg.startCapital, cash: cfg.startCapital,
-        pos: {}, items: baseItems(cfg), used: { undo: 0, ban: 0 }, banned: {},
+        pos: {}, orders: [], ohist: [], items: baseItems(cfg), used: { undo: 0, ban: 0 }, banned: {},
         fills: [], snaps: [], ledger: [], peak: cfg.startCapital, x2gain: 0, liqs: 0, trades: 0, ro: 0,
         out: null, outRank: null, outEq: null, outRoi: null
       };
@@ -695,8 +706,10 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
   function slip(notional) { return 0.00005 + Math.min(0.0005, notional / 5e9); }
   function upnl(pos, px) { return (px - pos.entry) * pos.qty * dirOf(pos.side); }
   function liqPrice(pos) { return pos.entry - dirOf(pos.side) * pos.margin / pos.qty; }
+  // 대기 중인 지정가 주문에 잡아 둔 증거금
+  function held(p) { let m = 0; for (const o of p.orders || []) m += o.margin; return m; }
   function equity(s, p) {
-    let e = p.cash;
+    let e = p.cash + held(p);
     for (const k in p.pos) { const ps = p.pos[k]; e += ps.margin + upnl(ps, s.prices[k]); }
     return e;
   }
@@ -704,7 +717,7 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
   function pnlSplit(s, p) {
     let u = 0; let m = 0;
     for (const k in p.pos) { const ps = p.pos[k]; u += upnl(ps, s.prices[k]); m += ps.margin; }
-    return { realized: p.cash + m - p.start, unrealized: u };
+    return { realized: p.cash + m + held(p) - p.start, unrealized: u, held: held(p) };
   }
 
   // 호가 걷기: ob = [[가격, 수량], ...] 좋은 가격부터. side 'buy'는 매도 호가(오름차순), 'sell'은 매수 호가(내림차순)를 쓴다.
@@ -750,9 +763,175 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
       if (!ps) return ev;
       const sell = ps.side === 'long';
       const lv = levels(ev.coin, sell ? 'bids' : 'asks');
-      if (lv && lv.length) ev.ob = trim(lv, sell ? 'sell' : 'buy', { qty: ps.qty }, s.prices[ev.coin]);
+      if (lv && lv.length) ev.ob = trim(lv, sell ? 'sell' : 'buy', { qty: ps.qty * (ev.frac > 0 && ev.frac < 1 ? ev.frac : 1) }, s.prices[ev.coin]);
+    } else if (ev.type === 'limit') {
+      // 지정가가 바로 체결될 가격인지 보려고 그 순간 최우선 매수·매도 호가를 남긴다
+      const b = levels(ev.coin, 'bids'); const a = levels(ev.coin, 'asks');
+      if (b && b.length && a && a.length) ev.bbo = [+b[0][0], +a[0][0]];
     }
     return ev;
+  }
+
+  // ---- 체결을 계좌에 반영(시장가·지정가·거래소 체결이 같은 길을 쓴다) ----
+  const OH_MAX = 40;
+  function ohPush(p, o, st, why, t, extra) {
+    p.ohist.push(Object.assign({ oid: o.oid, coin: o.coin, side: o.side, px: o.px, qty: o.q0 || o.qty, reduce: !!o.reduce, lev: o.lev, st, why: why || null, t0: o.t, t }, extra || {}));
+    if (p.ohist.length > OH_MAX) p.ohist.splice(0, p.ohist.length - OH_MAX);
+  }
+  // 조건에 맞는 대기 주문을 거두고 잡아 둔 증거금을 돌려준다(손익이 아니라 기록에는 안 남긴다)
+  function dropOrders(s, p, pred, why) {
+    if (!p.orders || !p.orders.length) return 0;
+    let n = 0;
+    p.orders = p.orders.filter((o) => {
+      if (!pred(o)) return true;
+      p.cash += o.margin; n++;
+      ohPush(p, o, 'cancel', why, s.t);
+      return false;
+    });
+    return n;
+  }
+
+  function openFill(s, p, coin, side, lev, fill, qty, used, fee, info) {
+    const cur = p.pos[coin];
+    p.snaps.push({ coin, pos: clone(cur), li: p.ledger.length, fi: p.fills.length, kind: 'open', qty });
+    if (p.snaps.length > 20) p.snaps.shift();
+    p.cash -= used + fee;
+    p.ledger.push({ coin, amt: -(used + fee), k: 'open', t: s.t });
+    if (cur) {
+      const q = cur.qty + qty;
+      cur.entry = (cur.entry * cur.qty + fill * qty) / q;
+      cur.qty = q; cur.margin += used;
+      cur.lev = Math.max(1, Math.round((cur.entry * cur.qty) / cur.margin));
+    } else {
+      p.pos[coin] = { coin, side, qty, entry: fill, margin: used, lev, t: s.t };
+    }
+    // 이 포지션과 반대인 진입 대기 주문, 이제는 맞지 않는 청산 대기 주문은 거둔다
+    dropOrders(s, p, (o) => o.coin === coin && (o.reduce ? o.side === side : o.side !== side), 'flip');
+    const f = { id: ++s.seq, t: s.t, ft: s.ft, r: s.round, coin, side, k: 'open', price: fill, qty, margin: used, lev, fee };
+    if (info) Object.assign(f, info);
+    p.fills.push(f);
+    p.trades++; p.ro = (p.ro || 0) + 1;
+    return f;
+  }
+
+  // qc만큼 닫는다. frac은 화면이 요청한 비율(기록용)
+  function closeFill(s, p, coin, qc, fill, fee, why, info, frac) {
+    const cur = p.pos[coin];
+    const full = qc >= cur.qty * (1 - 1e-9);
+    if (full) qc = cur.qty;
+    const dir = dirOf(cur.side);
+    const mc = full ? cur.margin : cur.margin * (qc / cur.qty); // 닫는 몫의 증거금
+    const pnl = (fill - cur.entry) * qc * dir;
+    const pay = Math.max(0, mc + pnl) - fee;
+    p.snaps.push({ coin, pos: clone(cur), li: p.ledger.length, fi: p.fills.length, kind: 'close', qty: qc });
+    if (p.snaps.length > 20) p.snaps.shift();
+    p.cash += pay;
+    p.ledger.push({ coin, amt: pay, k: 'close', t: s.t });
+    if (full) { delete p.pos[coin]; dropOrders(s, p, (o) => o.coin === coin && o.reduce, 'closed'); }
+    else { cur.qty -= qc; cur.margin -= mc; }
+    const f = { id: ++s.seq, t: s.t, ft: s.ft, r: s.round, coin, side: cur.side, k: 'close', price: fill, qty: qc, pnl: pnl - fee, fee, lev: cur.lev };
+    if (!full) f.frac = frac != null ? frac : qc / (cur.qty + qc);
+    if (why) f.why = why;
+    if (info) Object.assign(f, info);
+    p.fills.push(f);
+    p.trades++;
+    if (why === 'tp' || why === 'sl') {
+      const pl = pnl - fee; const sg = pl >= 0 ? '+' : '−';
+      note(s, 'tpsl', p.name + ' ' + coin + ' ' + (why === 'tp' ? '익절' : '손절') + ' 체결 · ' + sg + money(Math.abs(pl)), p.en + ' ' + (why === 'tp' ? 'take-profit' : 'stop-loss') + ' on ' + coin + ' · ' + sg + money(Math.abs(pl)), p.id, { coin, why, pnl: pl, side: cur.side, lev: cur.lev });
+    }
+    return f;
+  }
+
+  // 거래소 체결 정보 x = { px, qty, id? } 검사
+  function xFill(x) {
+    if (!x || typeof x !== 'object') return null;
+    const px = +x.px; const qty = +x.qty;
+    if (!(px > 0 && qty > 0) || !isFinite(px) || !isFinite(qty)) return null;
+    const info = { ex: 1 };
+    if (x.id != null) info.xid = String(x.id).slice(0, 40);
+    return { px, qty, info };
+  }
+
+  // ---- 주문 전 검사: 엔진과 서버(거래소로 보내기 전)가 같은 함수를 쓴다 ----
+  function preOrder(s, e) {
+    if (s.status !== 'running') return fail('status');
+    const p = s.players[e.pid];
+    if (!p) return fail('player');
+    if (p.out != null) return fail('out');
+    const c = s.cfg; const coin = e.coin;
+    if (!c.coins.includes(coin)) return fail('coin');
+    if (e.side !== 'long' && e.side !== 'short') return fail('side');
+    if (p.banned[coin]) return fail('banned');
+    const lev = Math.floor(e.lev);
+    if (!(lev >= 1 && lev <= maxLev(s, coin))) return fail('lev');
+    const margin = r2(+e.margin);
+    if (!(margin >= 1)) return fail('margin');
+    const cur = p.pos[coin];
+    if (cur && cur.side !== e.side) return fail('opposite');
+    const want = margin * lev;
+    if (p.cash < margin + want * c.feeRate) return fail('cash');
+    return { ok: true, p, coin, lev, margin, want, cur };
+  }
+
+  function preClose(s, e) {
+    if (s.status !== 'running') return fail('status');
+    const p = s.players[e.pid];
+    if (!p) return fail('player');
+    if (p.out != null) return fail('out');
+    const cur = p.pos[e.coin];
+    if (!cur) return fail('nopos');
+    const frac = e.frac == null ? 1 : +e.frac;
+    if (!(frac > 0 && frac <= 1)) return fail('frac');
+    return { ok: true, p, cur, frac, full: frac >= 0.999 };
+  }
+
+  // 지정가: 진입 주문은 증거금을 잡아 두고, 청산 주문(reduce)은 열린 포지션의 반대 방향으로 건다.
+  // 지금 호가에서 바로 체결될 가격이면 받지 않는다(바로 사고팔 때는 시장가).
+  function preLimit(s, e) {
+    if (s.status !== 'running') return fail('status');
+    const p = s.players[e.pid];
+    if (!p) return fail('player');
+    if (p.out != null) return fail('out');
+    const c = s.cfg; const coin = e.coin;
+    if (!c.coins.includes(coin)) return fail('coin');
+    const cur = p.pos[coin];
+    const reduce = !!e.reduce;
+    if (reduce && !cur) return fail('nopos');
+    const side = reduce ? (cur.side === 'long' ? 'short' : 'long') : e.side;
+    if (side !== 'long' && side !== 'short') return fail('side');
+    const px = +e.px; const mark = s.prices[coin];
+    if (!(px > 0) || !(mark > 0) || Math.abs(px / mark - 1) > 0.3) return fail('px');
+    if ((p.orders || []).length >= 10) return fail('orders');
+    const ref = Array.isArray(e.bbo) && e.bbo.length === 2 && +e.bbo[0] > 0 && +e.bbo[1] > 0 ? (side === 'long' ? +e.bbo[1] : +e.bbo[0]) : mark;
+    if (side === 'long' ? px >= ref : px <= ref) return fail('cross');
+    if (reduce) {
+      const frac = e.frac == null ? 1 : +e.frac;
+      if (!(frac > 0 && frac <= 1)) return fail('frac');
+      return { ok: true, p, coin, side, px, reduce, cur, frac, qty: cur.qty * frac };
+    }
+    if (p.banned[coin]) return fail('banned');
+    if (cur && cur.side !== side) return fail('opposite');
+    const lev = Math.floor(e.lev);
+    if (!(lev >= 1 && lev <= maxLev(s, coin))) return fail('lev');
+    const margin = r2(+e.margin);
+    if (!(margin >= 1)) return fail('margin');
+    const n = margin * lev;
+    if (p.cash < margin + n * c.makerRate) return fail('cash');
+    const d = dirOf(side);
+    const tp = e.tp == null || +e.tp === 0 ? null : +e.tp;
+    const sl = e.sl == null || +e.sl === 0 ? null : +e.sl;
+    if (tp != null && !(tp > 0 && (tp - px) * d > 0)) return fail('tp');
+    if (sl != null && !(sl > 0 && (px - sl) * d > 0)) return fail('sl');
+    return { ok: true, p, coin, side, px, reduce, lev, margin, qty: n / px, tp, sl };
+  }
+
+  // 서버가 거래소로 보내기 전에 부르는 검사(상태는 바꾸지 않는다)
+  function precheck(s, e) {
+    if (!e) return fail('unknown');
+    if (e.type === 'order') return preOrder(s, e);
+    if (e.type === 'close') return preClose(s, e);
+    if (e.type === 'limit') return preLimit(s, e);
+    return OK;
   }
 
   function startX2(s) {
@@ -783,6 +962,7 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
       const p = s.players[id]; const ps = p.pos[coin];
       if (!ps || ps.margin + upnl(ps, px) > 0) continue;
       delete p.pos[coin]; p.liqs++;
+      dropOrders(s, p, (o) => o.coin === coin && o.reduce, 'closed');
       p.ledger.push({ coin, amt: 0, k: 'liq', t: s.t });
       p.fills.push({ id: ++s.seq, t: s.t, ft: s.ft, r: s.round, coin, side: ps.side, k: 'liq', price: px, qty: ps.qty, margin: ps.margin, lev: ps.lev });
       note(s, 'liq', p.name + ' ' + coin + ' ' + ps.lev + '배 ' + sideKo(ps.side) + ' 청산 · −' + money(ps.margin),
@@ -822,6 +1002,7 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
 
   // 라운드 끝: 열린 포지션을 시세로 정산하고 순위대로 남길 선수를 정한다
   function settle(s, p) {
+    dropOrders(s, p, () => true, 'round');
     for (const k of Object.keys(p.pos)) {
       const ps = p.pos[k]; const px = s.prices[k]; const u = upnl(ps, px);
       p.cash += Math.max(0, ps.margin + u);
@@ -890,6 +1071,9 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
     if (s.boost && !s.boost.done && s.t >= s.boost.endT) {
       s.boost.done = true;
       if (s.t < c.durationMs) note(s, 'boostend', '고배율 타임 끝 · ' + s.boost.coin, 'Leverage window over · ' + s.boost.coin);
+      // 고배율 타임에 걸어 둔 진입 대기 주문 중 이제 한도를 넘는 것은 거둔다
+      const bc = s.boost.coin;
+      for (const id of s.order) { const p = s.players[id]; dropOrders(s, p, (o) => o.coin === bc && !o.reduce && o.lev > maxLev(s, bc), 'lev'); }
     }
     let best = null; let bestE = -Infinity;
     for (const id of s.order) {
@@ -997,7 +1181,7 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
         if (p.out != null) continue;
         n++;
         p.start = p.cash = p.peak = p.base;
-        p.pos = {}; p.snaps = []; p.banned = {}; p.ro = 0;
+        p.pos = {}; p.orders = []; p.snaps = []; p.banned = {}; p.ro = 0;
       }
       s.t = 0; s.status = 'running'; s.leader = null; s.leadT = -1e9;
       s.x2 = IDLE(); s.x500on = false; s.x500ft = null; s.boost = null;
@@ -1040,25 +1224,20 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
       return OK;
     },
     order(s, e) {
-      if (s.status !== 'running') return fail('status');
-      const p = s.players[e.pid];
-      if (!p) return fail('player');
-      if (p.out != null) return fail('out');
-      const c = s.cfg; const coin = e.coin;
-      if (!c.coins.includes(coin)) return fail('coin');
-      if (e.side !== 'long' && e.side !== 'short') return fail('side');
-      if (p.banned[coin]) return fail('banned');
-      const lev = Math.floor(e.lev);
-      if (!(lev >= 1 && lev <= maxLev(s, coin))) return fail('lev');
-      const margin = r2(+e.margin);
-      if (!(margin >= 1)) return fail('margin');
-      const cur = p.pos[coin];
-      if (cur && cur.side !== e.side) return fail('opposite');
+      const k = preOrder(s, e);
+      if (!k.ok) return k;
+      const { p, coin, lev, margin, want } = k; const c = s.cfg;
       const dir = dirOf(e.side);
-      const want = margin * lev;
-      if (p.cash < margin + want * c.feeRate) return fail('cash');
       let fill; let qty; let n = want; let used = margin; let info = null;
-      if (e.ob != null) {
+      if (e.x != null) {
+        // 테스트넷 거래소가 체결한 값 그대로
+        const x = xFill(e.x);
+        if (!x) return fail('x');
+        fill = x.px; qty = x.qty; n = fill * qty;
+        if (n > want * 1.05) return fail('x');
+        used = n / lev; info = x.info;
+        if (p.cash < used + n * c.feeRate) return fail('cash');
+      } else if (e.ob != null) {
         const w = walk(e.ob, dir > 0 ? 'buy' : 'sell', { usd: want }, s.prices[coin]);
         if (!w) return fail('book');
         if (!(w.n >= Math.max(10, want * 0.01))) return fail('depth');
@@ -1069,24 +1248,8 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
         fill = s.prices[coin] * (1 + dir * slip(want));
         qty = want / fill;
       }
-      const fee = n * c.feeRate;
-      p.snaps.push({ coin, pos: clone(cur), li: p.ledger.length, fi: p.fills.length, kind: 'open', qty });
-      if (p.snaps.length > 20) p.snaps.shift();
-      p.cash -= used + fee;
-      p.ledger.push({ coin, amt: -(used + fee), k: 'open', t: s.t });
-      if (cur) {
-        const q = cur.qty + qty;
-        cur.entry = (cur.entry * cur.qty + fill * qty) / q;
-        cur.qty = q; cur.margin += used;
-        cur.lev = Math.max(1, Math.round((cur.entry * cur.qty) / cur.margin));
-      } else {
-        p.pos[coin] = { coin, side: e.side, qty, entry: fill, margin: used, lev, t: s.t };
-      }
-      const f = { id: ++s.seq, t: s.t, ft: s.ft, r: s.round, coin, side: e.side, k: 'open', price: fill, qty, margin: used, lev, fee };
-      if (info) Object.assign(f, info);
-      p.fills.push(f);
-      p.trades++; p.ro = (p.ro || 0) + 1;
-      if (info) {
+      openFill(s, p, coin, e.side, lev, fill, qty, used, n * c.feeRate, info);
+      if (info && info.best) {
         const imp = dir * (fill / info.best - 1);
         if (info.part || imp >= 0.0015) note(s, 'sweep', p.name + ' ' + coin + ' 호가 ' + info.lv + '단계 쓸어 담음' + (info.part ? ' · 깊이 부족으로 ' + money(n) + '만 체결' : ' · 평균 체결 ' + (imp * 100).toFixed(2) + '% 불리'), p.en + ' swept ' + info.lv + ' levels on ' + coin + (info.part ? ' · only ' + money(n) + ' filled' : ''), p.id, { coin, side: e.side, lv: info.lv, imp, part: info.part, n, lev });
       }
@@ -1094,35 +1257,117 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
       return OK;
     },
     close(s, e) {
+      const k = preClose(s, e);
+      if (!k.ok) return k;
+      const { p, cur, frac, full } = k;
+      let qc = full ? cur.qty : cur.qty * frac; // 이번에 닫는 수량
+      const dir = dirOf(cur.side);
+      const px = s.prices[e.coin];
+      let fill; let info = null;
+      if (e.x != null) {
+        const x = xFill(e.x);
+        if (!x) return fail('x');
+        // 전부 닫기에서 거래소 수량 자릿수 때문에 1% 안쪽으로 모자란 것은 전부로 본다
+        qc = full && x.qty >= cur.qty * 0.99 ? cur.qty : Math.min(cur.qty, x.qty); fill = x.px; info = x.info;
+      } else if (e.ob != null) {
+        const w = walk(e.ob, dir > 0 ? 'sell' : 'buy', { qty: qc }, px);
+        if (!w) return fail('book');
+        let n = w.n; let q = w.q;
+        if (q < qc) { n += (qc - q) * (w.last || w.best || px); q = qc; }
+        fill = n / q;
+        info = { best: w.best, lv: w.used, part: w.part };
+      } else fill = px * (1 - dir * slip(qc * px));
+      const why = e.why === 'tp' || e.why === 'sl' ? e.why : null;
+      closeFill(s, p, e.coin, qc, fill, fill * qc * s.cfg.feeRate, why, info, full ? null : frac);
+      return OK;
+    },
+    // 지정가 걸기
+    limit(s, e) {
+      const k = preLimit(s, e);
+      if (!k.ok) return k;
+      const { p } = k;
+      const o = { oid: ++s.seq, coin: k.coin, side: k.side, px: k.px, qty: k.qty, q0: k.qty, t: s.t, ft: s.ft, r: s.round };
+      if (k.reduce) { o.reduce = true; o.lev = k.cur.lev; o.margin = 0; o.frac = k.frac; }
+      else {
+        o.lev = k.lev; o.margin = k.margin;
+        if (k.tp != null) o.tp = k.tp;
+        if (k.sl != null) o.sl = k.sl;
+        p.cash -= k.margin;
+      }
+      p.orders.push(o);
+      return OK;
+    },
+    // 대기 주문 취소: oid 하나, 또는 oid 'all'(coin이 있으면 그 코인만). why는 서버가 자동으로 거둘 때 쓴다.
+    cancel(s, e) {
+      if (s.status !== 'running' && s.status !== 'paused') return fail('status');
+      const p = s.players[e.pid];
+      if (!p) return fail('player');
+      const why = ['lev', 'banned', 'flip', 'closed', 'venue'].includes(e.why) ? e.why : 'user';
+      const n = dropOrders(s, p, (o) => (e.oid === 'all' ? !e.coin || o.coin === e.coin : o.oid === +e.oid), why);
+      return n ? OK : fail('noorder');
+    },
+    // 지정가 체결(서버가 넣는다): at = 그 가격에 닿은 체결가. x가 있으면 거래소 체결 값.
+    lfill(s, e) {
       if (s.status !== 'running') return fail('status');
       const p = s.players[e.pid];
       if (!p) return fail('player');
       if (p.out != null) return fail('out');
-      const cur = p.pos[e.coin];
-      if (!cur) return fail('nopos');
-      const dir = dirOf(cur.side);
-      const px = s.prices[e.coin];
-      let fill; let info = null;
-      if (e.ob != null) {
-        const w = walk(e.ob, dir > 0 ? 'sell' : 'buy', { qty: cur.qty }, px);
-        if (!w) return fail('book');
-        let n = w.n; let q = w.q;
-        if (q < cur.qty) { n += (cur.qty - q) * (w.last || w.best || px); q = cur.qty; }
-        fill = n / q;
-        info = { best: w.best, lv: w.used, part: w.part };
-      } else fill = px * (1 - dir * slip(cur.qty * px));
-      const pnl = (fill - cur.entry) * cur.qty * dir;
-      const fee = fill * cur.qty * s.cfg.feeRate;
-      const pay = Math.max(0, cur.margin + pnl) - fee;
-      p.snaps.push({ coin: e.coin, pos: clone(cur), li: p.ledger.length, fi: p.fills.length, kind: 'close', qty: cur.qty });
-      if (p.snaps.length > 20) p.snaps.shift();
-      p.cash += pay;
-      p.ledger.push({ coin: e.coin, amt: pay, k: 'close', t: s.t });
-      delete p.pos[e.coin];
-      const f = { id: ++s.seq, t: s.t, ft: s.ft, r: s.round, coin: e.coin, side: cur.side, k: 'close', price: fill, qty: cur.qty, pnl: pnl - fee, fee, lev: cur.lev };
-      if (info) Object.assign(f, info);
-      p.fills.push(f);
-      p.trades++;
+      const o = (p.orders || []).find((x) => x.oid === +e.oid);
+      if (!o) return fail('noorder');
+      const c = s.cfg; const d = dirOf(o.side);
+      let fill = o.px; let qty = o.qty; let rate = c.makerRate; const info = { lim: o.oid };
+      if (e.x != null) {
+        const x = xFill(e.x);
+        if (!x) return fail('x');
+        fill = x.px; qty = Math.min(o.qty, x.qty); rate = c.feeRate; Object.assign(info, x.info);
+      } else {
+        const at = +e.at;
+        if (!(at > 0) || (d > 0 ? at > o.px : at < o.px)) return fail('cross');
+      }
+      const done = qty >= o.qty * (1 - 1e-9);
+      if (o.reduce) {
+        const cur = p.pos[o.coin];
+        if (!cur || cur.side === o.side) return fail('nopos');
+        const qc = Math.min(qty, cur.qty);
+        if (done) { p.orders = p.orders.filter((x) => x !== o); ohPush(p, o, 'fill', null, s.t, { avg: fill }); }
+        else o.qty -= qc;
+        closeFill(s, p, o.coin, qc, fill, fill * qc * rate, null, info, qc / cur.qty);
+        return OK;
+      }
+      if (p.banned[o.coin]) return fail('banned');
+      if (o.lev > maxLev(s, o.coin)) return fail('lev');
+      const cur = p.pos[o.coin];
+      if (cur && cur.side !== o.side) return fail('opposite');
+      const res = done ? o.margin : o.margin * (qty / o.qty); // 잡아 둔 증거금 중 이번 몫
+      const n = fill * qty; const used = n / o.lev; const fee = n * rate;
+      if (p.cash + res < used + fee) return fail('cash');
+      if (done) { p.orders = p.orders.filter((x) => x !== o); ohPush(p, o, 'fill', null, s.t, { avg: fill }); }
+      else { o.qty -= qty; o.margin -= res; }
+      p.cash += res;
+      openFill(s, p, o.coin, o.side, o.lev, fill, qty, used, fee, info);
+      if (o.lev >= 100) note(s, 'big', p.name + ' ' + o.coin + ' ' + o.lev + '배 ' + sideKo(o.side) + ' 지정가 체결', p.en + ' limit fill ' + o.lev + 'x ' + o.side + ' on ' + o.coin, p.id, { coin: o.coin, side: o.side, lev: o.lev });
+      // 주문에 같이 건 익절·손절(지금 시세 기준으로 맞는 쪽일 때만)
+      const ps = p.pos[o.coin]; const px = s.prices[o.coin];
+      if (ps && px > 0) {
+        if (o.tp != null && ps.tp == null && (o.tp - px) * d > 0) ps.tp = o.tp;
+        if (o.sl != null && ps.sl == null && (px - o.sl) * d > 0) ps.sl = o.sl;
+      }
+      return OK;
+    },
+    // 익절·손절 걸기: 익절은 지금 가격보다 이익 쪽, 손절은 손해 쪽이어야 한다. 0이나 빈 값은 지운다.
+    tpsl(s, e) {
+      if (s.status !== 'running') return fail('status');
+      const p = s.players[e.pid];
+      if (!p) return fail('player');
+      if (p.out != null) return fail('out');
+      const ps = p.pos[e.coin];
+      if (!ps) return fail('nopos');
+      const px = s.prices[e.coin]; const d = dirOf(ps.side);
+      const tp = e.tp == null || +e.tp === 0 ? null : +e.tp;
+      const sl = e.sl == null || +e.sl === 0 ? null : +e.sl;
+      if (tp != null && !(tp > 0 && (tp - px) * d > 0)) return fail('tp');
+      if (sl != null && !(sl > 0 && (px - sl) * d > 0)) return fail('sl');
+      ps.tp = tp; ps.sl = sl;
       return OK;
     },
     undo(s, e) {
@@ -1167,6 +1412,7 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
       } else if (s.status !== 'running') return fail('status');
       if (q.banned[e.coin]) return fail('already');
       q.banned[e.coin] = p.id; p.used.ban++;
+      dropOrders(s, q, (o) => o.coin === e.coin && !o.reduce, 'banned');
       note(s, 'ban', p.name + ' → ' + q.name + ' · ' + e.coin + ' 코인 밴', p.en + ' banned ' + e.coin + ' for ' + q.en, p.id, { target: q.id, coin: e.coin });
       return OK;
     },
@@ -1209,6 +1455,7 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
         if (!c.coins.includes(e.coin)) return fail('coin');
         if (q.banned[e.coin]) return fail('already');
         q.banned[e.coin] = '_mc';
+        dropOrders(s, q, (o) => o.coin === e.coin && !o.reduce, 'banned');
         note(s, 'aban', '운영 밴 · ' + q.name + ' ' + e.coin + ' 막힘', 'MC ban · ' + q.en + ' blocked from ' + e.coin, null, { target: q.id, coin: e.coin });
         return OK;
       }
@@ -1252,6 +1499,48 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
     return s;
   }
 
+  // 지금 시세에서 실행할 익절·손절 목록(서버가 close 이벤트로 넣는다)
+  function tpslDue(s) {
+    const out = [];
+    if (s.status !== 'running') return out;
+    for (const id of s.order) {
+      const p = s.players[id];
+      if (p.out != null) continue;
+      for (const k of Object.keys(p.pos)) {
+        const ps = p.pos[k]; const px = s.prices[k]; const d = dirOf(ps.side);
+        if (!(px > 0)) continue;
+        if (ps.tp != null && (px - ps.tp) * d >= 0) out.push({ pid: id, coin: k, why: 'tp' });
+        else if (ps.sl != null && (ps.sl - px) * d >= 0) out.push({ pid: id, coin: k, why: 'sl' });
+      }
+    }
+    return out;
+  }
+
+  // 지정가 점검(서버가 시세마다 부른다): rg = { BTC: { lo, hi } } 지난 점검 뒤 체결가 범위(없으면 지금 시세).
+  // fills: 가격이 닿은 주문 → lfill, drop: 더는 맞지 않는 주문 → cancel(why)
+  function ordersDue(s, rg) {
+    const fills = []; const drop = [];
+    if (s.status !== 'running') return { fills, drop };
+    for (const id of s.order) {
+      const p = s.players[id];
+      if (p.out != null || !p.orders || !p.orders.length) continue;
+      for (const o of p.orders) {
+        const cur = p.pos[o.coin];
+        if (o.reduce) { if (!cur || cur.side === o.side) { drop.push({ pid: id, oid: o.oid, why: 'closed' }); continue; } }
+        else if (p.banned[o.coin]) { drop.push({ pid: id, oid: o.oid, why: 'banned' }); continue; }
+        else if (o.lev > maxLev(s, o.coin)) { drop.push({ pid: id, oid: o.oid, why: 'lev' }); continue; }
+        else if (cur && cur.side !== o.side) { drop.push({ pid: id, oid: o.oid, why: 'flip' }); continue; }
+        // rg: 코인별 { lo, hi } 또는 주문마다 부르는 함수(주문 뒤 체결만 보게). { none: true }면 이번엔 닿은 체결이 없다.
+        const r = typeof rg === 'function' ? rg(o) : rg && rg[o.coin]; const px = s.prices[o.coin];
+        if (r && r.none) continue;
+        const lo = r && r.lo > 0 ? r.lo : px; const hi = r && r.hi > 0 ? r.hi : px;
+        if (!(lo > 0 && hi > 0)) continue;
+        if (o.side === 'long' ? lo <= o.px : hi >= o.px) fills.push({ pid: id, oid: o.oid, coin: o.coin, at: o.side === 'long' ? lo : hi });
+      }
+    }
+    return { fills, drop };
+  }
+
   // 지금 라운드 정보(화면용): 라운드 번호, 이름, 남길 인원, 살아 있는 인원
   function roundInfo(s) {
     const c = s.cfg;
@@ -1292,6 +1581,8 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
     let coins = all.filter((k) => want.includes(k));
     if (!coins.length) { errors.push('코인을 하나 이상 골라 주세요'); coins = all.slice(); }
     const coin = (v, d) => (coins.includes(v) ? v : coins.includes(d) ? d : coins[0]);
+    const exec = o.exec === 'testnet' ? 'testnet' : 'paper';
+    if (exec === 'testnet' && env && env.execOk === false) errors.push('테스트넷 체결이 설정되지 않았어요(config.json의 exec)');
     const n = int(o.players, DEFAULTS.players, 2, 8, '선수 수');
     const capital = int(o.capital, DEFAULTS.capital, 1000, 10000000, '시작 자금');
     const rank = o.rank === 'equity' ? 'equity' : 'roi';
@@ -1324,8 +1615,8 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
       rounds.push(R); alive = R.keep;
     });
     if (!rounds.length) { errors.push('라운드를 하나 이상 만들어 주세요'); rounds.push(Object.assign({}, DEFAULTS.rounds[0], { keep: 1, hotCoin: coins[0], xCoin: coins[0], xLev: 500, xMin: 2 }, roundName({}, 0))); }
-    const settings = { type: 'survival', players: n, capital, rank, minTrades, vote, items, coins, rounds: rounds.map((R) => ({ min: R.min, keep: R.keep, lev: R.lev, hot: R.hot, hotCoin: R.hotCoin, x500: R.x500, xCoin: R.xCoin, xLev: R.xLev, xMin: R.xMin })) };
-    const opts = { type: 'survival', rounds, startCapital: capital, coins, rank, minTrades, vote, itemsAll: items, x2Coin: rounds[0].hotCoin, x500Coin: rounds[0].xCoin };
+    const settings = { type: 'survival', exec, players: n, capital, rank, minTrades, vote, items, coins, rounds: rounds.map((R) => ({ min: R.min, keep: R.keep, lev: R.lev, hot: R.hot, hotCoin: R.hotCoin, x500: R.x500, xCoin: R.xCoin, xLev: R.xLev, xMin: R.xMin })) };
+    const opts = { type: 'survival', exec, rounds, startCapital: capital, coins, rank, minTrades, vote, itemsAll: items, x2Coin: rounds[0].hotCoin, x500Coin: rounds[0].xCoin };
     return { ok: !errors.length, errors, settings, opts, players: n };
   }
 
@@ -1343,12 +1634,16 @@ tr.undone td{text-decoration:line-through;color:#8fa3b8}
       { k: '탈락 기준', v: (c.rank === 'roi' ? '라운드 끝 수익률 순이에요. 투표 보너스로 시작 자본이 달라도 같은 기준으로 봐요.' : '라운드 끝 평가자산 순이에요.') + (c.minTrades ? ' 라운드마다 최소 ' + c.minTrades + '번 진입해야 하고, 못 채우면 순위와 상관없이 아래로 가요.' : '') + ' 동점이면 그 라운드 최고 기록이 높은 선수가 남아요.' },
       { k: '라운드마다 새 출발', v: '살아남은 선수는 라운드마다 같은 시작 자본으로 다시 출발해요.' + (V.bonus ? ' 팬 투표 1위 보너스 ' + money(V.bonus) + '는 1라운드에만 붙어요.' : '') + ' 라운드가 끝나는 순간 열린 포지션은 그 시세로 정산해요.' },
       { k: '아이템', v: '팬 투표 ' + [V.bonus ? '1위 시작 자본 +' + money(V.bonus) : '', V.undo ? '2위 거래 취소권 ' + V.undo + '개' : '', V.ban ? '3위 코인 밴 ' + V.ban + '개' : ''].filter(Boolean).join(', ') + '.' + (I && (I.undo || I.ban) ? ' 모든 선수에게 ' + [I.undo ? '거래 취소권 ' + I.undo + '개' : '', I.ban ? '코인 밴 ' + I.ban + '개' : ''].filter(Boolean).join('·') + '.' : '') + ' 운영자는 경기 중에 핫마켓, 고배율 타임, 코인 밴, 시간 추가를 발동할 수 있고 모든 발동은 기록에 남아요.' },
-      RULES2[5], RULES2[6]
+      c.exec === 'testnet'
+        ? { k: '체결 방식', v: (c.execVenue || 'Aster') + ' 테스트넷 거래소에 실제 주문을 넣고, 거래소가 알려 준 체결가와 수량으로 기록해요. 평가와 청산은 그 테스트넷 시세로 봐요. 테스트넷 자금이라 실제 돈은 오가지 않아요.' }
+        : RULES2[5],
+      { k: '주문 종류', v: '시장가, 지정가, 익절·손절을 써요. 지정가는 지금 호가에서 바로 체결되지 않는 가격에만 걸리고, 그 가격에 거래가 닿으면 지정가로 체결돼요(메이커 수수료 ' + (c.makerRate * 100).toFixed(3) + '%, 시장가 ' + (c.feeRate * 100).toFixed(3) + '%). 진입 지정가는 증거금을 잡아 두고, 취소하면 바로 돌려받아요. 라운드가 끝나면 걸어 둔 주문은 모두 취소돼요. 포지션은 25%·50%·전부 단위로 나눠 닫을 수 있어요.' },
+      RULES2[6]
     ];
     return out;
   }
 
-  return { COINS, PRESETS, RULES, RULES2, MIN, DEFAULTS, createMatch, apply, replay, equity, standings, teamStandings, maxLev, liqPrice, upnl, pnlSplit, walk, trim, attachBook, roundInfo, normalizeOpts, roundName, rulesText };
+  return { VERSION: '0.5', COINS, PRESETS, RULES, RULES2, MIN, DEFAULTS, createMatch, apply, replay, equity, standings, teamStandings, maxLev, liqPrice, upnl, pnlSplit, held, walk, trim, attachBook, roundInfo, normalizeOpts, roundName, rulesText, tpslDue, ordersDue, precheck };
 });
 
 </script>
@@ -1569,6 +1864,7 @@ Object.assign(WHY, { locked: '코드를 너무 많이 틀렸어요. 5분 뒤 다
 const DEC = { BTC: 1, ETH: 2, SOL: 3, ASTER: 5 };
 const DCH = { BTC: 0, ETH: 1, SOL: 2, ASTER: 4 };
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+Object.assign(WHY, { venuekey: '그 좌석의 테스트넷 API 지갑이 등록되지 않았어요', cross: '지금 호가에서 바로 체결될 지정가예요', px: '지정가가 시세에서 너무 멀어요', orders: '대기 주문은 10개까지예요', noorder: '이미 없는 주문이에요', frac: '닫을 비율을 확인해 주세요', tp: '익절 가격 방향을 확인해 주세요', sl: '손절 가격 방향을 확인해 주세요', busy: '같은 포지션을 정리하는 중이에요', error: '서버에서 처리하지 못했어요' });
 Object.assign(WHY, { mult: '배수를 확인해 주세요', sec: '시간을 확인해 주세요', busy: '같은 아이템이 이미 진행 중이에요. 끝난 뒤 다시 눌러 주세요', item: '모르는 아이템이에요', settings: '경기 설정을 확인해 주세요', name: '이름을 적어 주세요', builtin: '기본 프리셋은 바꿀 수 없어요. 다른 이름으로 저장해 주세요' });
 const fmt = (x, d = 0) => Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const usd = (x) => (x <= -0.5 ? '−' : '') + '$' + fmt(x);
@@ -1610,7 +1906,7 @@ const code = () => (LIVE && (LIVE.code || sessionStorage.getItem('clash-code-' +
 function send(ev, okMsg) {
   fetch('/api/act', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code(), seat: LIVE.seat || null, ev }) })
     .then((r) => r.json())
-    .then((r) => { if (!r.ok) { toast(WHY[r.reason] || '처리하지 못했어요 (' + r.reason + ')'); if (r.reason === 'code') askCode(); } else if (okMsg) toast(okMsg); })
+    .then((r) => { if (!r.ok) { toast(r.reason === 'venue' && r.msg ? r.msg : WHY[r.reason] || '처리하지 못했어요 (' + r.reason + ')'); if (r.reason === 'code') askCode(); } else if (okMsg) toast(okMsg); })
     .catch(() => toast('서버에 닿지 않아요. 운영 노트북과 같은 네트워크인지 확인해 주세요'));
 }
 
@@ -2575,7 +2871,7 @@ function restore(d) {
 
 // ---- 0.3: 경기 설정 · 아이템 발동 · 선수 입장 (운영 화면) ----
 const secL = (v) => (v < 60 ? v + '초' : v % 60 ? Math.floor(v / 60) + '분 ' + (v % 60) + '초' : v / 60 + '분');
-const SPENV = () => ({ coins: G.coinsAll || CO(), x2Coin: 'ASTER', x500Coin: 'BTC' });
+const SPENV = () => ({ coins: G.coinsAll || CO(), x2Coin: 'ASTER', x500Coin: 'BTC', execOk: LIVE ? !!G.execInfo : false });
 const jpost = (url, body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
 function initSet() {
   G.i3 = G.i3 || {};
@@ -2585,7 +2881,7 @@ function initSet() {
   G.presets = G.presets || [{ name: '기본 생존전', builtin: true, settings: JSON.parse(JSON.stringify(G.set)) }];
 }
 function loadSettings() {
-  fetch('/api/settings').then((r) => r.json()).then((d) => { if (!d.ok) return; G.coinsAll = d.coins; G.set = d.current; G.presets = d.presets; G.keys.a3 = null; }).catch(() => {});
+  fetch('/api/settings').then((r) => r.json()).then((d) => { if (!d.ok) return; G.coinsAll = d.coins; G.set = d.current; G.presets = d.presets; G.execInfo = d.exec || null; G.keys.a3 = null; if (G.execInfo) { $('#ag4').hidden = false; buildVenue(); loadVenue(); } }).catch(() => {});
 }
 function loadSeats(rotate) {
   if (!LIVE) return;
@@ -2601,7 +2897,7 @@ function spCheck() {
   if (!r.ok) { el.className = 'hint warn'; el.textContent = r.errors.join(' · '); return r; }
   const flow = [r.players].concat(r.opts.rounds.map((R) => R.keep)).join(' → '), tot = r.opts.rounds.reduce((x, R) => x + R.min, 0);
   el.className = 'hint';
-  el.textContent = `${flow}명 · 라운드 시간 합계 ${tot}분 · ${r.settings.rank === 'roi' ? '수익률' : '평가자산'} 기준 탈락${r.settings.minTrades ? ` · 라운드마다 최소 ${r.settings.minTrades}번 진입` : ''} · ${r.opts.rounds.map((R) => R.ko.split(' · ')[1]).join(' → ')}`;
+  el.textContent = `${r.settings.exec === 'testnet' ? '테스트넷 주문 체결 · ' : '모의 체결 · '}${flow}명 · 라운드 시간 합계 ${tot}분 · ${r.settings.rank === 'roi' ? '수익률' : '평가자산'} 기준 탈락${r.settings.minTrades ? ` · 라운드마다 최소 ${r.settings.minTrades}번 진입` : ''} · ${r.opts.rounds.map((R) => R.ko.split(' · ')[1]).join(' → ')}`;
   return r;
 }
 function applySettings() {
@@ -2609,7 +2905,7 @@ function applySettings() {
   if (!r.ok) return toast('설정을 먼저 고쳐 주세요 · ' + r.errors[0]);
   if (LIVE) {
     jpost('/api/new', { code: code(), settings: G.set }).then((d) => {
-      if (d.ok) { G.set = d.current; toast('이 설정으로 새 경기를 열었어요. 모든 화면이 새 경기로 바뀌어요'); }
+      if (d.ok) { G.set = d.current; toast(d.warn ? '새 경기를 열었어요 · ' + d.warn : '이 설정으로 새 경기를 열었어요. 모든 화면이 새 경기로 바뀌어요'); if (G.execInfo) loadVenue(); }
       else if (d.reason === 'settings') toast(d.errors[0]);
       else { toast(WHY[d.reason] || '새 경기를 열지 못했어요 (' + d.reason + ')'); if (d.reason === 'code') askCode(); }
     }).catch(() => toast('서버에 닿지 않아요'));
@@ -2669,6 +2965,7 @@ ${LIVE ? `<div class="btns"><button type="button" id="cp-all">좌석 링크 전�
   h += `<div class="card wide"><h3>경기 설정 <small>생존전</small></h3>
 <div class="sp-pre"><select id="sp-pre" aria-label="프리셋">${(G.presets || []).map((x, i) => `<option value="${i}">${esc(x.name)}${x.builtin ? '' : ' · 저장한 것'}</option>`).join('')}</select><button type="button" id="sp-load">불러오기</button><input id="sp-name" maxlength="30" placeholder="새 프리셋 이름" aria-label="새 프리셋 이름"><button type="button" id="sp-save">지금 설정 저장</button><button type="button" id="sp-del">고른 프리셋 지우기</button></div>
 <div class="sp-g">
+<div class="f"><label for="sp-ex">체결 방식</label><select id="sp-ex" data-sp="exec"><option value="paper"${S0.exec !== 'testnet' ? ' selected' : ''}>실제 호가 모의 체결</option><option value="testnet"${S0.exec === 'testnet' ? ' selected' : ''}${LIVE && G.execInfo ? '' : ' disabled'}>${esc(G.execInfo ? G.execInfo.label : 'Aster 테스트넷')} 주문</option></select></div>
 <div class="f"><label for="sp-n">선수 수</label><input id="sp-n" data-sp="players" type="number" inputmode="numeric" min="2" max="8" value="${S0.players}"></div>
 <div class="f"><label for="sp-cap">시작 자금($)</label><input id="sp-cap" data-sp="capital" type="number" inputmode="numeric" min="1000" step="1000" value="${S0.capital}"></div>
 <div class="f"><label for="sp-rank">탈락 기준</label><select id="sp-rank" data-sp="rank"><option value="roi"${S0.rank === 'roi' ? ' selected' : ''}>수익률 (권장)</option><option value="equity"${S0.rank === 'equity' ? ' selected' : ''}>평가자산</option></select></div>
@@ -2732,6 +3029,57 @@ $('#ag3').addEventListener('click', (e) => {
   G.keys.a3 = b.dataset.show || b.id === 'sp-add' || b.dataset.spdel ? null : G.keys.a3;
 });
 
+// ---- 테스트넷 계정(운영 화면): 좌석별 API 지갑 등록, 계정 준비, 잔고·포지션 확인 ----
+function buildVenue() {
+  const el = $('#ag4'); if (!el || el.dataset.built) return;
+  el.dataset.built = '1';
+  el.innerHTML = `<div class="card wide"><h3>테스트넷 계정 <small>${esc(G.execInfo.label)} · 체결 방식을 '테스트넷 주문'으로 연 경기에서 써요</small></h3>
+<p class="hint">좌석마다 Aster 테스트넷(asterdex-testnet.com)에서 지갑을 연결하고 API 지갑(Pro API)을 만든 뒤, 그 API 지갑의 개인키를 여기에 넣어요. 키는 이 서버에만 남고 화면과 기록에는 주소 끝자리만 나와요. 테스트넷 자금만 넣고, 그 계정은 경기 전용으로 써 주세요. 경기 밖 포지션은 서버가 자동으로 정리해요.</p>
+<div class="scroll" id="vn-tab"><p class="hint">불러오는 중…</p></div>
+<div class="vn-reg"><select id="vn-seat" aria-label="좌석">${Array.from({ length: 8 }, (_, i) => `<option value="p${i + 1}">${i + 1}번 좌석</option>`).join('')}</select><input id="vn-key" type="password" autocomplete="off" spellcheck="false" placeholder="API 지갑 개인키 (0x로 시작하는 64자리)" aria-label="API 지갑 개인키"><input id="vn-signer" autocomplete="off" spellcheck="false" placeholder="API 지갑 주소 (선택, 확인용)" aria-label="API 지갑 주소"><input id="vn-user" autocomplete="off" spellcheck="false" placeholder="로그인 지갑 주소 (선택)" aria-label="로그인 지갑 주소"><button type="button" class="pri" id="vn-save">등록</button></div>
+<div class="btns"><button type="button" class="pri" id="vn-prep">등록한 좌석 모두 계정 준비</button><button type="button" id="vn-ref">새로 읽기</button><button type="button" id="vn-flat">테스트넷 포지션 모두 정리</button></div>
+<p class="hint" id="vn-info"></p></div>`;
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    if (b.id === 'vn-save') {
+      const key = $('#vn-key').value.trim();
+      if (!key) return toast('API 지갑 개인키를 넣어 주세요');
+      venuePost('/api/venue/keys', { seat: $('#vn-seat').value, key, signer: $('#vn-signer').value.trim() || undefined, user: $('#vn-user').value.trim() || undefined }, (d) => { $('#vn-key').value = ''; $('#vn-signer').value = ''; $('#vn-user').value = ''; toast($('#vn-seat').value.slice(1) + '번 좌석 API 지갑을 등록했어요 · ' + d.signer + ' · 이제 계정 준비를 눌러 주세요'); });
+    } else if (b.dataset.vrm) { if (window.confirm(b.dataset.vrm.slice(1) + '번 좌석 API 지갑을 지울까요?')) venuePost('/api/venue/keys', { seat: b.dataset.vrm, remove: true }, () => toast('지웠어요')); }
+    else if (b.dataset.vprep) venuePost('/api/venue/prepare', { seat: b.dataset.vprep }, () => toast(b.dataset.vprep.slice(1) + '번 좌석 계정을 준비했어요'));
+    else if (b.id === 'vn-prep') { b.disabled = true; venuePost('/api/venue/prepare', {}, (d) => toast('계정 준비 끝 · 한 방향 포지션, 교차 증거금, 레버리지를 맞췄어요'), () => { b.disabled = false; }); }
+    else if (b.id === 'vn-ref') loadVenue(true);
+    else if (b.id === 'vn-flat') { if (window.confirm('등록한 모든 좌석의 테스트넷 포지션을 시장가로 닫을까요?')) venuePost('/api/venue/flatten', {}, () => toast('테스트넷 포지션을 모두 정리했어요')); }
+  });
+}
+function venuePost(url, body, ok, always) {
+  jpost(url, Object.assign({ code: code() }, body)).then((d) => {
+    if (always) always();
+    if (d.status) { G.venue = d.status; renderVenue(); }
+    if (d.ok) { if (ok) ok(d); }
+    else if (d.reason === 'code') askCode();
+    else toast(d.err || d.msg || (d.errors && Object.entries(d.errors).map(([k, v]) => k.slice(1) + '번: ' + v).join(' · ')) || '처리하지 못했어요 (' + d.reason + ')');
+  }).catch(() => { if (always) always(); toast('서버에 닿지 않아요'); });
+}
+function loadVenue(loud) {
+  if (!LIVE || !G.execInfo || !code()) return;
+  jpost('/api/venue', { code: code() }).then((d) => { if (d.ok) { G.venue = d.status; renderVenue(); if (loud) toast('테스트넷 계정 상태를 새로 읽었어요'); } }).catch(() => {});
+}
+function renderVenue() {
+  const V = G.venue; if (!V || !$('#vn-tab')) return;
+  const s = G.s; const names = (id) => (s && s.players[id] ? s.players[id].name : '—');
+  const posTxt = (pos) => Object.entries(pos || {}).filter(([, q]) => Math.abs(q) > 1e-12).map(([c, q]) => `${c} ${q > 0 ? '+' : ''}${+q.toFixed(6)}`).join(' · ') || '없음';
+  const rows = Object.entries(V.seats).map(([k, x]) => `<tr><td class="num">${k.slice(1)}</td><td>${esc(names(k))}</td><td>${x.has ? `<code>${esc(x.signer)}</code>` : '<span class="hint">없음</span>'}</td><td class="num">${x.bal != null ? fmt(x.bal, 2) : '—'}</td><td>${x.has ? esc(posTxt(x.pos)) : '—'}</td><td>${!x.has ? '<span class="hint">등록 전</span>' : x.err ? `<span class="vn-bad">${esc(x.err)}</span>` : x.sync && x.sync.err ? `<span class="vn-bad">맞추기 실패 · ${esc(x.sync.err)}</span>` : x.ready ? '<span class="vn-ok">준비됨</span>' : '<span class="hint">계정 준비 필요</span>'}</td><td>${x.has ? `<div class="btns"><button type="button" data-vprep="${k}">준비</button><button type="button" data-vrm="${k}">지우기</button></div>` : ''}</td></tr>`).join('');
+  const h = `<table class="stack"><thead><tr><th class="num">좌석</th><th>선수</th><th>API 지갑</th><th class="num">잔고(USDT)</th><th>거래소 포지션</th><th>상태</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+  if ($('#vn-tab').dataset.h !== h) { $('#vn-tab').innerHTML = h; $('#vn-tab').dataset.h = h; }
+  const f = V.feed || {}; const mp = (V.main && V.main.prices) || {}; const tp = f.prices || {};
+  const dev = Object.keys(tp).filter((c) => tp[c] > 0 && mp[c] > 0).map((c) => `${c} ${pct(tp[c] / mp[c] - 1)}`).join(' · ');
+  const late = f.ages ? Object.entries(f.ages).filter(([, a]) => a > 3000).map(([c]) => c) : [];
+  const info = [`주소 ${V.rest}${V.testnet ? '' : ' (테스트넷 아님 · 막힘)'}`, `크기 비율 ${V.scale} · 거래소 레버리지 ${V.levCap}× 교차`, f.open ? `테스트넷 시세 ${late.length ? '늦음 ' + late.join(', ') : '정상'}${dev ? ' · 메인넷 대비 ' + dev : ''}` : '테스트넷 시세는 계정 준비나 테스트넷 경기 때 열려요', V.recommend ? `가장 작은 잔고 ${fmt(V.recommend.minBal, 0)} USDT 기준 추천 크기 비율 ${V.recommend.scale} (config.json의 exec.scale)` : '', `보낸 요청 ${V.sent} · 실패 ${V.fail}${V.lastErr ? ' · 마지막 오류: ' + V.lastErr : ''}`].filter(Boolean).join(' · ');
+  if ($('#vn-info').textContent !== info) $('#vn-info').textContent = info;
+}
+setInterval(() => { if (G.execInfo && LIVE && LIVE.role === 'admin' && !$('#v-admin').hidden) loadVenue(); }, 5000);
+
 // 실시간 연결 표시: 서버가 0.5초마다 보내는 호가가 늦게 오면 노란색, 5초 넘게 안 오면 빨간색
 function connTick() {
   const el = $('#conn');
@@ -2782,7 +3130,7 @@ function askCode() {
   box.className = 'login'; box.id = 'login';
   box.innerHTML = `<form><h3>${LIVE.role === 'player' ? '좌석 코드' : '운영 코드'}</h3><p>${LIVE.role === 'player' ? '운영팀이 보낸 좌석 코드예요. 입장 링크로 들어왔다면 자동으로 들어가요.' : '서버를 켤 때 화면과 data/codes.txt에 나온 운영 코드예요.'}</p><input id="lcode" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="코드"><button class="pri" type="submit">들어가기</button></form>`;
   document.body.appendChild(box);
-  box.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); sessionStorage.setItem('clash-code-' + LIVE.role + (LIVE.seat || ''), $('#lcode').value.trim()); box.remove(); toast('코드를 넣었어요. 틀리면 주문할 때 다시 물어봐요'); if (LIVE.role === 'admin') loadSeats(); });
+  box.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); sessionStorage.setItem('clash-code-' + LIVE.role + (LIVE.seat || ''), $('#lcode').value.trim()); box.remove(); toast('코드를 넣었어요. 틀리면 주문할 때 다시 물어봐요'); if (LIVE.role === 'admin') { loadSeats(); loadVenue(); } });
   $('#lcode').focus();
 }
 function startLive() {

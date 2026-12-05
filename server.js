@@ -1,16 +1,20 @@
 #!/usr/bin/env node
-/* Onchain Clash 현장용 경기 서버 · 0.3 (2026-12-05)
-   운영 노트북 한 대에서 실행: node server.js            (Node 22 이상, 설치할 것 없음)
-   - 거래소 공개 시세·호가를 받아 경기 엔진(engine.js)에 250ms마다 넣고, 모든 화면에 같은 기록을 흘려 준다(SSE).
-   - 선수 주문은 서버가 그 순간 호가를 붙여 체결한다. 화면이 보낸 호가·시간은 받지 않는다.
+/* Onchain Clash 현장용 경기 서버 · 0.5 (2026-12-05)
+   운영 노트북 한 대 또는 클라우드 샌드박스에서 실행: node server.js   (Node 22 이상, 설치할 것 없음)
+   - 거래소 공개 시세·호가·체결을 받아 경기 엔진(engine.js)에 250ms마다 넣고, 모든 화면에 같은 기록을 흘려 준다(SSE).
    - 모든 입력은 data/match-*.jsonl 에 한 줄씩 남는다. 서버가 꺼졌다 켜져도 그 기록으로 그대로 이어 간다.
-   - 주문·지갑·API 키·자금은 다루지 않는다(페이퍼 경기).
-   옵션: --venue aster|variational|sim|<config의 venues 이름>  --port 8080  --bots(빈 좌석 봇, 리허설)
+   - 체결 방식은 경기마다 고른다:
+       paper   실제 거래소 호가로 모의 체결(주문·키·자금 없음). 화면이 보낸 가격·시간은 받지 않고 서버가 그 순간 호가를 붙인다.
+       testnet Aster 테스트넷에 좌석별 API 지갑으로 실제 주문을 넣고, 거래소가 알려 준 체결가·수량을 기록한다.
+               키는 운영 화면에서 등록하면 서버(data/venue-keys.json)에만 남는다. 테스트넷 자금이라 실제 돈은 오가지 않는다.
+   옵션: --venue aster|variational|sim|<config의 venues 이름>  --port 8080  --bots(빈 좌석 봇, 모의 체결 리허설)
          --record data/feed.jsonl(Aster 원본 녹화)  --replay data/feed.jsonl [--loop](녹화 재생)
-         --follow http://주서버:8080(예비 노트북: 기록만 따라 받기)  --resume 파일(예비 기록으로 이어서 주서버 되기)  --list(그 거래소 종목 이름 보기)
-         --online(인터넷에 열 때: 긴 코드, 프록시 뒤 접속자 주소로 잠금)  상태 확인: GET /api/health
-   0.3: 운영 화면 '경기 설정'(라운드·탈락 기준·최소 진입·투표·아이템, 프리셋), 경기 중 운영자 아이템,
-        좌석 링크(코드 포함)·코드 재발급·접속 표시. 기록 시각은 한국 시각. */
+         --follow http://주서버:8080(예비: 기록만 따라 받기)  --resume 파일  --list(종목 이름 보기)
+         --online(인터넷에 열 때: 긴 코드, 프록시 뒤 접속자 주소로 잠금)  --fresh(지난 경기 이어 가지 않기)
+         --exec-rest URL --exec-feed 이름(테스트넷 주소·시세 바꾸기, 시험용)  상태 확인: GET /api/health
+   0.3: 운영 화면 '경기 설정', 경기 중 운영자 아이템, 좌석 링크·코드 재발급·접속 표시.
+   0.5: 선수 거래 화면(/player/N), 지정가·익절·손절·부분 청산, 경기별 체결 방식(모의/테스트넷), 테스트넷 계정 관리,
+        차트 봉(경기 거래소·Binance·Hyperliquid), 체결 목록·펀딩·24시간 시세. 예전 선수 화면은 /player/N?classic=1 */
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -20,6 +24,8 @@ const os = require('os');
 const E = require('./engine.js');
 const S = require('./sim.js');
 const { makeFeed } = require('./feeds.js');
+const { makeStore, makeKlines } = require('./candles.js');
+const { makeExec } = require('./exec.js');
 
 // ---------- 설정 ----------
 const ARGS = {};
@@ -41,33 +47,39 @@ const COINS = Object.keys(V.symbols);
 const log = (...a) => console.log(new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 19), ...a);
 try { fs.writeFileSync(path.join(DATA, 'server.pid'), String(process.pid)); } catch (e) {}
 
+// 테스트넷 체결 설정(config.json의 exec). 시세는 exec.feed 이름의 venues 항목을 쓴다.
+const XC = CFG.exec ? Object.assign({}, CFG.exec) : null;
+if (XC && ARGS['exec-rest']) XC.rest = String(ARGS['exec-rest']);
+if (XC && ARGS['exec-feed']) XC.feed = String(ARGS['exec-feed']);
+if (XC && ARGS['exec-scale']) XC.scale = +ARGS['exec-scale'];
+const EXEC_FEED_ID = XC ? XC.feed || 'asterTestnet' : null;
+if (XC && !CFG.venues[EXEC_FEED_ID]) { console.error('exec.feed가 venues에 없어요: ' + EXEC_FEED_ID); process.exit(1); }
+
 // ---------- 코드(운영·심판·좌석) ----------
-function loadCodes() {
-  const f = path.join(DATA, 'codes.json');
-  if (fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, 'utf8'));
-  // 현장 LAN은 외우기 쉬운 숫자, 인터넷에 여는 --online 은 긴 영문·숫자 코드
-  const ABC = 'abcdefghjkmnpqrstuvwxyz23456789';
-  const pin = (n) => (ARGS.online ? Array.from({ length: n + 4 }, () => ABC[crypto.randomInt(ABC.length)]).join('') : String(crypto.randomInt(10 ** (n - 1), 10 ** n)));
-  const c = { admin: pin(6), referee: pin(6), seats: {} };
-  for (let i = 1; i <= 8; i++) c.seats['p' + i] = pin(4);
-  saveCodes(c);
-  return c;
-}
 function newPin(n) {
   const ABC = 'abcdefghjkmnpqrstuvwxyz23456789';
   return ARGS.online ? Array.from({ length: n + 4 }, () => ABC[crypto.randomInt(ABC.length)]).join('') : String(crypto.randomInt(10 ** (n - 1), 10 ** n));
 }
 function saveCodes(c) {
-  fs.writeFileSync(path.join(DATA, 'codes.json'), JSON.stringify(c, null, 2));
-  fs.writeFileSync(path.join(DATA, 'codes.txt'), `운영 코드 ${c.admin}\n심판 코드 ${c.referee}\n` + Object.entries(c.seats).map(([k, v]) => `${k.slice(1)}번 좌석 ${v}`).join('\n') + '\n');
+  fs.writeFileSync(path.join(DATA, 'codes.json'), JSON.stringify(c, null, 2), { mode: 0o600 });
+  fs.writeFileSync(path.join(DATA, 'codes.txt'), `운영 코드 ${c.admin}\n심판 코드 ${c.referee}\n` + Object.entries(c.seats).map(([k, v]) => `${k.slice(1)}번 좌석 ${v}`).join('\n') + '\n', { mode: 0o600 });
+}
+function loadCodes() {
+  const f = path.join(DATA, 'codes.json');
+  if (fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, 'utf8'));
+  // 현장 LAN은 외우기 쉬운 숫자, 인터넷에 여는 --online 은 긴 영문·숫자 코드
+  const c = { admin: newPin(6), referee: newPin(6), seats: {} };
+  for (let i = 1; i <= 8; i++) c.seats['p' + i] = newPin(4);
+  saveCodes(c);
+  return c;
 }
 
 // ---------- 예비 노트북: 주서버 기록을 따라 받기만 ----------
 if (ARGS.follow) {
   const url = new URL('/api/stream', ARGS.follow);
-  let file = null; let opened = 0;
+  let file = null;
   const connect = () => {
-    http.get(url, (res) => {
+    (url.protocol === 'https:' ? require('https') : http).get(url, (res) => {
       log('[예비] 주서버에 붙었어요 · ' + ARGS.follow);
       let buf = '';
       res.setEncoding('utf8');
@@ -82,8 +94,7 @@ if (ARGS.follow) {
             const d = JSON.parse(da[1]);
             file = path.join(DATA, `mirror-${d.id}.jsonl`);
             fs.writeFileSync(file, JSON.stringify({ opts: d.opts, id: d.id }) + '\n' + d.log.map((x) => JSON.stringify(x)).join('\n') + (d.log.length ? '\n' : ''));
-            opened = d.log.length;
-            log(`[예비] 경기 ${d.id} 기록 ${opened}건 받음 → ${file}`);
+            log(`[예비] 경기 ${d.id} 기록 ${d.log.length}건 받음 → ${file}`);
           } else if (ev[1] === 'evs' && file) {
             const evs = JSON.parse(da[1]);
             if (evs.length) fs.appendFileSync(file, evs.map((x) => JSON.stringify(x)).join('\n') + '\n');
@@ -114,8 +125,28 @@ const CODES = loadCodes();
 // 운영 화면에서 바꾼 선수 이름(경기 전에만)은 data/names.json 에 남아 다음 경기에도 쓴다
 const NAMES_FILE = path.join(DATA, 'names.json');
 if (fs.existsSync(NAMES_FILE)) { try { CFG.match.players = JSON.parse(fs.readFileSync(NAMES_FILE, 'utf8')); } catch (e) {} }
+
+// ---------- 시세(거래소마다 하나씩, 필요할 때 연다) ----------
+const feeds = {}; const stores = {}; const klines = {};
+const tseen = {}; const tAt = {};
+function feedFor(id) {
+  if (feeds[id]) return feeds[id];
+  const v = CFG.venues[id];
+  const main = id === VENUE_ID;
+  const f = makeFeed(v, { log, record: main && ARGS.record ? path.resolve(ARGS.record) : null, replay: main && ARGS.replay ? path.resolve(ARGS.replay) : null, loop: !!ARGS.loop });
+  feeds[id] = f;
+  stores[id] = makeStore(Object.keys(v.symbols));
+  klines[id] = makeKlines({ venue: v.type === 'binance' && v.rest && !(main && ARGS.replay) ? v : null, store: stores[id], chart: CFG.chart });
+  tseen[id] = {}; tAt[id] = {};
+  f.start();
+  if (!main) log(`[시세] ${v.label} 시세를 열었어요`);
+  return f;
+}
+const mainFeed = feedFor(VENUE_ID);
+const exec = XC ? makeExec(XC, { log, dataDir: DATA, allowMainnet: !!ARGS['allow-mainnet-exec'] }) : null;
+
 // 경기 설정(생존전): 운영 화면에서 정한 값은 data/settings.json, 저장한 프리셋은 data/presets.json
-const ENV = { coins: Object.keys(V.symbols), x2Coin: CFG.match.x2Coin, x500Coin: CFG.match.x500Coin };
+const ENV = { coins: COINS, x2Coin: CFG.match.x2Coin, x500Coin: CFG.match.x500Coin, execOk: !!exec };
 const SET_FILE = path.join(DATA, 'settings.json');
 const PRESET_FILE = path.join(DATA, 'presets.json');
 const BASE_SET = Object.assign({}, E.DEFAULTS, { capital: CFG.match.capital || E.DEFAULTS.capital }, CFG.match.settings || {});
@@ -123,13 +154,13 @@ let CUR = E.normalizeOpts(BASE_SET, ENV).settings;
 if (fs.existsSync(SET_FILE)) { try { const r = E.normalizeOpts(JSON.parse(fs.readFileSync(SET_FILE, 'utf8')), ENV); if (r.ok) CUR = r.settings; } catch (e) {} }
 const readPresets = () => { try { return JSON.parse(fs.readFileSync(PRESET_FILE, 'utf8')); } catch (e) { return []; } };
 const builtinPresets = () => (CFG.presets || []).map((x) => ({ name: x.name, builtin: true, settings: E.normalizeOpts(x.settings, ENV).settings }));
-const feed = makeFeed(V, { log, record: ARGS.record ? path.resolve(ARGS.record) : null, replay: ARGS.replay ? path.resolve(ARGS.replay) : null, loop: !!ARGS.loop });
-const levels = (coin, side) => feed.levels(coin, side);
 
 // ---------- 경기 ----------
-let M = null; // { id, opts, s, file, bots }
+let M = null; // { id, opts, s, file, bots, feedId, feed, exec }
 let pending = []; // 이번 묶음에 화면으로 보낼 이벤트
 let lastFt = 0;
+const F = () => (M ? M.feed : mainFeed);
+const levels = (coin, side) => F().levels(coin, side);
 
 function apply(ev) {
   const r = E.apply(M.s, ev);
@@ -141,14 +172,25 @@ function matchOpts(type, capital) {
   const pr = E.PRESETS[type] || E.PRESETS.survival;
   const names = CFG.match.players || [];
   const sv = type === 'survival' ? E.normalizeOpts(Object.assign({}, CUR, capital ? { capital } : {}), ENV) : null;
+  const tn = !!(sv && sv.opts.exec === 'testnet' && exec);
+  const fid = tn ? EXEC_FEED_ID : VENUE_ID;
+  const vv = CFG.venues[fid]; const feed = feedFor(fid);
   const players = Array.from({ length: sv ? sv.players : pr.n }, (_, i) => {
     const nm = names[i] || ['선수 ' + (i + 1), 'Player ' + (i + 1)];
     return { id: 'p' + (i + 1), name: nm[0], en: nm[1] || nm[0], team: type === 'allstar' ? (CFG.match.teams || [['불장', 'Bulls'], ['곰장', 'Bears'], ['횡보', 'Crabs'], ['펌핑', 'Pumps']])[i >> 1][0] : null, role: type === 'duel' ? (i ? '크리에이터' : '챌린저') : '' };
   });
+  const coins = Object.keys(vv.symbols);
   const prices = {};
-  for (const c of COINS) { const m = feed.mark(c); if (m > 0) prices[c] = m; }
-  const o = { type, players, prices, coins: COINS, startCapital: capital || CFG.match.capital || 100000, feeRate: V.feeRate != null ? V.feeRate : 0.0002, x2Coin: CFG.match.x2Coin, x500Coin: CFG.match.x500Coin, venue: V.label, ft0: Date.now() };
-  if (sv) { Object.assign(o, sv.opts, { players, prices, feeRate: o.feeRate, venue: o.venue, ft0: o.ft0 }); for (const k of Object.keys(prices)) if (!o.coins.includes(k)) delete prices[k]; }
+  for (const c of coins) { const m = feed.mark(c); if (m > 0) prices[c] = m; }
+  const fee = vv.feeRate != null ? vv.feeRate : 0.0002;
+  const o = { type, players, prices, coins, startCapital: capital || CFG.match.capital || 100000, feeRate: fee, makerRate: vv.makerRate != null ? vv.makerRate : fee / 2, x2Coin: CFG.match.x2Coin, x500Coin: CFG.match.x500Coin, venue: vv.label, feedId: fid, ft0: Date.now() };
+  if (sv) {
+    Object.assign(o, sv.opts, { players, prices, feeRate: o.feeRate, makerRate: o.makerRate, venue: o.venue, feedId: fid, ft0: o.ft0 });
+    o.coins = sv.opts.coins.filter((c) => coins.includes(c));
+    o.exec = tn ? 'testnet' : 'paper';
+    o.execVenue = tn ? exec.label : null;
+    for (const k of Object.keys(prices)) if (!o.coins.includes(k)) delete prices[k];
+  }
   return o;
 }
 
@@ -159,9 +201,11 @@ function newMatch(type, capital) {
   const file = path.join(DATA, `match-${id}.jsonl`);
   fs.writeFileSync(file, JSON.stringify({ opts, id }) + '\n');
   fs.writeFileSync(path.join(DATA, 'current.json'), JSON.stringify({ file }));
-  M = { id, opts, s: E.createMatch(opts), file, bots: ARGS.bots ? S.bots(id % 100000, E.createMatch(opts).order) : null };
+  const fid = opts.feedId || VENUE_ID;
+  limSeen.clear(); limHit.clear();
+  M = { id, opts, s: E.createMatch(opts), file, feedId: fid, feed: feedFor(fid), exec: opts.exec === 'testnet', bots: ARGS.bots && opts.exec !== 'testnet' ? S.bots(id % 100000, E.createMatch(opts).order) : null };
   lastFt = Math.max(lastFt, opts.ft0);
-  log(`[경기] 새 경기 ${E.PRESETS[type] ? E.PRESETS[type].ko : type} · ${opts.players.length}명 · ${V.label}`);
+  log(`[경기] 새 경기 ${E.PRESETS[type] ? E.PRESETS[type].ko : type} · ${opts.players.length}명 · ${opts.venue}${M.exec ? ' · 테스트넷 체결' : ' · 모의 체결'}`);
   hello();
 }
 
@@ -173,28 +217,200 @@ function resume(file) {
   let n = 0;
   for (const ev of lines) { const r = E.apply(s, ev); if (!r.ok) { log(`[복구] ${n}번째 기록에서 멈춤(${ev.type}: ${r.reason}) · 그 앞까지 이어 가요`); break; } n++; }
   const out = file.includes('match-') ? file : path.join(DATA, `match-${head.id}.jsonl`);
-  if (out !== file) fs.writeFileSync(out, JSON.stringify(head) + '\n' + lines.slice(0, n).map((x) => JSON.stringify(x)).join('\n') + (n ? '\n' : ''));
+  if (out !== file || n < lines.length) fs.writeFileSync(out, JSON.stringify(head) + '\n' + lines.slice(0, n).map((x) => JSON.stringify(x)).join('\n') + (n ? '\n' : ''));
   fs.writeFileSync(path.join(DATA, 'current.json'), JSON.stringify({ file: out }));
-  M = { id: head.id, opts: head.opts, s, file: out, bots: ARGS.bots ? S.bots(head.id % 100000, s.order) : null };
+  const fid = head.opts.feedId && CFG.venues[head.opts.feedId] ? head.opts.feedId : VENUE_ID;
+  const tn = head.opts.exec === 'testnet';
+  if (tn && !exec) log('[복구] 테스트넷 체결 경기인데 config.json에 exec가 없어요. 주문은 막히고 기록은 그대로 보여 줘요');
+  M = { id: head.id, opts: head.opts, s, file: out, feedId: fid, feed: feedFor(fid), exec: tn, bots: ARGS.bots && !tn ? S.bots(head.id % 100000, s.order) : null };
   lastFt = Math.max(lastFt, s.ft || 0);
-  if (s.status === 'running') { E.apply(s, { type: 'pause', why: 'feed' }) .ok && fs.appendFileSync(out, JSON.stringify({ type: 'pause', why: 'feed' }) + '\n'); }
+  if (s.status === 'running') { if (E.apply(s, { type: 'pause', why: 'feed' }).ok) fs.appendFileSync(out, JSON.stringify({ type: 'pause', why: 'feed' }) + '\n'); }
   log(`[복구] 경기 ${head.id} 기록 ${n}건으로 이어 가요 · 상태 ${s.status}${s.status === 'paused' ? ' (운영 화면에서 재개를 눌러요)' : ''}`);
+}
+
+// ---------- 테스트넷 체결 ----------
+const pend = new Map(); // 진행 중인 거래소 작업(같은 익절·손절·지정가를 두 번 보내지 않게) → 다시 해도 되는 시각
+const busyNow = (k) => { const t = pend.get(k); return t != null && (t === 0 || Date.now() < t); };
+const venueFail = (e) => ({ ok: false, reason: e && e.code === 'nokey' ? 'venuekey' : 'venue', msg: e && e.message });
+
+// 시장가 진입: 엔진 검사 → 거래소 주문 → 거래소 체결값으로 기록
+function venueOrder(ev) {
+  const pre = E.precheck(M.s, ev);
+  if (!pre.ok) return Promise.resolve(pre);
+  if (!exec.has(ev.pid)) return Promise.resolve({ ok: false, reason: 'venuekey' });
+  return exec.lock(ev.pid, async () => {
+    const pre2 = E.precheck(M.s, ev);
+    if (!pre2.ok) return pre2;
+    const lv = M.feed.levels(ev.coin, ev.side === 'long' ? 'asks' : 'bids');
+    const ref = lv && lv[0] ? lv[0][0] : M.feed.mark(ev.coin);
+    if (!(ref > 0)) return { ok: false, reason: 'book' };
+    // 명목금액이 넘지 않게 0.3% 여유를 두고 수량을 정한다
+    const qty = (pre2.margin * pre2.lev) / (ref * 1.003);
+    let r;
+    try { r = await exec.market(ev.pid, ev.coin, ev.side, qty, false); } catch (e) { log(`[테스트넷] ${ev.pid} ${ev.coin} 진입 실패 · ${e.message}`); return venueFail(e); }
+    const full = { type: 'order', pid: ev.pid, coin: ev.coin, side: ev.side, margin: pre2.margin, lev: pre2.lev, t: M.s.t, x: { px: r.px, qty: r.qty, id: r.id } };
+    const a = apply(full);
+    if (!a.ok) { log(`[테스트넷] 거래소는 체결됐지만 경기 기록이 거절했어요(${a.reason}) · 맞추기로 되돌려요`); return a; }
+    log(`[테스트넷] ${ev.pid} ${ev.coin} ${ev.side} ${pre2.lev}x 체결 ${r.px} × ${r.venueQty}`);
+    flush();
+    return { ok: true, fill: { px: r.px, qty: r.qty, id: r.id } };
+  });
+}
+
+// 닫기(선수·익절·손절): 거래소에 줄이기 전용 시장가 → 거래소 체결값으로 기록
+function venueClose(pid, coin, frac, why) {
+  const key = pid + '|' + coin;
+  if (busyNow(key)) return Promise.resolve({ ok: false, reason: 'busy' });
+  if (!exec.has(pid)) return Promise.resolve({ ok: false, reason: 'venuekey' });
+  pend.set(key, 0);
+  let failed = false;
+  return exec.lock(pid, async () => {
+    const pre = E.precheck(M.s, { type: 'close', pid, coin, frac });
+    if (!pre.ok) return pre;
+    const ps = M.s.players[pid].pos[coin];
+    const fullClose = !(frac > 0 && frac < 0.999);
+    let qty = fullClose ? ps.qty : ps.qty * frac;
+    if (fullClose) { const xp = Math.abs(exec.pos(pid)[coin] || 0) / exec.scale; if (xp > 0 && Math.abs(xp - ps.qty) / ps.qty < 0.01) qty = xp; }
+    let r;
+    try { r = await exec.market(pid, coin, ps.side === 'long' ? 'short' : 'long', qty, true); } catch (e) { failed = true; log(`[테스트넷] ${pid} ${coin} ${why ? (why === 'tp' ? '익절' : '손절') : '닫기'} 실패 · ${e.message}`); return venueFail(e); }
+    const ev = { type: 'close', pid, coin, t: M.s.t, x: { px: r.px, qty: r.qty, id: r.id } };
+    if (!fullClose) ev.frac = frac;
+    if (why) ev.why = why;
+    const a = apply(ev);
+    if (!a.ok) { log(`[테스트넷] 닫기 체결은 됐지만 경기 기록이 거절했어요(${a.reason}) · 맞추기로 맞춰요`); return a; }
+    flush();
+    return { ok: true, fill: { px: r.px, qty: r.qty, id: r.id } };
+  }).finally(() => { if (failed) pend.set(key, Date.now() + 2000); else pend.delete(key); });
+}
+
+// 지정가가 닿았을 때(테스트넷): 그 순간 거래소에 시장가로 넣고 실제 체결값으로 lfill
+function venueLimitFill(d) {
+  const key = 'L' + d.oid;
+  if (busyNow(key) || !exec.has(d.pid)) return;
+  pend.set(key, 0);
+  let failed = false;
+  exec.lock(d.pid, async () => {
+    const p = M.s.players[d.pid]; const o = p && p.orders.find((x) => x.oid === d.oid);
+    if (!o || M.s.status !== 'running') return;
+    const ps = p.pos[o.coin];
+    const qty = o.reduce ? Math.min(o.qty, ps ? ps.qty : 0) : o.qty;
+    if (!(qty > 0)) return;
+    let r;
+    try { r = await exec.market(d.pid, o.coin, o.side, qty, !!o.reduce); } catch (e) { failed = true; log(`[테스트넷] ${d.pid} 지정가 ${o.coin} 체결 실패 · ${e.message}`); return; }
+    const a = apply({ type: 'lfill', pid: d.pid, oid: o.oid, t: M.s.t, x: { px: r.px, qty: r.qty, id: r.id } });
+    if (!a.ok) log(`[테스트넷] 지정가 체결 기록 거절(${a.reason}) · 맞추기로 맞춰요`);
+    flush();
+  }).catch(() => { failed = true; }).finally(() => { if (failed) pend.set(key, Date.now() + 2000); else pend.delete(key); });
+}
+
+// 맞추기: 엔진이 먼저 바뀐 것(강제청산·라운드 정산·취소권·새 경기)을 거래소 포지션에 옮긴다.
+// 테스트넷 경기에 있는 좌석은 엔진 포지션, 나머지는 0이 목표. 좌석 작업이 진행 중이면 건너뛴다.
+const rec = {};
+let recAt = 0;
+function reconcile() {
+  if (!exec || !M) return;
+  const now = Date.now();
+  if (now - recAt < 1000) return;
+  recAt = now;
+  for (let i = 1; i <= 8; i++) {
+    const k = 'p' + i;
+    if (!exec.has(k)) continue;
+    const st = rec[k] || (rec[k] = { next: 0, fails: 0, refreshAt: 0, err: null });
+    if (now < st.next) continue;
+    const every = M.exec ? 5000 : 15000;
+    const job = exec.tryLock(k, async () => {
+      if (Date.now() - st.refreshAt > every) { await exec.refresh(k); st.refreshAt = Date.now(); }
+      const p = M.exec ? M.s.players[k] : null;
+      for (const c of exec.coins) {
+        const ps = p && p.pos[c];
+        await exec.align(k, c, ps ? ps.qty * (ps.side === 'long' ? 1 : -1) : 0);
+      }
+      st.fails = 0; st.err = null;
+    });
+    if (job) job.catch((e) => {
+      st.fails++; st.err = e.message; st.next = Date.now() + Math.min(30000, 1000 * 2 ** Math.min(st.fails, 5));
+      st.refreshAt = 0;
+      if (st.fails <= 2 || st.fails % 10 === 0) log(`[테스트넷] ${i}번 좌석 맞추기 실패(${st.fails}번째) · ${e.message}`);
+    });
+  }
+}
+
+// ---------- 지정가 체결 확인 ----------
+// 주문마다 '걸린 뒤 들어온 체결'만 본다(걸기 전 체결로 채워지는 일이 없게). 체결 목록이 없는 거래소는 마크 가격.
+const limSeen = new Map(); const limHit = new Map();
+function limRange(o) {
+  const f = M.feed;
+  if (limHit.has(o.oid)) { const at = limHit.get(o.oid); return { lo: at, hi: at }; }
+  if (!f.trades || !f.lastSeq) return null;
+  if (!limSeen.has(o.oid)) { limSeen.set(o.oid, f.lastSeq(o.coin)); return { none: true }; }
+  const tr = f.trades(o.coin, limSeen.get(o.oid));
+  if (!tr.length) return f.lastSeq(o.coin) ? { none: true } : null;
+  limSeen.set(o.oid, tr[tr.length - 1].i);
+  let lo = Infinity; let hi = -Infinity;
+  for (const t of tr) { if (t.p < lo) lo = t.p; if (t.p > hi) hi = t.p; }
+  // 한 번 닿은 주문은 체결될 때까지 닿은 것으로 둔다(테스트넷 주문이 실패해 다시 할 때)
+  if (o.side === 'long' ? lo <= o.px : hi >= o.px) limHit.set(o.oid, o.side === 'long' ? lo : hi);
+  return { lo, hi };
+}
+function limPlaced(pid, coin) {
+  const p = M.s.players[pid]; const o = p && p.orders[p.orders.length - 1];
+  if (o && o.coin === coin && M.feed.lastSeq) limSeen.set(o.oid, M.feed.lastSeq(coin));
 }
 
 // ---------- 250ms 시계 ----------
 let lastT = Date.now();
+let tradeBuf = {};
+function feedTrades() {
+  // 열린 모든 시세: 체결로 1초 봉을 만들고, 체결이 뜸하면 마크 가격으로 이어 간다
+  const now = Date.now();
+  for (const id of Object.keys(feeds)) {
+    const f = feeds[id]; const st = stores[id];
+    for (const c of Object.keys(CFG.venues[id].symbols)) {
+      const tr = f.trades ? f.trades(c, tseen[id][c] || 0) : [];
+      if (tr.length) {
+        tseen[id][c] = tr[tr.length - 1].i; tAt[id][c] = now;
+        for (const x of tr) st.add(c, x.p, x.q, x.t);
+        if (M && M.feedId === id) (tradeBuf[c] = tradeBuf[c] || []).push(...tr.map((x) => [x.p, +x.q.toPrecision(6), x.m ? 1 : 0, x.t]));
+      } else if (!tAt[id][c] || now - tAt[id][c] > 2000) {
+        const m = f.mark(c);
+        if (m > 0 && f.age(c) < 5000) st.add(c, m, 0, now);
+      }
+    }
+  }
+}
 function loop() {
   const t = Date.now(); const dt = Math.min(2000, t - lastT); lastT = t;
+  feedTrades();
   if (!M) return;
-  const s = M.s;
+  const s = M.s; const feed = M.feed;
+  const cs = s.cfg.coins;
   const ages = feed.ages();
-  const worst = Math.max(...COINS.map((c) => ages[c]));
+  const worst = Math.max(...cs.map((c) => (ages[c] != null ? ages[c] : 99999)));
   if (s.status === 'running' && worst > 10000) { apply({ type: 'pause', why: 'feed' }); log('[시세] 10초 넘게 안 들어와 경기 시계를 멈췄어요'); }
   if (s.status === 'running' || s.status === 'setup' || s.status === 'break') {
     const px = {};
-    for (const c of COINS) if (ages[c] <= 3000) { const m = feed.mark(c); if (m > 0) px[c] = m; }
+    for (const c of cs) if (ages[c] <= 3000) { const m = feed.mark(c); if (m > 0) px[c] = m; }
     lastFt = Math.max(lastFt + 1, t);
     if (Object.keys(px).length || s.status === 'running') apply({ type: 'tick', t: s.status === 'running' ? s.t + dt : s.t, px, ft: lastFt });
+  }
+  if (s.status === 'running') {
+    // 익절·손절: 닿으면 시장가로 닫는다
+    for (const d of E.tpslDue(s)) {
+      if (M.exec) { venueClose(d.pid, d.coin, 1, d.why); continue; }
+      if (ages[d.coin] > 3000) continue;
+      const ev = { type: 'close', pid: d.pid, coin: d.coin, why: d.why, t: s.t };
+      E.attachBook(s, ev, levels);
+      const r = apply(ev);
+      if (r.ok) log(`[${d.why === 'tp' ? '익절' : '손절'}] ${d.pid} ${d.coin}`);
+    }
+    // 지정가: 맞지 않게 된 주문은 거두고, 가격이 닿은 주문은 체결
+    const due = E.ordersDue(s, limRange);
+    for (const d of due.drop) apply({ type: 'cancel', pid: d.pid, oid: d.oid, why: d.why });
+    for (const d of due.fills) {
+      if (M.exec) { venueLimitFill(d); continue; }
+      const r = apply({ type: 'lfill', pid: d.pid, oid: d.oid, at: d.at });
+      if (r.ok) log(`[지정가] ${d.pid} ${d.coin} 체결`);
+    }
   }
   if (M.bots && M.s.status === 'running') {
     for (const a of S.decide(E, M.s, M.bots)) {
@@ -204,7 +420,9 @@ function loop() {
       apply(a);
     }
   }
+  reconcile();
   flush();
+  if (Object.keys(tradeBuf).length) { const b = tradeBuf; tradeBuf = {}; for (const c of clients) sse(c, 'trades', b); }
 }
 
 // ---------- 화면으로 흘려 보내기(SSE) ----------
@@ -212,32 +430,44 @@ const clients = new Set();
 const seatConns = {}; // 좌석별 열린 화면 수(접속 표시용, 코드 없음)
 const lastAct = {}; // 좌석별 마지막 입력 시각
 function presence() { const o = {}; for (let i = 1; i <= 8; i++) { const k = 'p' + i; o[k] = { n: seatConns[k] || 0, ago: lastAct[k] ? Math.round((Date.now() - lastAct[k]) / 1000) : null }; } return o; }
-setInterval(() => { if (clients.size) { const pr = presence(); for (const c of clients) sse(c, 'presence', pr); } }, 2000);
 function sse(res, event, data) { try { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); } catch (e) {} }
 function flush() { if (!pending.length) return; const evs = pending; pending = []; for (const c of clients) sse(c, 'evs', evs); }
-function hello(res) { const d = { id: M.id, opts: M.opts, log: M.s.log, venue: V.label }; if (res) sse(res, 'hello', d); else for (const c of clients) sse(c, 'hello', d); }
-function bookSnap() { const o = {}; for (const c of COINS) o[c] = { asks: (feed.levels(c, 'asks') || []).slice(0, 10), bids: (feed.levels(c, 'bids') || []).slice(0, 10) }; return o; }
-setInterval(() => { if (clients.size) { const b = bookSnap(); for (const c of clients) sse(c, 'book', b); } }, 500);
-setInterval(() => { const f = { age: feed.ages(), venue: V.label, info: feed.info ? feed.info() : null }; for (const c of clients) sse(c, 'feed', f); }, 1000);
+function hello(res) {
+  const d = { id: M.id, opts: M.opts, log: M.s.log, venue: M.opts.venue || V.label, exec: M.exec ? { label: exec ? exec.label : 'Aster 테스트넷', scale: exec ? exec.scale : 1 } : null, server: E.VERSION };
+  if (res) sse(res, 'hello', d); else for (const c of clients) sse(c, 'hello', d);
+}
+const coinsNow = () => (M ? M.s.cfg.coins : COINS);
+function bookSnap() { const o = {}; const f = F(); for (const c of coinsNow()) o[c] = { asks: (f.levels(c, 'asks') || []).slice(0, 15), bids: (f.levels(c, 'bids') || []).slice(0, 15) }; return o; }
+function mktSnap() {
+  const o = {}; const f = F();
+  for (const c of coinsNow()) { const m = f.market ? f.market(c) : null; o[c] = Object.assign({ mark: f.mark(c) }, m || {}); }
+  return o;
+}
+function recentTrades() { const o = {}; const f = F(); if (!f.trades) return o; for (const c of coinsNow()) o[c] = f.trades(c).slice(-40).map((x) => [x.p, +x.q.toPrecision(6), x.m ? 1 : 0, x.t]); return o; }
+setInterval(() => { if (clients.size) { const pr = presence(); for (const c of clients) sse(c, 'presence', pr); } }, 2000);
+setInterval(() => { if (clients.size) { const b = bookSnap(); for (const c of clients) sse(c, 'book', b); } }, 250);
+setInterval(() => { if (clients.size) { const m = mktSnap(); for (const c of clients) sse(c, 'mkt', m); } }, 1000);
+setInterval(() => { const f = F(); const d = { age: f.ages(), venue: M ? M.opts.venue : V.label, info: f.info ? f.info() : null }; for (const c of clients) sse(c, 'feed', d); }, 1000);
 
 // ---------- 누가 무엇을 할 수 있나 ----------
-const PLAYER_EV = new Set(['order', 'close', 'undo', 'ban']);
-const ADMIN_EV = new Set(['config', 'toggle', 'x2coin', 'x500coin', 'capital', 'grant', 'vote', 'start', 'pause', 'resume', 'next', 'end', 'abort', 'x2', 'item', 'order', 'close', 'undo', 'ban']);
-const KEYS = ['type', 'pid', 'coin', 'side', 'margin', 'lev', 'target', 'ranks', 'item', 'n', 'ev', 'on', 'minutes', 'baseLev', 'amount', 'kind', 'mult', 'sec'];
+const PLAYER_EV = new Set(['order', 'close', 'limit', 'cancel', 'tpsl', 'undo', 'ban']);
+const ADMIN_EV = new Set(['config', 'toggle', 'x2coin', 'x500coin', 'capital', 'grant', 'vote', 'start', 'pause', 'resume', 'next', 'end', 'abort', 'x2', 'item', 'order', 'close', 'limit', 'cancel', 'tpsl', 'undo', 'ban']);
+const KEYS = ['type', 'pid', 'coin', 'side', 'margin', 'lev', 'target', 'ranks', 'item', 'n', 'ev', 'on', 'minutes', 'baseLev', 'amount', 'kind', 'mult', 'sec', 'frac', 'tp', 'sl', 'px', 'reduce', 'oid'];
 function clean(ev) {
   const o = {};
-  for (const k of KEYS) if (ev[k] != null) o[k] = ev[k];
-  for (const k of ['margin', 'lev', 'n', 'minutes', 'baseLev', 'amount', 'mult', 'sec']) if (o[k] != null) o[k] = Number(o[k]);
+  for (const k of KEYS) if (ev[k] != null && ev[k] !== '') o[k] = ev[k];
+  for (const k of ['margin', 'lev', 'n', 'minutes', 'baseLev', 'amount', 'mult', 'sec', 'frac', 'tp', 'sl', 'px']) if (o[k] != null) { o[k] = Number(o[k]); if (!isFinite(o[k])) delete o[k]; }
   if (o.ranks) o.ranks = Array.isArray(o.ranks) ? o.ranks.slice(0, 3).map(String) : [];
   for (const k of ['type', 'pid', 'coin', 'side', 'target', 'item', 'ev', 'kind']) if (o[k] != null) o[k] = String(o[k]).slice(0, 24);
   if (o.on != null) o.on = !!o.on;
+  if (o.reduce != null) o.reduce = !!o.reduce;
+  if (o.oid != null) o.oid = o.oid === 'all' ? 'all' : Number(o.oid);
   return o;
 }
 // 코드를 5분 안에 20번 넘게 틀린 주소는 5분 동안 막는다
 const misses = {};
-// 접속한 사람의 주소. 클라우드에서는 앞단 프록시(Vercel·Caddy·Render)가 모든 요청을 대신 보내서
-// 소켓 주소가 전부 같아요. 그대로 쓰면 누가 코드를 20번 틀리는 순간 모두가 잠기니, --online 에서는
-// 프록시가 붙여 주는 진짜 주소를 쓰고, 그 값이 없으면 잠금을 걸지 않아요(온라인 코드는 8~10자라 대입이 안 돼요).
+// 접속한 사람의 주소. 클라우드에서는 앞단 프록시가 모든 요청을 대신 보내서 소켓 주소가 전부 같아요.
+// --online 에서는 프록시가 붙여 주는 진짜 주소를 쓰고, 그 값이 없으면 잠금을 걸지 않아요(온라인 코드는 8~10자라 대입이 안 돼요).
 function clientIp(req) {
   const peer = req.socket.remoteAddress || '';
   if (!ARGS.online) return peer;
@@ -258,7 +488,7 @@ function who(code, seat, ip) {
 const bucket = {};
 function tooFast(key) { const t = Date.now(); const b = (bucket[key] = (bucket[key] || []).filter((x) => t - x < 1000)); b.push(t); return b.length > 8; }
 
-function act(body, ip) {
+async function act(body, ip) {
   if (!M) return { ok: false, reason: 'status' };
   const w = who(body.code, body.seat, ip);
   if (!w) return { ok: false, reason: 'code' };
@@ -267,26 +497,49 @@ function act(body, ip) {
   if (w.role === 'player') { if (!PLAYER_EV.has(ev.type)) return { ok: false, reason: 'role' }; ev.pid = w.pid; if (M.bots && M.bots.b[w.pid]) M.bots.b[w.pid].human = true; }
   else if (!ADMIN_EV.has(ev.type)) return { ok: false, reason: 'role' };
   if (tooFast(w.pid || 'admin')) return { ok: false, reason: 'slow' };
-  if (ev.type === 'order' || ev.type === 'close') {
-    if (!COINS.includes(ev.coin)) return { ok: false, reason: 'coin' };
-    if (feed.age(ev.coin) > 3000) return { ok: false, reason: 'stale' };
-    E.attachBook(M.s, ev, levels);
-    if (!ev.ob && (ev.type === 'order' || M.s.players[ev.pid] && M.s.players[ev.pid].pos[ev.coin])) return { ok: false, reason: 'book' };
+  const cs = M.s.cfg.coins;
+  if (ev.type === 'order' || ev.type === 'close' || ev.type === 'limit') {
+    if (!cs.includes(ev.coin)) return { ok: false, reason: 'coin' };
+    if (M.feed.age(ev.coin) > 3000) return { ok: false, reason: 'stale' };
   }
-  const r = apply(ev);
+  // 주문과 같이 보낸 익절·손절은 체결 뒤에 따로 건다
+  const tp = ev.type === 'order' ? ev.tp : null; const sl = ev.type === 'order' ? ev.sl : null;
+  if (ev.type === 'order') { delete ev.tp; delete ev.sl; }
+  let r;
+  if (M.exec && (ev.type === 'order' || ev.type === 'close')) {
+    if (!exec) return { ok: false, reason: 'venue', msg: '이 서버에는 테스트넷 체결 설정이 없어요' };
+    r = ev.type === 'order' ? await venueOrder(ev) : await venueClose(ev.pid, ev.coin, ev.frac != null ? ev.frac : 1, null);
+  } else {
+    if (ev.type === 'order' || ev.type === 'close') {
+      E.attachBook(M.s, ev, levels);
+      if (!ev.ob && (ev.type === 'order' || (M.s.players[ev.pid] && M.s.players[ev.pid].pos[ev.coin]))) return { ok: false, reason: 'book' };
+    }
+    if (ev.type === 'limit') E.attachBook(M.s, ev, levels);
+    if (ev.type === 'close') delete ev.why;
+    ev.t = M.s.t;
+    r = apply(ev);
+    if (r.ok && ev.type === 'limit') limPlaced(ev.pid, ev.coin);
+  }
+  if (r.ok && (tp || sl)) {
+    const t2 = apply({ type: 'tpsl', pid: ev.pid, coin: ev.coin, tp: tp || null, sl: sl || null });
+    if (!t2.ok) r = Object.assign({}, r, { warn: t2.reason });
+  }
   if (r.ok && w.role === 'player') lastAct[w.pid] = Date.now();
-  if (r.ok) { log(`[입력] ${w.role === 'admin' ? '운영' : ev.pid} ${ev.type}${ev.kind ? ' ' + ev.kind : ''}${ev.coin ? ' ' + ev.coin : ''}${ev.side ? ' ' + ev.side : ''}${ev.lev ? ' ' + ev.lev + 'x' : ''}`); flush(); }
-  return r;
+  if (r.ok) { log(`[입력] ${w.role === 'admin' ? '운영' : ev.pid} ${ev.type}${ev.kind ? ' ' + ev.kind : ''}${ev.coin ? ' ' + ev.coin : ''}${ev.side ? ' ' + ev.side : ''}${ev.lev ? ' ' + ev.lev + 'x' : ''}${ev.px ? ' @' + ev.px : ''}`); flush(); }
+  return { ok: r.ok, reason: r.reason, msg: r.msg, warn: r.warn, fill: r.fill };
 }
 
 // ---------- 페이지 ----------
 const APP = fs.readFileSync(path.join(__dirname, 'public', 'app.html'), 'utf8');
+const TERM_FILE = path.join(__dirname, 'public', 'terminal.html');
+const TERM = fs.existsSync(TERM_FILE) ? fs.readFileSync(TERM_FILE, 'utf8') : null;
 const ALL = ['admin', 'player', 'broadcast-ko', 'broadcast-en', 'referee', 'rules'];
-function page(live) {
-  const tag = `<script>window.CLASH_LIVE=${JSON.stringify(Object.assign({ venue: V.label, bots: !!ARGS.bots }, live)).replace(/</g, '\\u003c')}</script>`;
-  const i = APP.indexOf('<script>');
-  return APP.slice(0, i) + tag + APP.slice(i);
+function inject(html, live) {
+  const tag = `<script>window.CLASH_LIVE=${JSON.stringify(Object.assign({ venue: M ? M.opts.venue : V.label, bots: !!ARGS.bots }, live)).replace(/</g, '\\u003c')}</script>`;
+  const i = html.indexOf('<script>');
+  return html.slice(0, i) + tag + html.slice(i);
 }
+const page = (live) => inject(APP, live);
 function index(req) {
   const ips = Object.values(os.networkInterfaces()).flat().filter((x) => x && x.family === 'IPv4' && !x.internal).map((x) => x.address);
   // 클라우드에서는 접속한 주소(https) 그대로, 현장에서는 이 노트북의 LAN 주소로 링크를 보여 줘요
@@ -296,13 +549,37 @@ function index(req) {
   const base = host && !local && /^[a-z0-9.-]+(:\d{1,5})?$/i.test(host) ? `${proto}://${host}` : `http://${ips[0] || 'localhost'}:${PORT}`;
   const where = ARGS.online ? '인터넷에 열려 있어요. 운영·좌석 코드는 필요한 사람에게만 따로 보내 주세요.' : '같은 와이파이·LAN에서만 열어요.';
   const row = (h, t, n) => `<li><a href="${h}">${t}</a> <code>${base}${h}</code>${n ? ' · ' + n : ''}</li>`;
-  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Onchain Clash 경기 서버</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:32px auto;padding:0 16px}code{font-size:13px;background:#eef2f6;padding:2px 6px;border-radius:5px}li{margin:6px 0}</style><h1>Onchain Clash 경기 서버</h1><p>시세: ${V.label}${ARGS.replay ? ' (녹화 재생)' : ''}${ARGS.bots ? ' · 빈 좌석은 봇' : ''}. ${where}</p><h2>운영·심판</h2><ul>${row('/admin', '운영 화면', '운영 코드 필요')}${row('/referee', '심판석')}</ul><h2>방송(OBS 브라우저 소스 1920×1080)</h2><ul>${row('/broadcast/ko?obs=1', '방송 KO')}${row('/broadcast/en?obs=1', '방송 EN')}</ul><h2>선수 좌석</h2><ul>${Array.from({ length: 8 }, (_, i) => row('/player/' + (i + 1), (i + 1) + '번 좌석', '좌석 코드 필요')).join('')}</ul>`;
+  const mode = M ? (M.exec ? `${exec ? exec.label : '테스트넷'} 주문 체결` : '실제 호가 모의 체결') : '';
+  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Onchain Clash 경기 서버</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:32px auto;padding:0 16px}code{font-size:13px;background:#eef2f6;padding:2px 6px;border-radius:5px}li{margin:6px 0}</style><h1>Onchain Clash 경기 서버</h1><p>시세: ${M ? M.opts.venue : V.label}${ARGS.replay ? ' (녹화 재생)' : ''}${mode ? ' · ' + mode : ''}${ARGS.bots ? ' · 빈 좌석은 봇' : ''}. ${where}</p><h2>운영·심판</h2><ul>${row('/admin', '운영 화면', '운영 코드 필요')}${row('/referee', '심판석')}</ul><h2>방송(OBS 브라우저 소스 1920×1080)</h2><ul>${row('/broadcast/ko?obs=1', '방송 KO')}${row('/broadcast/en?obs=1', '방송 EN')}</ul><h2>선수 거래 화면</h2><ul>${Array.from({ length: 8 }, (_, i) => row('/player/' + (i + 1), (i + 1) + '번 좌석', '좌석 코드 필요')).join('')}</ul>`;
 }
 
-const server = http.createServer((req, res) => {
+function readBody(req, max) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.on('data', (c) => { body += c; if (body.length > max) { reject(new Error('big')); req.destroy(); } });
+    req.on('end', () => { try { resolve(JSON.parse(body || '{}')); } catch (e) { reject(e); } });
+    req.on('error', reject);
+  });
+}
+
+function venueStatus() {
+  const st = exec.status();
+  for (const [k, r] of Object.entries(rec)) if (st.seats[k]) st.seats[k].sync = { fails: r.fails, err: r.err };
+  const fid = EXEC_FEED_ID; const f = feeds[fid];
+  st.feed = { id: fid, label: CFG.venues[fid].label, open: !!f, prices: f ? Object.fromEntries(Object.keys(CFG.venues[fid].symbols).map((c) => [c, f.mark(c) || 0])) : null, ages: f ? f.ages() : null };
+  st.main = { label: V.label, prices: Object.fromEntries(COINS.map((c) => [c, mainFeed.mark(c) || 0])) };
+  // 크기 비율 추천: 잔고의 절반으로 가장 큰 라운드 명목금액을 받칠 수 있게
+  const maxLev = Math.max(...CUR.rounds.map((R) => Math.max(R.lev, R.x500 ? R.xLev : 0)));
+  const bals = Object.values(st.seats).filter((x) => x.has && x.bal > 0).map((x) => x.bal);
+  st.recommend = bals.length ? { minBal: Math.min(...bals), capital: CUR.capital, maxLev, scale: Math.min(1, +((Math.min(...bals) * st.levCap * 0.5) / (CUR.capital * maxLev)).toPrecision(2)) } : null;
+  st.match = M ? { exec: M.exec, status: M.s.status } : null;
+  return st;
+}
+
+const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   const html = (s) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(s); };
-  const json = (o, code) => { res.writeHead(code || 200, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+  const json = (o, code) => { res.writeHead(code || 200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
   const p = u.pathname;
   if (p === '/') return html(index(req));
   if (p === '/admin') return html(page({ role: 'admin', views: ALL }));
@@ -310,92 +587,124 @@ const server = http.createServer((req, res) => {
   let m = /^\/broadcast\/(ko|en)$/.exec(p);
   if (m) return html(page({ role: 'broadcast', views: ['broadcast-' + m[1]], obs: u.searchParams.get('obs') === '1' }));
   m = /^\/player\/([1-8])$/.exec(p);
-  if (m) return html(page({ role: 'player', seat: 'p' + m[1], views: ['player', 'rules'] }));
+  if (m) {
+    if (TERM && u.searchParams.get('classic') !== '1') return html(inject(TERM, { role: 'player', seat: 'p' + m[1], chart: CFG.chart || null }));
+    return html(page({ role: 'player', seat: 'p' + m[1], views: ['player', 'rules'] }));
+  }
   if (p === '/api/stream') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
     res.write('retry: 1500\n\n');
     clients.add(res);
     const seat = /^p[1-8]$/.test(u.searchParams.get('seat') || '') ? u.searchParams.get('seat') : null;
     if (seat) seatConns[seat] = (seatConns[seat] || 0) + 1;
-    if (M) { hello(res); sse(res, 'book', bookSnap()); sse(res, 'presence', presence()); }
+    if (M) { hello(res); sse(res, 'book', bookSnap()); sse(res, 'mkt', mktSnap()); sse(res, 'trades', recentTrades()); sse(res, 'presence', presence()); }
     req.on('close', () => { clients.delete(res); if (seat) seatConns[seat] = Math.max(0, (seatConns[seat] || 1) - 1); });
     return;
   }
+  if (p === '/api/klines' && req.method === 'GET') {
+    // 차트 봉: src = venue(경기 거래소) | binance | hyperliquid, tf = 초(1·5·15·60·300·900·3600·14400)
+    const coin = String(u.searchParams.get('coin') || '');
+    if (!coinsNow().includes(coin)) return json({ ok: false, reason: 'coin' }, 400);
+    const src = String(u.searchParams.get('src') || 'venue');
+    const id = M ? M.feedId : VENUE_ID;
+    try { return json(await klines[id].get(src === 'venue' ? 'venue' : src, coin, +u.searchParams.get('tf') || 60, +u.searchParams.get('limit') || 300)); }
+    catch (e) { return json({ ok: false, reason: 'error', note: e.message }); }
+  }
   if (p === '/api/settings' && req.method === 'GET') {
     // 경기 설정과 프리셋(비밀값 없음)
-    return json({ ok: true, current: CUR, presets: builtinPresets().concat(readPresets()), coins: COINS, defaults: E.normalizeOpts(BASE_SET, ENV).settings });
+    return json({ ok: true, current: CUR, presets: builtinPresets().concat(readPresets()), coins: COINS, defaults: E.normalizeOpts(BASE_SET, ENV).settings, exec: exec ? { label: exec.label, scale: exec.scale } : null });
   }
   if (p === '/api/health') {
-    // 상태 확인용(코드·선수 정보 없음): 시세 지연, 경기 상태, 보고 있는 화면 수
-    const ages = feed.ages();
-    return json({ ok: true, venue: V.label, feedOk: COINS.every((c) => ages[c] <= 3000), feedAgeMs: ages, match: M ? { id: M.id, status: M.s.status, round: M.s.round } : null, viewers: clients.size, upSec: Math.round(process.uptime()) });
+    // 상태 확인용(코드·선수 정보 없음): 시세 지연, 경기 상태, 보고 있는 화면 수, 체결 방식
+    const f = F(); const ages = f.ages();
+    const xs = exec ? exec.status() : null;
+    return json({ ok: true, version: E.VERSION, venue: M ? M.opts.venue : V.label, feedOk: coinsNow().every((c) => ages[c] <= 3000), feedAgeMs: ages, match: M ? { id: M.id, status: M.s.status, round: M.s.round, exec: M.exec ? 'testnet' : 'paper' } : null, exec: xs ? { label: xs.label, testnet: xs.testnet, seatsWithKeys: Object.values(xs.seats).filter((x) => x.has).length, sent: xs.sent, fail: xs.fail } : null, viewers: clients.size, upSec: Math.round(process.uptime()) });
   }
-  if (req.method === 'POST' && (p === '/api/act' || p === '/api/new' || p === '/api/names' || p === '/api/presets' || p === '/api/seats')) {
+  const POSTS = ['/api/act', '/api/new', '/api/names', '/api/presets', '/api/seats', '/api/venue', '/api/venue/keys', '/api/venue/prepare', '/api/venue/flatten'];
+  if (req.method === 'POST' && POSTS.includes(p)) {
     const ip = clientIp(req);
-    let body = '';
-    req.on('data', (c) => { body += c; if (body.length > 20000) req.destroy(); });
-    req.on('end', () => {
-      let b = {};
-      try { b = JSON.parse(body || '{}'); } catch (e) { return json({ ok: false, reason: 'json' }, 400); }
-      if (p === '/api/act') return json(act(b, ip));
-      const w = who(b.code, null, ip);
-      if (w && w.role === 'locked') return json({ ok: false, reason: 'locked' });
-      if (!w || w.role !== 'admin') return json({ ok: false, reason: 'code' });
-      if (p === '/api/names') {
-        if (!M || M.s.status !== 'setup') return json({ ok: false, reason: 'started' });
-        const list = (Array.isArray(b.names) ? b.names : []).slice(0, 8).map((x) => [String((x && x[0]) || '').trim().slice(0, 16), String((x && x[1]) || '').trim().slice(0, 16)]);
-        if (!list.length || list.some((x) => !x[0])) return json({ ok: false, reason: 'amount' });
-        const all = (CFG.match.players || []).slice();
-        list.forEach((x, i) => { all[i] = [x[0], x[1] || x[0]]; });
-        CFG.match.players = all;
-        fs.writeFileSync(NAMES_FILE, JSON.stringify(all, null, 2));
-        newMatch(M.s.cfg.type, M.s.cfg.startCapital);
-        return json({ ok: true });
+    let b;
+    try { b = await readBody(req, 20000); } catch (e) { return json({ ok: false, reason: 'json' }, 400); }
+    if (p === '/api/act') { try { return json(await act(b, ip)); } catch (e) { log('[오류] 주문 처리 · ' + e.message); return json({ ok: false, reason: 'error' }); } }
+    const w = who(b.code, null, ip);
+    if (w && w.role === 'locked') return json({ ok: false, reason: 'locked' });
+    if (!w || w.role !== 'admin') return json({ ok: false, reason: 'code' });
+    if (p.startsWith('/api/venue')) {
+      if (!exec) return json({ ok: false, reason: 'noexec', msg: 'config.json에 exec(테스트넷 체결) 설정이 없어요' });
+      if (p === '/api/venue') { feedFor(EXEC_FEED_ID); return json({ ok: true, status: venueStatus() }); }
+      if (p === '/api/venue/keys') {
+        const k = String(b.seat || '');
+        if (b.remove) { exec.removeKey(k); return json({ ok: true, status: venueStatus() }); }
+        const r = exec.setKey(k, { key: String(b.key || ''), signer: b.signer ? String(b.signer).trim() : null, user: b.user ? String(b.user).trim() : null });
+        return json(Object.assign(r, { status: venueStatus() }));
       }
-      if (p === '/api/seats') {
-        // 좌석 코드 보기·새로 발급(운영 코드 필요). 바꾸면 그 좌석의 예전 코드는 바로 막혀요.
-        if (b.rotate) {
-          const k = String(b.rotate);
-          if (!/^p[1-8]$/.test(k)) return json({ ok: false, reason: 'player' });
-          CODES.seats[k] = newPin(4); saveCodes(CODES);
-          log(`[코드] ${k.slice(1)}번 좌석 코드를 새로 발급했어요`);
-        }
-        return json({ ok: true, seats: CODES.seats, referee: CODES.referee });
+      if (p === '/api/venue/prepare') {
+        feedFor(EXEC_FEED_ID);
+        const seats = b.seat ? [String(b.seat)] : Array.from({ length: 8 }, (_, i) => 'p' + (i + 1)).filter((k) => exec.has(k));
+        const errs = {};
+        await Promise.all(seats.map((k) => exec.prepare(k).catch((e) => { errs[k] = e.message; })));
+        return json({ ok: !Object.keys(errs).length, errors: errs, status: venueStatus() });
       }
-      if (p === '/api/presets') {
-        const name = String(b.name || '').trim().slice(0, 30);
-        if (!name) return json({ ok: false, reason: 'name' });
-        if (builtinPresets().some((x) => x.name === name)) return json({ ok: false, reason: 'builtin' });
-        let list = readPresets().filter((x) => x.name !== name);
-        if (!b.remove) {
-          const r = E.normalizeOpts(b.settings, ENV);
-          if (!r.ok) return json({ ok: false, reason: 'settings', errors: r.errors });
-          list.push({ name, settings: r.settings });
-          list = list.slice(-20);
-        }
-        fs.writeFileSync(PRESET_FILE, JSON.stringify(list, null, 2));
-        return json({ ok: true, presets: builtinPresets().concat(list) });
+      if (p === '/api/venue/flatten') {
+        if (M && M.exec && (M.s.status === 'running' || M.s.status === 'paused')) return json({ ok: false, reason: 'running', msg: '테스트넷 경기가 진행 중이에요. 경기를 끝내거나 중단한 뒤 정리해 주세요' });
+        const errs = {};
+        await Promise.all(Array.from({ length: 8 }, (_, i) => 'p' + (i + 1)).filter((k) => exec.has(k)).map((k) => exec.lock(k, async () => { await exec.refresh(k); for (const c of exec.coins) await exec.align(k, c, 0); }).catch((e) => { errs[k] = e.message; })));
+        return json({ ok: !Object.keys(errs).length, errors: errs, status: venueStatus() });
       }
-      if (b.settings) {
-        // 운영 화면 '경기 설정'으로 새 생존전 열기
+    }
+    if (p === '/api/names') {
+      if (!M || M.s.status !== 'setup') return json({ ok: false, reason: 'started' });
+      const list = (Array.isArray(b.names) ? b.names : []).slice(0, 8).map((x) => [String((x && x[0]) || '').trim().slice(0, 16), String((x && x[1]) || '').trim().slice(0, 16)]);
+      if (!list.length || list.some((x) => !x[0])) return json({ ok: false, reason: 'amount' });
+      const all = (CFG.match.players || []).slice();
+      list.forEach((x, i) => { all[i] = [x[0], x[1] || x[0]]; });
+      CFG.match.players = all;
+      fs.writeFileSync(NAMES_FILE, JSON.stringify(all, null, 2));
+      newMatch(M.s.cfg.type, M.s.cfg.startCapital);
+      return json({ ok: true });
+    }
+    if (p === '/api/seats') {
+      // 좌석 코드 보기·새로 발급(운영 코드 필요). 바꾸면 그 좌석의 예전 코드는 바로 막혀요.
+      if (b.rotate) {
+        const k = String(b.rotate);
+        if (!/^p[1-8]$/.test(k)) return json({ ok: false, reason: 'player' });
+        CODES.seats[k] = newPin(4); saveCodes(CODES);
+        log(`[코드] ${k.slice(1)}번 좌석 코드를 새로 발급했어요`);
+      }
+      return json({ ok: true, seats: CODES.seats, referee: CODES.referee });
+    }
+    if (p === '/api/presets') {
+      const name = String(b.name || '').trim().slice(0, 30);
+      if (!name) return json({ ok: false, reason: 'name' });
+      if (builtinPresets().some((x) => x.name === name)) return json({ ok: false, reason: 'builtin' });
+      let list = readPresets().filter((x) => x.name !== name);
+      if (!b.remove) {
         const r = E.normalizeOpts(b.settings, ENV);
         if (!r.ok) return json({ ok: false, reason: 'settings', errors: r.errors });
-        CUR = r.settings;
-        fs.writeFileSync(SET_FILE, JSON.stringify(CUR, null, 2));
-        newMatch('survival', null);
-        return json({ ok: true, current: CUR });
+        list.push({ name, settings: r.settings });
+        list = list.slice(-20);
       }
-      if (!E.PRESETS[b.type]) return json({ ok: false, reason: 'type' });
-      newMatch(b.type, Math.max(1000, Math.min(10000000, +b.capital || 0)) || null);
-      return json({ ok: true });
-    });
-    return;
+      fs.writeFileSync(PRESET_FILE, JSON.stringify(list, null, 2));
+      return json({ ok: true, presets: builtinPresets().concat(list) });
+    }
+    if (b.settings) {
+      // 운영 화면 '경기 설정'으로 새 생존전 열기
+      const r = E.normalizeOpts(b.settings, ENV);
+      if (!r.ok) return json({ ok: false, reason: 'settings', errors: r.errors });
+      CUR = r.settings;
+      fs.writeFileSync(SET_FILE, JSON.stringify(CUR, null, 2));
+      newMatch('survival', null);
+      const missing = CUR.exec === 'testnet' ? Array.from({ length: CUR.players }, (_, i) => 'p' + (i + 1)).filter((k) => !exec.has(k)).map((k) => k.slice(1)) : [];
+      return json({ ok: true, current: CUR, warn: missing.length ? '테스트넷 API 지갑이 없는 좌석: ' + missing.join(', ') + '번. 이 좌석은 주문할 수 없어요' : null });
+    }
+    if (!E.PRESETS[b.type]) return json({ ok: false, reason: 'type' });
+    newMatch(b.type, Math.max(1000, Math.min(10000000, +b.capital || 0)) || null);
+    return json({ ok: true });
   }
   res.writeHead(404); res.end('not found');
 });
 
 // ---------- 시작 ----------
-feed.start();
 if (ARGS.resume) resume(path.resolve(ARGS.resume));
 else {
   const cur = path.join(DATA, 'current.json');
@@ -403,15 +712,16 @@ else {
 }
 setInterval(loop, 250);
 server.listen(PORT, () => {
-  log(`Onchain Clash 경기 서버 · http://localhost:${PORT} · 시세 ${V.label}${ARGS.replay ? ' (녹화 재생)' : ''}`);
+  log(`Onchain Clash 경기 서버 ${E.VERSION} · http://localhost:${PORT} · 시세 ${V.label}${ARGS.replay ? ' (녹화 재생)' : ''}${exec ? ' · 테스트넷 체결 준비됨(' + exec.label + ')' : ''}`);
   log(`운영 코드 ${CODES.admin} · 좌석 코드는 ${path.join(DATA, 'codes.txt')}`);
   // 시세가 모든 코인에 들어오면 첫 경기를 연다(지난 경기를 이어 가는 중이면 그대로)
   if (!M) {
     const t0 = Date.now(); let warned = false;
     const wait = setInterval(() => {
-      if (COINS.every((c) => feed.mark(c) > 0)) { clearInterval(wait); const ty = CFG.match.type || 'survival'; newMatch(ty, ty === 'survival' ? null : CFG.match.capital); return; }
-      if (!warned && Date.now() - t0 > 15000) { warned = true; log('[시세] 15초째 시세가 안 들어온 코인: ' + COINS.filter((c) => !(feed.mark(c) > 0)).join(', ') + ' · 인터넷 연결과 config.json의 symbols 이름을 확인해 주세요(--list로 이름 보기)'); }
+      if (COINS.every((c) => mainFeed.mark(c) > 0)) { clearInterval(wait); const ty = CFG.match.type || 'survival'; newMatch(ty, ty === 'survival' ? null : CFG.match.capital); return; }
+      if (!warned && Date.now() - t0 > 15000) { warned = true; log('[시세] 15초째 시세가 안 들어온 코인: ' + COINS.filter((c) => !(mainFeed.mark(c) > 0)).join(', ') + ' · 인터넷 연결과 config.json의 symbols 이름을 확인해 주세요(--list로 이름 보기)'); }
     }, 300);
   }
 });
-process.on('SIGINT', () => { log('끝내요 · 기록은 ' + (M ? M.file : DATA) + ' 에 남아 있어요'); feed.stop(); process.exit(0); });
+process.on('SIGINT', () => { log('끝내요 · 기록은 ' + (M ? M.file : DATA) + ' 에 남아 있어요'); for (const f of Object.values(feeds)) { try { f.stop(); } catch (e) {} } process.exit(0); });
+process.on('SIGTERM', () => process.emit('SIGINT'));

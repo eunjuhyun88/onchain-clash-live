@@ -1,8 +1,11 @@
-/* Onchain Clash 현장용 시세 어댑터 · 0.2 (2026-12-05)
+/* Onchain Clash 현장용 시세 어댑터 · 0.5 (2026-12-05)
    거래소마다 받는 방식이 달라도 경기 서버에는 같은 모양으로 넘긴다:
      mark(coin)          → 평가·청산에 쓰는 가격(마크 가격, 없으면 호가 가운데)
      levels(coin, side)  → 'asks' | 'bids' 호가 [[가격, 수량], ...] 좋은 가격부터
      age(coin)           → 마지막으로 새 호가가 들어온 지 몇 ms
+     trades(coin, after) → 체결 목록 [{ i, p, q, m(매수자가 메이커=매도 체결), t }] (after 번호 뒤의 것만)
+     range(coin)         → 지난번에 부른 뒤 체결가 최저·최고 { lo, hi } (지정가 체결 확인용, 부르면 비운다)
+     market(coin)        → { last, idx, fund: { r, T }, d24: { pct, hi, lo, vol, qv } } 시장 정보
    지원: binance(Aster 공개 웹소켓, Bullet처럼 같은 형식인 곳), variational(크기별 견적), ccxt(선택 설치), sim(연습), replay(녹화 재생).
    주문·키·자금은 다루지 않는다. 공개 시세만 읽는다. */
 'use strict';
@@ -40,14 +43,27 @@ function quoteLevels(q, side) {
 
 function base(coins) {
   const st = {};
-  for (const c of coins) st[c] = { mark: 0, tMark: 0, bids: [], asks: [], tBook: 0 };
+  for (const c of coins) st[c] = { mark: 0, tMark: 0, bids: [], asks: [], tBook: 0, tr: [], seq: 0, lo: 0, hi: 0, last: 0, idx: 0, fund: null, d24: null };
   const mid = (c) => { const b = st[c]; return b.bids.length && b.asks.length ? (b.bids[0][0] + b.asks[0][0]) / 2 : 0; };
   return {
     st,
     mark(c) { const b = st[c]; if (!b) return 0; return b.mark > 0 && now() - b.tMark < 3000 ? b.mark : mid(c) || b.mark; },
     levels(c, side) { const b = st[c]; return b ? b[side] : []; },
     age(c) { const b = st[c]; return b && b.tBook ? now() - b.tBook : Infinity; },
-    ages() { const o = {}; for (const c of coins) { const a = this.age(c); o[c] = Number.isFinite(a) ? a : 99999; } return o; }
+    ages() { const o = {}; for (const c of coins) { const a = this.age(c); o[c] = Number.isFinite(a) ? a : 99999; } return o; },
+    // 체결 한 건 넣기(어댑터들이 쓴다). m: 매수자가 메이커 = 매도 주문이 체결시킨 거래
+    pushTrade(c, p, q, m, t) {
+      const b = st[c];
+      if (!b || !(p > 0) || !(q > 0)) return;
+      b.seq++; b.last = p;
+      b.tr.push({ i: b.seq, p, q, m: !!m, t: t || now() });
+      if (b.tr.length > 400) b.tr.splice(0, b.tr.length - 400);
+      b.lo = b.lo > 0 ? Math.min(b.lo, p) : p; b.hi = Math.max(b.hi, p);
+    },
+    trades(c, after) { const b = st[c]; if (!b) return []; return after ? b.tr.filter((x) => x.i > after) : b.tr.slice(); },
+    lastSeq(c) { const b = st[c]; return b ? b.seq : 0; },
+    range(c) { const b = st[c]; if (!b || !(b.lo > 0)) return null; const r = { lo: b.lo, hi: b.hi }; b.lo = 0; b.hi = 0; return r; },
+    market(c) { const b = st[c]; return b ? { last: b.last || mid(c), idx: b.idx, fund: b.fund, d24: b.d24 } : null; }
   };
 }
 
@@ -57,8 +73,11 @@ function binanceFeed(v, opt) {
   const F = base(coins);
   const sym = {};
   for (const c of coins) sym[v.symbols[c].toLowerCase()] = c;
-  const streams = coins.map((c) => { const s = v.symbols[c].toLowerCase(); return `${s}@depth20@100ms/${s}@markPrice@1s`; }).join('/');
-  const url = (v.ws || 'wss://fstream.asterdex.com') + '/stream?streams=' + streams;
+  const streams = coins.map((c) => { const s = v.symbols[c].toLowerCase(); return `${s}@depth20@100ms/${s}@markPrice@1s/${s}@aggTrade/${s}@ticker`; }).join('/');
+  // 웹소켓 주소가 여러 개면(테스트넷처럼 문서에 둘이 나올 때) 연결이 한 번도 안 열리면 다음 주소로 넘어간다
+  const bases = [v.ws || 'wss://fstream.asterdex.com'].concat(v.wsAlt || []);
+  let bi = 0;
+  let url = bases[0] + '/stream?streams=' + streams;
   const rec = opt.record ? fs.createWriteStream(opt.record, { flags: 'a' }) : null;
   const lastRec = {};
   let ws = null; let latest = null; let back = 1000; let stopped = false; let renew = null; let msgs = 0;
@@ -69,7 +88,12 @@ function binanceFeed(v, opt) {
     if (!c) return;
     const b = F.st[c]; const t = now();
     if (d.e === 'depthUpdate') { b.bids = toLevels(d.b, 'bids', 20); b.asks = toLevels(d.a, 'asks', 20); b.tBook = t; }
-    else if (d.e === 'markPriceUpdate') { const p = num(d.p); if (p > 0) { b.mark = p; b.tMark = t; } }
+    else if (d.e === 'markPriceUpdate') {
+      const p = num(d.p); if (p > 0) { b.mark = p; b.tMark = t; }
+      const i = num(d.i); if (i > 0) b.idx = i;
+      if (d.r != null && isFinite(num(d.r))) b.fund = { r: num(d.r), T: +d.T || 0 };
+    } else if (d.e === 'aggTrade') F.pushTrade(c, num(d.p), num(d.q), d.m, +d.T || t);
+    else if (d.e === '24hrTicker') b.d24 = { pct: num(d.P), chg: num(d.p), hi: num(d.h), lo: num(d.l), vol: num(d.v), qv: num(d.q), last: num(d.c) };
     else return;
     msgs++;
     if (rec) { const k = c + d.e; if (d.e !== 'depthUpdate' || !lastRec[k] || t - lastRec[k] >= 250) { lastRec[k] = t; rec.write(JSON.stringify({ ts: t, m: { data: d } }) + '\n'); } }
@@ -78,13 +102,16 @@ function binanceFeed(v, opt) {
   function connect() {
     if (stopped) return;
     if (typeof WebSocket !== 'function') throw new Error('이 Node에는 WebSocket이 없어요. Node 22 이상으로 실행해 주세요');
+    url = bases[bi] + '/stream?streams=' + streams;
     const w = new WebSocket(url);
     latest = w;
-    w.onopen = () => { back = 1000; opt.log && opt.log(`[시세] ${v.label} 연결됨`); const old = ws; ws = w; if (old && old !== w) setTimeout(() => { try { old.close(); } catch (e) {} }, 2000); };
+    let opened = false;
+    w.onopen = () => { opened = true; back = 1000; opt.log && opt.log(`[시세] ${v.label} 연결됨${bases.length > 1 ? ' · ' + bases[bi] : ''}`); const old = ws; ws = w; if (old && old !== w) setTimeout(() => { try { old.close(); } catch (e) {} }, 2000); };
     w.onmessage = (e) => { try { handle(JSON.parse(typeof e.data === 'string' ? e.data : Buffer.from(e.data).toString())); } catch (err) {} };
     w.onclose = () => {
       if (stopped || (w !== ws && w !== latest)) return;
       if (w === ws) ws = null;
+      if (!opened && bases.length > 1) bi = (bi + 1) % bases.length;
       opt.log && opt.log(`[시세] ${v.label} 끊김 · ${back / 1000}초 뒤 다시 연결`);
       setTimeout(connect, back); back = Math.min(back * 2, 10000);
     };
@@ -171,22 +198,45 @@ function ccxtFeed(v, opt) {
   });
 }
 
-// ---- 연습용 가짜 시세(인터넷 없이 리허설)
+// ---- 연습용 가짜 시세(인터넷 없이 리허설): 호가 가운데 근처에서 체결을 만들고 펀딩·24시간 값도 흉내 낸다
 function simFeed(v, opt) {
   const S = opt.sim || require('./sim.js');
   const coins = Object.keys(v.symbols);
   const F = S.feed(v.seed || 20270129, v.start || null);
-  let timer = null; let t = 0;
-  return {
+  const B = base(coins);
+  const r = S.rng((v.seed || 20270129) + 7);
+  const open = {}; let t = 0; let timer = null;
+  function step() {
+    F.step(250); t = now();
+    const px = F.now();
+    for (const c of coins) {
+      const b = B.st[c]; const m = px[c];
+      if (!(m > 0)) continue;
+      b.mark = m; b.tMark = t; b.tBook = t; b.idx = m * (1 + (r() - 0.5) * 0.0004);
+      b.bids = F.levels(c, 'bids', 20); b.asks = F.levels(c, 'asks', 20);
+      if (!open[c]) open[c] = { o: m, hi: m, lo: m, vol: 0 };
+      const k = Math.floor(r() * 4);
+      for (let j = 0; j < k; j++) {
+        const buy = r() < 0.5; const lv = buy ? b.asks[0] : b.bids[0];
+        const p = lv ? lv[0] : m; const q = (50 + r() * 4000) / m;
+        B.pushTrade(c, p, q, !buy, t);
+        const o = open[c]; o.hi = Math.max(o.hi, p); o.lo = Math.min(o.lo, p); o.vol += q;
+      }
+      const o = open[c];
+      b.d24 = { pct: (m / o.o - 1) * 100, chg: m - o.o, hi: o.hi, lo: o.lo, vol: o.vol, qv: o.vol * m, last: m };
+      b.fund = { r: 0.0001, T: Math.ceil(t / (8 * 3600e3)) * 8 * 3600e3 };
+    }
+  }
+  return Object.assign(B, {
     label: v.label, coins,
-    start() { timer = setInterval(() => { F.step(250); t = now(); }, 250); },
+    start() { step(); timer = setInterval(step, 250); },
     stop() { clearInterval(timer); },
-    mark: (c) => F.now()[c] || 0,
+    mark: (c) => (B.st[c] ? B.st[c].mark : 0),
     levels: (c, side) => F.levels(c, side, 20),
     age: () => (t ? now() - t : Infinity),
     ages() { const o = {}; for (const c of coins) o[c] = t ? now() - t : 99999; return o; },
     info: () => ({ venue: v.label, sim: true })
-  };
+  });
 }
 
 // ---- 녹화 재생: --record 로 남긴 Aster 원본 메시지를 같은 간격으로 다시 흘린다(모의 경기를 몇 번이고 똑같이)

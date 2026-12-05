@@ -1,0 +1,101 @@
+/* Onchain Clash 차트 봉 · 0.5 (2026-12-05)
+   - 경기 거래소 시세로 1초 봉을 서버에서 직접 만든다(최근 3시간). 1초·5초·15초 봉과 REST가 없는 거래소는 이걸 쓴다.
+   - 1분 이상은 거래소 REST 봉을 받아 온다: 경기 거래소(Binance 형식 REST), Binance 선물, Hyperliquid.
+     받아 온 봉은 몇 초 동안 기억해 두고 같은 요청을 여러 화면이 보내도 한 번만 가져온다.
+   봉 모양: { t: 초, o, h, l, c, v } 오래된 것부터. */
+'use strict';
+
+const TF = { 1: null, 5: null, 15: null, 60: '1m', 300: '5m', 900: '15m', 3600: '1h', 14400: '4h' };
+const KEEP = 3 * 3600;
+
+function makeStore(coins) {
+  const S = {};
+  for (const c of coins) S[c] = [];
+  // 1초 봉에 가격 하나 넣기. q가 없으면(마크 가격) 거래량 없이 고가·저가·종가만 움직인다.
+  function add(c, p, q, tMs) {
+    const a = S[c] || (S[c] = []);
+    if (!(p > 0)) return;
+    const t = Math.floor((tMs || Date.now()) / 1000);
+    const last = a[a.length - 1];
+    if (last && last.t === t) { last.h = Math.max(last.h, p); last.l = Math.min(last.l, p); last.c = p; last.v += q || 0; return; }
+    if (last && t < last.t) return;
+    a.push({ t, o: last ? last.c : p, h: Math.max(p, last ? last.c : p), l: Math.min(p, last ? last.c : p), c: p, v: q || 0 });
+    if (a.length > KEEP + 60) a.splice(0, a.length - KEEP);
+  }
+  function bars(c, tf, limit) {
+    const a = S[c] || []; const out = [];
+    for (const b of a) {
+      const t = b.t - (b.t % tf);
+      const o = out[out.length - 1];
+      if (o && o.t === t) { o.h = Math.max(o.h, b.h); o.l = Math.min(o.l, b.l); o.c = b.c; o.v += b.v; }
+      else out.push({ t, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v });
+    }
+    return out.slice(-(limit || 300));
+  }
+  return { add, bars, size: (c) => (S[c] || []).length };
+}
+
+const n = (x) => +x;
+async function getJSON(url, init, f) {
+  const r = await (f || fetch)(url, Object.assign({ signal: AbortSignal.timeout(5000), headers: { accept: 'application/json' } }, init || {}));
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+
+// Binance 형식 REST(Aster, Binance 선물): [[열린 시각 ms, o, h, l, c, v, ...], ...]
+const binanceRows = (rows) => (Array.isArray(rows) ? rows : []).map((k) => ({ t: Math.floor(k[0] / 1000), o: n(k[1]), h: n(k[2]), l: n(k[3]), c: n(k[4]), v: n(k[5]) })).filter((b) => b.o > 0);
+
+function makeKlines(o) {
+  const f = o.fetch || fetch;
+  const cache = new Map();
+  const srcs = {
+    venue: o.venue && o.venue.rest ? { label: o.venue.label, sym: (c) => o.venue.symbols[c] } : null,
+    binance: { label: 'Binance', sym: (c) => (o.chart && o.chart.binance && o.chart.binance[c]) || c + 'USDT' },
+    hyperliquid: { label: 'Hyperliquid', sym: (c) => (o.chart && o.chart.hyperliquid && o.chart.hyperliquid[c]) || c }
+  };
+  async function remote(src, coin, tf, limit) {
+    const iv = TF[tf];
+    if (src === 'venue') {
+      const base = o.venue.rest.replace(/\/+$/, ''); const sym = srcs.venue.sym(coin);
+      let lastErr = null;
+      for (const v of ['v1', 'v3']) {
+        try { return binanceRows(await getJSON(`${base}/fapi/${v}/klines?symbol=${encodeURIComponent(sym)}&interval=${iv}&limit=${limit}`, null, f)); } catch (e) { lastErr = e; }
+      }
+      throw lastErr;
+    }
+    if (src === 'binance') return binanceRows(await getJSON(`https://fapi.binance.com/fapi/v1/klines?symbol=${encodeURIComponent(srcs.binance.sym(coin))}&interval=${iv}&limit=${limit}`, null, f));
+    if (src === 'hyperliquid') {
+      const end = Date.now(); const start = end - limit * tf * 1000;
+      const rows = await getJSON('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ type: 'candleSnapshot', req: { coin: srcs.hyperliquid.sym(coin), interval: iv, startTime: start, endTime: end } }) }, f);
+      return (Array.isArray(rows) ? rows : []).map((k) => ({ t: Math.floor(k.t / 1000), o: n(k.o), h: n(k.h), l: n(k.l), c: n(k.c), v: n(k.v) })).filter((b) => b.o > 0);
+    }
+    throw new Error('src');
+  }
+  // 봉 가져오기: 기억해 둔 값이 있으면 그대로, 없으면 한 번만 가져온다
+  async function get(src, coin, tf, limit) {
+    tf = TF[tf] !== undefined ? +tf : 60;
+    limit = Math.max(30, Math.min(1000, +limit || 300));
+    if (!srcs[src]) src = 'local';
+    if (src === 'local' || !TF[tf]) {
+      if (src !== 'venue' && src !== 'local') return { ok: false, reason: 'tf', note: '1분보다 짧은 봉은 경기 거래소 차트에서만 볼 수 있어요' };
+      return { ok: true, src: 'local', tf, bars: o.store.bars(coin, tf, limit) };
+    }
+    const key = src + '|' + coin + '|' + tf + '|' + limit;
+    // 못 받았을 때: 경기 거래소는 서버가 만든 봉으로, 다른 곳은 이유를 알려 준다(10초 동안 다시 묻지 않음)
+    const fallback = (msg) => (src === 'venue'
+      ? { ok: true, src: 'local', tf, bars: o.store.bars(coin, tf, limit), note: '거래소 봉을 못 받아 서버가 만든 봉을 보여 줘요' }
+      : { ok: false, reason: 'remote', note: srcs[src].label + ' 봉을 받지 못했어요' + (msg ? ' (' + msg + ')' : '') });
+    const hit = cache.get(key);
+    if (hit && hit.err && Date.now() - hit.at < 10000) return fallback(hit.err);
+    if (hit && !hit.err && Date.now() - hit.at < 4000) return hit.p;
+    const p = remote(src, coin, tf, limit).then((bars) => ({ ok: true, src, label: srcs[src].label, tf, bars }), (e) => {
+      cache.set(key, { at: Date.now(), err: e.message || 'error' });
+      return fallback(e.message);
+    });
+    cache.set(key, { at: Date.now(), p });
+    return p;
+  }
+  return { get, sources: () => Object.keys(srcs).filter((k) => srcs[k]) };
+}
+
+module.exports = { makeStore, makeKlines, TF };
