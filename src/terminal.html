@@ -105,6 +105,7 @@ body.dragging.grow,body.dragging.grow *{cursor:row-resize!important}
 .pill.tn2{background:var(--ink);color:var(--inv)}
 .ibtn{width:32px;height:32px;border-radius:var(--rs);display:grid;place-items:center;color:var(--muted)}
 .ibtn:hover{background:var(--soft);color:var(--text)}
+.ibtn.lng{width:auto;min-width:34px;padding:0 8px;border:1px solid var(--line2);font:700 12px/1 var(--ft);color:var(--text);letter-spacing:.02em}
 
 /* ---------- 시장 바 ---------- */
 .mkt{display:flex;align-items:center;gap:12px;padding:4px 6px;min-height:46px;overflow-x:auto;scrollbar-width:none}
@@ -458,8 +459,11 @@ body.dark .toast{background:#f2f2f2;color:#141414}
   .app{padding:6px;gap:6px;padding-bottom:calc(64px + env(safe-area-inset-bottom))}
   .surv{flex-wrap:wrap;min-height:0}
   .surv>div{padding:5px 10px;border-right:0}
-  .surv .brand,.surv .s-badges{display:none}
-  .surv .s-round{flex:1;order:1}
+  .surv .brand{display:none}
+  .surv .s-badges{order:4;padding:0 4px 0 6px;gap:2px;border-left:1px solid var(--line)}
+  .surv .s-badges .pill,.surv .s-badges #h-ev,.surv .s-badges #b-rules{display:none}
+  .surv .s-round{flex:1;order:1;overflow:hidden}
+  .surv .s-round .lbl,.surv .s-round .rname{overflow:hidden;text-overflow:ellipsis}
   .surv .s-clock{order:2;flex-direction:column;align-items:flex-end;gap:0}
   .surv .s-clock .lbl{max-width:none;font-size:10.5px}
   .surv .s-roi{order:3;border-left:1px solid var(--line)}
@@ -561,7 +565,10 @@ body.dark .toast{background:#f2f2f2;color:#141414}
 body{--vacc:var(--ink);--vink:var(--inv);--vglow:transparent}
 body[data-vt=hyperliquid]{--bg:#061a1f;--panel:#0b2127;--soft:#10282e;--raise:#153238;--hover:#122d33;--line:#1a363d;--line2:#26505a;--ink:#e6fbf5;--text:#e6fbf5;--muted:#8fb2ab;--dim:#5d7d77;--inv:#061a1f;--vacc:#97fce4;--vink:#03201a;--vglow:rgba(151,252,228,.3);--r:8px;--rs:6px}
 body[data-vt=aster]{--bg:#0d0b09;--panel:#171411;--soft:#1f1a16;--raise:#29231e;--hover:#231e1a;--line:#2f2823;--line2:#463b31;--ink:#f7efe6;--text:#f7efe6;--muted:#b8aa9a;--dim:#807467;--inv:#0d0b09;--vacc:#ff9f43;--vink:#1f1103;--vglow:rgba(255,159,67,.32);--r:14px;--rs:10px}
-body[data-vt=variational]{--bg:#0e0b16;--panel:#16121f;--soft:#1d1829;--raise:#262037;--hover:#211b30;--line:#2c2642;--line2:#3e355a;--ink:#f2effc;--text:#f2effc;--muted:#aea7c8;--dim:#777095;--inv:#0e0b16;--vacc:#a78bfa;--vink:#170b36;--vglow:rgba(167,139,250,.32);--r:12px;--rs:8px}
+body[data-vt=variational]{--bg:#0e1016;--panel:#171a22;--soft:#1d212b;--raise:#262b37;--hover:#20242f;--line:#2a2f3b;--line2:#3a4150;--ink:#f1f2f5;--text:#f1f2f5;--muted:#a6acb8;--dim:#6f7684;--inv:#0e1016;--vacc:#6fc3ff;--vink:#04182a;--vglow:rgba(111,195,255,.3);--r:10px;--rs:6px}
+body[data-vt=bullet]{--bg:#10191e;--panel:#162127;--soft:#1b2830;--raise:#22323b;--hover:#1e2d35;--line:#2a3a42;--line2:#3a4e58;--ink:#eef2f4;--text:#eef2f4;--muted:#a9b4ba;--dim:#6e7b82;--inv:#10191e;--vacc:#ff5a4f;--vink:#2a0503;--vglow:rgba(255,90,79,.3);--r:4px;--rs:3px}
+body[data-vt=gmgn]{--bg:#0c0e0d;--panel:#141716;--soft:#1a1e1c;--raise:#222825;--hover:#1d2220;--line:#28302c;--line2:#38423d;--ink:#effaf3;--text:#effaf3;--muted:#a3b3aa;--dim:#6b7a72;--inv:#0c0e0d;--vacc:#3fd68f;--vink:#02200f;--vglow:rgba(63,214,143,.3);--r:12px;--rs:8px}
+body[data-vt=risex]{--bg:#f3f6fa;--panel:#ffffff;--soft:#eef3f9;--raise:#e4eef9;--hover:#f2f6fb;--line:#dde5ee;--line2:#c3d2e3;--ink:#121a24;--text:#121a24;--muted:#556171;--dim:#8792a0;--inv:#ffffff;--vacc:#2a78d6;--vink:#ffffff;--vglow:rgba(42,120,214,.22);--r:10px;--rs:6px}
 .ctabs{border-color:var(--vacc)}
 .ctab[aria-pressed=true]{background:var(--vacc);color:var(--vink)}
 .ctab[aria-pressed=true] span{color:var(--vink)!important}
@@ -569,17 +576,35 @@ body[data-vt=variational]{--bg:#0e0b16;--panel:#16121f;--soft:#1d1829;--raise:#2
 .sbtn.pri{background:var(--vacc);color:var(--vink)}
 .pill.tn2{background:var(--vacc);color:var(--vink)}
 .levb{border-color:var(--vacc)}
-.vbadge{display:none;padding:2px 8px;border-radius:999px;background:var(--vacc);color:var(--vink);font:700 10.5px/1.4 var(--ft);letter-spacing:.02em;white-space:nowrap}
-body[data-vt]:not([data-vt=nouns]) .vbadge{display:inline-block}
+.vbadge{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--vacc);color:var(--vink);font:700 10.5px/1.4 var(--ft);letter-spacing:.02em;white-space:nowrap;vertical-align:2px}
 body[data-vt]:not([data-vt=nouns]) .surv{box-shadow:inset 0 -2px 0 var(--vacc)}
 body[data-vt]:not([data-vt=nouns]) .ctab[aria-pressed=true]{box-shadow:0 0 18px var(--vglow)}
-body[data-vt]:not([data-vt=nouns]) .main>section{box-shadow:0 1px 0 rgba(0,0,0,.25)}
+body.dark[data-vt]:not([data-vt=nouns]) .main>section{box-shadow:0 1px 0 rgba(0,0,0,.25)}
 body[data-vt=hyperliquid] .ph b,body[data-vt=hyperliquid] .brand b{letter-spacing:.02em}
 body[data-vt=hyperliquid] .bmid .last,body[data-vt=hyperliquid] .mstat .last{text-shadow:0 0 18px rgba(151,252,228,.25)}
 body[data-vt=aster] .surv{background:linear-gradient(180deg,rgba(255,159,67,.09),transparent 75%),var(--panel)}
 body[data-vt=aster] .ctab[aria-pressed=true]{background:linear-gradient(135deg,#ffb86b,#ff8a2a)}
-body[data-vt=variational] .surv{background:linear-gradient(90deg,rgba(167,139,250,.1),transparent 60%),var(--panel)}
-body[data-vt=variational] .ctab[aria-pressed=true]{background:linear-gradient(135deg,#c4b5fd,#8b5cf6)}
+body[data-vt=variational] .surv{background:linear-gradient(90deg,rgba(255,75,62,.12),transparent 45%),var(--panel)}
+body[data-vt=bullet] .surv{box-shadow:inset 0 -3px 0 var(--vacc)}
+body[data-vt=bullet] .ctab[aria-pressed=true],body[data-vt=bullet] .sbtn.pri{border-radius:2px}
+body[data-vt=gmgn] .ctab[aria-pressed=true]{background:linear-gradient(135deg,#7fe3b0,#1fb874)}
+body[data-vt=risex] .surv{background:linear-gradient(90deg,#e4eef9,transparent 55%),var(--panel)}
+body[data-vt=risex] .main>section{box-shadow:0 1px 2px rgba(18,26,36,.06)}
+/* 거래소 고르기: 이름표(로고 그림이 있으면 그 그림) */
+.skins{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-top:6px}
+.skin{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 12px;border-radius:10px;border:2px solid transparent;background:var(--sk-bg);color:var(--sk-fg);text-align:left;min-height:62px;cursor:pointer}
+.skin b{font:400 18px/1 var(--fd);letter-spacing:.01em}
+.skin img{height:22px;max-width:100%;object-fit:contain}
+.skin small{font-size:11px;opacity:.75;color:var(--sk-sub,inherit)}
+.skin[aria-pressed=true]{border-color:var(--sk-fg);box-shadow:0 0 0 3px color-mix(in srgb,var(--sk-fg) 35%,transparent)}
+.skin:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.vbadge{cursor:pointer;border:0}
+.skb{display:none}
+@media (max-width:1100px){.surv .s-badges .skb{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--vacc);color:var(--vink);font:400 16px/1 var(--fd);border:0;box-shadow:0 0 0 2px var(--panel),0 0 0 3px var(--vacc)}}
+.skpop .sbtn[aria-pressed=true]{background:var(--vacc);color:var(--vink);border-color:var(--vacc)}
+.skpop{position:fixed;z-index:72;width:min(560px,calc(100vw - 16px));background:var(--panel);color:var(--text);border:2px solid var(--ink);border-radius:var(--r);padding:12px 12px 10px;box-shadow:0 14px 36px rgba(0,0,0,.25)}
+.skpop h4{margin:0 0 4px;font:400 17px/1.2 var(--fk);display:flex;justify-content:space-between;gap:8px;align-items:center}
+.skpop p{margin:0 0 6px;font-size:12px;color:var(--muted)}
 
 /* ---------- 효과: 핫마켓 불꽃 테두리, 고배율 번쩍, 청산 흔들림, 막판 심장박동, 생존선 아래 경고, 꽃가루 ---------- */
 .fxl{position:fixed;inset:0;pointer-events:none;z-index:66;overflow:hidden}
@@ -623,66 +648,66 @@ body.final10 .clock{color:#fff;background:var(--red);border-radius:8px;padding:0
 </head>
 <body data-term data-m="chart">
 <div class="app">
-  <header class="surv card" aria-label="경기 상황">
-    <div class="brand"><svg class="nog" viewBox="0 0 16 6" aria-hidden="true"><path fill="#e8502a" d="M3 0h6v6H3zM10 0h6v6h-6zM9 2h1v1H9zM0 2h3v1H1v2H0z"/><path fill="#fff" d="M4 1h2v4H4zM11 1h2v4h-2z"/><path fill="#111" d="M6 1h2v4H6zM13 1h2v4h-2z"/></svg><span><b>Onchain Clash <i class="vbadge" id="h-vb"></i></b><small id="h-seat">선수 좌석</small></span></div>
+  <header class="surv card" aria-label="경기 상황" data-en-aria="Match status">
+    <div class="brand"><svg class="nog" viewBox="0 0 16 6" aria-hidden="true"><path fill="#e8502a" d="M3 0h6v6H3zM10 0h6v6h-6zM9 2h1v1H9zM0 2h3v1H1v2H0z"/><path fill="#fff" d="M4 1h2v4H4zM11 1h2v4h-2z"/><path fill="#111" d="M6 1h2v4H6zM13 1h2v4h-2z"/></svg><span><b>Onchain Clash <button type="button" class="vbadge" id="h-vb" aria-haspopup="dialog"></button></b><small id="h-seat">선수 좌석</small></span></div>
     <div class="s-round"><span class="lbl" id="h-rlbl">라운드</span><span class="rname" id="h-round">—</span></div>
     <div class="s-clock"><span class="lbl" id="h-clbl">남은 시간</span><span class="clock tn" id="h-clock">--:--</span></div>
     <div class="s-meter">
       <div class="mline"><span id="h-rank" class="lbl">순위</span><span id="h-gap" class="gap"></span></div>
       <div class="meter" id="h-meter" aria-hidden="true"><div class="trk"></div></div>
     </div>
-    <div class="s-roi"><span class="lbl">내 수익률</span><div class="me-r"><span class="big tn" id="h-roi">—</span><span class="eq" id="h-eq"></span></div></div>
-    <div class="s-badges badges"><span id="h-ev"></span><span class="pill" id="h-exec" hidden></span><span class="pill" id="h-conn"><i></i><span>연결 중</span></span><button class="ibtn" id="b-rules" title="규칙" aria-label="규칙 보기"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg></button><button class="ibtn" id="b-set" title="화면 설정" aria-label="화면 설정"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button></div>
+    <div class="s-roi"><span class="lbl" data-en="My ROI">내 수익률</span><div class="me-r"><span class="big tn" id="h-roi">—</span><span class="eq" id="h-eq"></span></div></div>
+    <div class="s-badges badges"><span id="h-ev"></span><span class="pill" id="h-exec" hidden></span><span class="pill" id="h-conn"><i></i><span>연결 중</span></span><button class="ibtn skb" id="b-skin" type="button" aria-haspopup="dialog" title="거래소 스킨" aria-label="거래소 스킨 바꾸기" data-en-title="Exchange skin" data-en-aria="Change exchange skin">N</button><button class="ibtn lng" id="b-lang" type="button" title="English" aria-label="Switch to English">EN</button><button class="ibtn" id="b-rules" title="규칙" aria-label="규칙 보기" data-en-title="Rules" data-en-aria="View rules"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg></button><button class="ibtn" id="b-set" title="화면 설정" aria-label="화면 설정" data-en-title="Display settings" data-en-aria="Display settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button></div>
   </header>
-  <div class="mkt card" aria-label="시장">
+  <div class="mkt card" aria-label="시장" data-en-aria="Market">
     <div class="ctabs" id="m-coins" role="tablist"></div>
     <div class="mstat" id="m-stat"></div>
   </div>
   <div id="banner"></div>
   <main class="main">
-    <section class="colchart" aria-label="차트">
+    <section class="colchart" aria-label="차트" data-en-aria="Chart">
       <div class="ctool">
-        <div class="seg" id="c-view"><button data-v="lwc" aria-pressed="true">경기 차트</button><button data-v="tv">TradingView</button></div>
+        <div class="seg" id="c-view"><button data-v="lwc" aria-pressed="true" data-en="Game chart">경기 차트</button><button data-v="tv">TradingView</button></div>
         <div class="seg" id="c-tf"></div>
         <span class="sp"></span>
-        <select id="c-src" aria-label="차트 데이터"></select>
+        <select id="c-src" aria-label="차트 데이터" data-en-aria="Chart data"></select>
       </div>
-      <div class="cbox" tabindex="0" aria-label="차트. 끌어서 이동, 휠이나 두 손가락으로 확대. 키보드: 왼쪽·오른쪽 화살표, +, −, 0, End">
+      <div class="cbox" tabindex="0" aria-label="차트. 끌어서 이동, 휠이나 두 손가락으로 확대. 키보드: 왼쪽·오른쪽 화살표, +, −, 0, End" data-en-aria="Chart. Drag to pan, wheel or two fingers to zoom. Keys: left/right arrows, +, −, 0, End">
         <div id="chart"></div>
         <div id="fb" hidden><canvas></canvas></div>
         <div id="tv" hidden></div>
         <div class="cnote" id="c-note"></div>
         <div class="cwarn" id="c-warn" hidden></div>
-        <div class="czoom" id="c-zoom" role="group" aria-label="차트 이동과 확대"><button type="button" data-z="left" aria-label="예전 봉으로" title="예전 봉으로 (←)">‹</button><button type="button" data-z="right" aria-label="최근 봉으로" title="최근 봉으로 (→)">›</button><button type="button" data-z="out" aria-label="축소" title="축소 (−)">−</button><button type="button" data-z="in" aria-label="확대" title="확대 (+)">+</button><button type="button" data-z="fit" title="처음 보기로 (0)">맞춤</button><button type="button" class="zl" data-z="live" id="c-live" hidden title="최신 봉으로 (End)">최신 ›</button></div>
+        <div class="czoom" id="c-zoom" role="group" aria-label="차트 이동과 확대" data-en-aria="Chart pan and zoom"><button type="button" data-z="left" aria-label="예전 봉으로" title="예전 봉으로 (←)" data-en-aria="Older bars" data-en-title="Older bars (←)">‹</button><button type="button" data-z="right" aria-label="최근 봉으로" title="최근 봉으로 (→)" data-en-aria="Newer bars" data-en-title="Newer bars (→)">›</button><button type="button" data-z="out" aria-label="축소" title="축소 (−)" data-en-aria="Zoom out" data-en-title="Zoom out (−)">−</button><button type="button" data-z="in" aria-label="확대" title="확대 (+)" data-en-aria="Zoom in" data-en-title="Zoom in (+)">+</button><button type="button" data-z="fit" title="처음 보기로 (0)" data-en-title="Reset view (0)" data-en="Fit">맞춤</button><button type="button" class="zl" data-z="live" id="c-live" hidden title="최신 봉으로 (End)" data-en-title="Latest bar (End)" data-en="Latest ›">최신 ›</button></div>
       </div>
     </section>
-    <section class="colbook" aria-label="호가와 체결">
+    <section class="colbook" aria-label="호가와 체결" data-en-aria="Order book and trades">
       <div class="bk">
-        <div class="ph"><b>호가</b><span class="sp"></span><select id="b-group" aria-label="호가 묶음"></select></div>
+        <div class="ph"><b data-en="Order book">호가</b><span class="sp"></span><select id="b-group" aria-label="호가 묶음" data-en-aria="Price grouping"></select></div>
         <div class="book">
-          <div class="bhead"><span>가격</span><span id="b-qh">수량</span><span>누적(USDT)</span></div>
+          <div class="bhead"><span data-en="Price">가격</span><span id="b-qh">수량</span><span data-en="Total (USDT)">누적(USDT)</span></div>
           <div class="bside asks" id="b-asks"></div>
           <div class="bmid"><b id="b-last" class="tn">—</b><small id="b-mark"></small><span class="sp"></span><small id="b-spr"></small></div>
           <div class="bside bids" id="b-bids"></div>
         </div>
       </div>
       <div class="tape">
-        <div class="ph"><b>체결</b><span class="sp"></span><span id="t-rate"></span></div>
-        <div class="thead"><span>가격</span><span id="t-qh">수량</span><span>시각</span></div>
+        <div class="ph"><b data-en="Trades">체결</b><span class="sp"></span><span id="t-rate"></span></div>
+        <div class="thead"><span data-en="Price">가격</span><span id="t-qh">수량</span><span data-en="Time">시각</span></div>
         <div class="tlist" id="t-list"></div>
       </div>
     </section>
-    <section class="colorder" aria-label="주문">
+    <section class="colorder" aria-label="주문" data-en-aria="Order">
       <form class="form" id="of" autocomplete="off" onsubmit="return false">
-        <div class="otop"><div class="seg otabs"><button type="button" data-o="market" aria-pressed="true">시장가</button><button type="button" data-o="limit">지정가</button></div><span class="sp"></span><button type="button" class="levb" id="o-levb" title="레버리지 바꾸기"><small>격리</small>20x</button></div>
+        <div class="otop"><div class="seg otabs"><button type="button" data-o="market" aria-pressed="true" data-en="Market">시장가</button><button type="button" data-o="limit" data-en="Limit">지정가</button></div><span class="sp"></span><button type="button" class="levb" id="o-levb" title="레버리지 바꾸기" data-en-title="Change leverage"><small>격리</small>20x</button></div>
         <p class="levn" id="o-levn" role="status" hidden></p>
-        <div class="fld" id="o-pxf" hidden><label for="o-px">가격</label><input id="o-px" inputmode="decimal"><button type="button" class="u" id="o-bbo" title="최우선 호가로">최우선</button></div>
-        <div class="fld"><label for="o-sz">주문 금액</label><input id="o-sz" inputmode="decimal" placeholder="0"><button type="button" class="u" id="o-unit" title="단위 바꾸기">USDT</button></div>
-        <div class="slider"><input type="range" id="o-sl" min="0" max="100" step="1" value="0" aria-label="주문 가능 금액 비율"><div class="ticks"><button type="button" data-p="10">10%</button><button type="button" data-p="25">25%</button><button type="button" data-p="50">50%</button><button type="button" data-p="75">75%</button><button type="button" data-p="100">최대</button></div></div>
-        <label class="chk"><input type="checkbox" id="o-tpsl"> 익절·손절 같이 걸기</label>
+        <div class="fld" id="o-pxf" hidden><label for="o-px" data-en="Price">가격</label><input id="o-px" inputmode="decimal"><button type="button" class="u" id="o-bbo" title="최우선 호가로" data-en-title="Best bid / ask" data-en="BBO">최우선</button></div>
+        <div class="fld"><label for="o-sz" data-en="Size">주문 금액</label><input id="o-sz" inputmode="decimal" placeholder="0"><button type="button" class="u" id="o-unit" title="단위 바꾸기" data-en-title="Switch unit">USDT</button></div>
+        <div class="slider"><input type="range" id="o-sl" min="0" max="100" step="1" value="0" aria-label="주문 가능 금액 비율" data-en-aria="Share of available balance"><div class="ticks"><button type="button" data-p="10">10%</button><button type="button" data-p="25">25%</button><button type="button" data-p="50">50%</button><button type="button" data-p="75">75%</button><button type="button" data-p="100" data-en="Max">최대</button></div></div>
+        <label class="chk"><input type="checkbox" id="o-tpsl"> <span data-en="Add TP / SL">익절·손절 같이 걸기</span></label>
         <div class="tpsl" id="o-tpslf" hidden>
-          <div class="fld"><label for="o-tp">익절</label><input id="o-tp" inputmode="decimal" placeholder="가격"></div>
-          <div class="fld"><label for="o-sl2">손절</label><input id="o-sl2" inputmode="decimal" placeholder="가격"></div>
+          <div class="fld"><label for="o-tp" data-en="TP">익절</label><input id="o-tp" inputmode="decimal" placeholder="가격" data-en-ph="Price"></div>
+          <div class="fld"><label for="o-sl2" data-en="SL">손절</label><input id="o-sl2" inputmode="decimal" placeholder="가격" data-en-ph="Price"></div>
         </div>
         <dl class="est" id="o-est"></dl>
         <div class="fmsg" id="o-msg"></div>
@@ -691,13 +716,13 @@ body.final10 .clock{color:#fff;background:var(--red);border-radius:8px;padding:0
       <dl class="acct" id="a-box"></dl>
       <div class="items" id="i-box"></div>
     </section>
-    <div class="gut gv1" data-g="v1" role="separator" aria-orientation="vertical" tabindex="0" aria-label="차트와 호가 사이. 끌거나 왼쪽·오른쪽 화살표로 폭 조절, 두 번 누르면 처음대로" title="끌어서 폭 조절 · 두 번 누르면 처음대로"></div>
-    <div class="gut gv2" data-g="v2" role="separator" aria-orientation="vertical" tabindex="0" aria-label="주문 칸 왼쪽. 끌거나 왼쪽·오른쪽 화살표로 폭 조절, 두 번 누르면 처음대로" title="끌어서 폭 조절 · 두 번 누르면 처음대로"></div>
-    <div class="gut ghb" data-g="hb" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="차트와 호가 사이. 끌거나 위·아래 화살표로 차트 높이 조절" title="끌어서 높이 조절 · 두 번 누르면 처음대로"></div>
-    <div class="gut gh1" data-g="h1" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="차트와 아래 칸 사이. 끌거나 위·아래 화살표로 높이 조절, 두 번 누르면 처음대로" title="끌어서 높이 조절 · 두 번 누르면 처음대로"></div>
-    <div class="gut gm" data-g="m" role="separator" tabindex="0" aria-label="차트와 주문 사이. 끌어서 차트 크기 조절, 두 번 누르면 처음대로" title="끌어서 차트 크기 조절"></div>
+    <div class="gut gv1" data-g="v1" role="separator" aria-orientation="vertical" tabindex="0" aria-label="차트와 호가 사이. 끌거나 왼쪽·오른쪽 화살표로 폭 조절, 두 번 누르면 처음대로" data-en-aria="Between chart and book. Drag or use left/right arrows to resize, double-click to reset" title="끌어서 폭 조절 · 두 번 누르면 처음대로" data-en-title="Drag to resize · double-click to reset"></div>
+    <div class="gut gv2" data-g="v2" role="separator" aria-orientation="vertical" tabindex="0" aria-label="주문 칸 왼쪽. 끌거나 왼쪽·오른쪽 화살표로 폭 조절, 두 번 누르면 처음대로" data-en-aria="Left edge of the order panel. Drag or use left/right arrows to resize, double-click to reset" title="끌어서 폭 조절 · 두 번 누르면 처음대로" data-en-title="Drag to resize · double-click to reset"></div>
+    <div class="gut ghb" data-g="hb" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="차트와 호가 사이. 끌거나 위·아래 화살표로 차트 높이 조절" data-en-aria="Between chart and book. Drag or use up/down arrows to resize" title="끌어서 높이 조절 · 두 번 누르면 처음대로" data-en-title="Drag to resize · double-click to reset"></div>
+    <div class="gut gh1" data-g="h1" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="차트와 아래 칸 사이. 끌거나 위·아래 화살표로 높이 조절, 두 번 누르면 처음대로" data-en-aria="Between chart and bottom panel. Drag or use up/down arrows to resize, double-click to reset" title="끌어서 높이 조절 · 두 번 누르면 처음대로" data-en-title="Drag to resize · double-click to reset"></div>
+    <div class="gut gm" data-g="m" role="separator" tabindex="0" aria-label="차트와 주문 사이. 끌어서 차트 크기 조절, 두 번 누르면 처음대로" data-en-aria="Between chart and order. Drag to resize the chart, double-click to reset" title="끌어서 차트 크기 조절" data-en-title="Drag to resize the chart"></div>
   </main>
-  <section class="bottom card" aria-label="내 거래">
+  <section class="bottom card" aria-label="내 거래" data-en-aria="My trades">
     <div class="btabs" id="t-tabs" role="tablist">
       <button data-t="pos" aria-pressed="true">포지션</button><button data-t="ord">대기 주문</button><button data-t="fill">체결 내역</button><button data-t="hist">주문 내역</button><button data-t="rank">순위</button><button data-t="news">경기 소식</button>
       <span class="sp"></span><span class="act" id="t-act"></span>
@@ -705,11 +730,11 @@ body.final10 .clock{color:#fff;background:var(--red);border-radius:8px;padding:0
     <div class="bbody" id="t-body"></div>
   </section>
 </div>
-<nav class="mnav" id="mnav" aria-label="화면">
-  <button data-m="chart" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg>차트</button>
-  <button data-m="book"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 6h14M5 10h10M5 14h14M5 18h8"/></svg>호가</button>
-  <button data-m="order"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>주문</button>
-  <button data-m="pos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16"/></svg>내 거래</button>
+<nav class="mnav" id="mnav" aria-label="화면" data-en-aria="Screens">
+  <button data-m="chart" aria-pressed="true" data-en="Chart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg>차트</button>
+  <button data-m="book" data-en="Book"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 6h14M5 10h10M5 14h14M5 18h8"/></svg>호가</button>
+  <button data-m="order" data-en="Order"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>주문</button>
+  <button data-m="pos" data-en="Positions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16"/></svg>내 거래</button>
 </nav>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <script>/*@ENGINE@*/</script>
@@ -742,7 +767,7 @@ const tone = (x) => (x > 1e-9 ? 'up' : x < -1e-9 ? 'dn' : '');
 const kst = (ms) => new Date(ms + KST * 1000).toISOString().slice(11, 19);
 const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
 const compact = (x) => (x >= 1e9 ? nf(x / 1e9, 2) + 'B' : x >= 1e6 ? nf(x / 1e6, 2) + 'M' : x >= 1e4 ? nf(x / 1e3, 1) + 'K' : nf(x, 0));
-const sideKo = (sd) => (sd === 'long' ? '롱' : '숏');
+const sideKo = (sd) => (G.lang === 'en' ? (sd === 'long' ? 'Long' : 'Short') : sd === 'long' ? '롱' : '숏');
 const css = (v) => getComputedStyle(document.body).getPropertyValue(v).trim();
 // Londrina 숫자를 같은 폭 칸에 넣는다(값이 바뀔 때 흔들리지 않게)
 const tnh = (v) => esc(v).replace(/\d/g, '<i>$&</i>');
@@ -757,6 +782,14 @@ const WHY = {
   cross: '지금 호가에서 바로 체결될 가격이에요. 바로 사고팔려면 시장가를 써 주세요', px: '지정가가 지금 시세에서 너무 멀어요(30% 안쪽으로)', orders: '대기 주문은 10개까지예요', noorder: '이미 체결됐거나 취소된 주문이에요', frac: '닫을 비율을 확인해 주세요', tp: '익절 가격은 지금 가격보다 이익 쪽이어야 해요', sl: '손절 가격은 지금 가격보다 손해 쪽이어야 해요',
   venuekey: '이 좌석의 테스트넷 계정이 아직 등록되지 않았어요. 운영팀에 알려 주세요', busy: '같은 포지션을 정리하는 중이에요. 잠시 뒤 다시 확인해 주세요', x: '거래소 체결값을 기록하지 못했어요', error: '서버에서 처리하지 못했어요', prematch: '이 밴은 경기 시작 전에만 써요', eventcoin: '이벤트 코인은 밴할 수 없어요', json: '요청을 읽지 못했어요'
 };
+const WHY_EN = {
+  status: 'Orders are closed right now', banned: 'This coin is banned for you. You can still close open positions', lev: 'Over the leverage cap for this coin right now', margin: 'Margin must be at least $1', opposite: 'You hold the opposite side. Close it first', cash: 'Not enough available balance',
+  noitem: 'No items left', nofill: 'No fill to undo', already: 'Already banned', player: 'Check the player', coin: 'Check the coin', nopos: 'No open position', side: 'Pick a side', out: 'You are eliminated and cannot trade',
+  depth: 'The visible book is too thin to fill', book: 'Could not read the book. Try again in a moment', stale: 'Prices for this coin are late, orders paused briefly', code: 'Seat code does not match', role: 'Not allowed on this screen', slow: 'Too many clicks. Wait a moment', locked: 'Too many wrong codes. Try again in 5 minutes',
+  cross: 'That price would fill right away. Use a market order to trade now', px: 'Limit price is too far from the market (keep within 30%)', orders: 'Up to 10 open orders', noorder: 'Already filled or cancelled', frac: 'Check the close ratio', tp: 'Take-profit must be on the profit side of the price', sl: 'Stop-loss must be on the loss side of the price',
+  venuekey: 'No testnet account for this seat yet. Tell the organizers', busy: 'Closing this position already. Check again shortly', x: 'Could not record the exchange fill', error: 'The server could not process this', prematch: 'This ban only works before the match', eventcoin: 'Event coins cannot be banned', json: 'Could not read the request'
+};
+const OHWHY_EN = { user: 'Cancelled', flip: 'Opposite position opened', closed: 'Position closed', banned: 'Coin banned', lev: 'Leverage cap dropped', round: 'Round ended', venue: 'Exchange error' };
 const OHWHY = { user: '직접 취소', flip: '반대 포지션이 열려 취소', closed: '포지션이 닫혀 취소', banned: '코인 밴으로 취소', lev: '레버리지 한도가 내려가 취소', round: '라운드가 끝나 취소', venue: '거래소 오류로 취소' };
 
 // ---------- 상태 ----------
@@ -764,25 +797,79 @@ const G = {
   s: null, opts: null, exec: null, me: LIVE.seat || 'p1', coin: LS.get('coin', 'BTC'),
   books: {}, mkt: {}, trades: {}, lastTradeAt: {}, feed: null, conn: false, lastBook: 0, pres: null,
   tab: 'pos', tf: LS.get('tf', 60), src: LS.get('src', 'venue'), view: 'lwc', otype: 'market', levs: LS.get('levs', {}),
-  sz: '', szUnit: 'usd', lpx: '', tpsl: false, group: LS.get('group', {}), dirty: true, lastDir: {}, prevLast: {}, busy: false, ftNow: 0
+  sz: '', szUnit: 'usd', lpx: '', tpsl: false, group: LS.get('group', {}), dirty: true, lastDir: {}, prevLast: {}, busy: false, ftNow: 0,
+  // 화면 말: 한국어·영어. 처음엔 브라우저 언어를 따르고, 위쪽 EN·한 단추로 바꿔요(이 기기에 저장)
+  lang: LS.get('lang', /^ko/i.test(navigator.language || 'ko') ? 'ko' : 'en')
 };
+const $t = (ko, en) => (G.lang === 'en' ? en : ko);
+const vname = () => (G.lang === 'en' && G.opts && G.opts.venueEn) || (G.s && G.s.cfg.venue) || LIVE.venue || '';
+const EN = () => G.lang === 'en';
 const me = () => (G.s && !G.spect ? G.s.players[G.me] : null);
 const code = () => sessionStorage.getItem('clash-code-player' + (LIVE.seat || '')) || '';
 const lev = () => { const s = G.s; if (!s) return 20; const mx = E.maxLev(s, G.coin); const v = G.levs[G.coin] || Math.min(20, mx); return Math.max(1, Math.min(mx, v)); };
 const markOf = (c) => (G.s && G.s.prices[c]) || (G.mkt[c] && G.mkt[c].mark) || 0;
 const lastOf = (c) => { const t = G.trades[c]; return t && t.length ? t[t.length - 1][0] : (G.mkt[c] && G.mkt[c].last) || markOf(c); };
 
-// ---------- 화면 색: 거래소 색(기본) · 밝게 · 어둡게 ----------
+// ---------- 화면 색: 거래소 스킨 ----------
+// 고르는 순서: 선수가 고른 것 → 운영자가 정한 스킨 → 경기 거래소 색. 로고 그림은 없고 이름과 색만(운영팀이 받은 로고 파일을 config에 넣으면 그 그림)
+const SKINS = [
+  { id: 'nouns', name: 'Nouns Korea', bg: '#ffc110', fg: '#141414', dark: false },
+  { id: 'hyperliquid', name: 'Hyperliquid', bg: '#061a1f', fg: '#97fce4', dark: true },
+  { id: 'aster', name: 'Aster', bg: '#0d0b09', fg: '#ff9f43', dark: true },
+  { id: 'variational', name: 'Variational', bg: '#0e1016', fg: '#6fc3ff', dark: true },
+  { id: 'bullet', name: 'Bullet', bg: '#10191e', fg: '#ff5a4f', dark: true },
+  { id: 'gmgn', name: 'GMGN', bg: '#0c0e0d', fg: '#3fd68f', dark: true },
+  { id: 'risex', name: 'RISEx', bg: '#e4eef9', fg: '#1d5fae', dark: false }
+];
+// 서버가 config.json skins를 합쳐서 보내 준 목록이 먼저(운영자가 뺀 스킨은 안 보인다)
+const skinList = () => (Array.isArray(LIVE.skins) && LIVE.skins.length ? LIVE.skins : SKINS);
+const skinById = (id) => skinList().find((x) => x.id === id);
+function skinNow() {
+  const pref = LS.get('theme', 'auto');
+  if (pref === 'light') return { id: 'nouns', dark: false, src: 'me' };
+  if (pref === 'dark') return { id: 'nouns', dark: true, src: 'me' };
+  const mine = pref !== 'auto' && pref !== 'venue' ? skinById(pref) : null;
+  if (mine) return { id: mine.id, dark: mine.dark !== false, src: 'me' };
+  const opId = G.skin || LIVE.skin; const op = opId && opId !== 'auto' ? skinById(opId) : null;
+  if (op) return { id: op.id, dark: op.dark !== false, src: 'op' };
+  const vid = (G.theme || LIVE.theme || {}).id || 'nouns'; const v = skinById(vid);
+  return { id: vid, dark: v ? v.dark !== false : vid !== 'nouns', src: 'venue' };
+}
 function applyLook() {
-  const th = LS.get('theme', 'venue'); const T = G.theme || LIVE.theme || { id: 'nouns', vars: {} };
-  const venue = th === 'venue' && T.id && T.id !== 'nouns';
-  document.body.dataset.vt = venue ? T.id : 'nouns';
-  document.body.classList.toggle('dark', venue || th === 'dark');
-  for (const k of G.themeKeys || []) document.body.style.removeProperty(k);
-  G.themeKeys = venue ? Object.keys(T.vars || {}) : [];
-  for (const k of G.themeKeys) document.body.style.setProperty(k, T.vars[k]);
-  const vb = $('#h-vb'); if (vb) vb.textContent = venue ? 'on ' + (T.label || '').replace(/ 테스트넷| Testnet/i, '') : '';
+  const k = skinNow(); const sk = skinById(k.id) || { id: k.id, name: k.id };
+  document.body.dataset.vt = k.id;
+  document.body.classList.toggle('dark', k.dark);
+  for (const key of G.themeKeys || []) document.body.style.removeProperty(key);
+  const T = G.theme || LIVE.theme || {};
+  // 새로 넣은 스킨(CSS가 없는 것)은 이름표 색을 강조색으로 쓴다
+  const base = sk.custom ? { '--vacc': sk.fg, '--vink': sk.bg, '--vglow': 'transparent' } : {};
+  const vars = Object.assign(base, T.id === k.id ? T.vars || {} : {}, sk.vars || {});
+  G.themeKeys = Object.keys(vars).filter((x) => /^--[a-z0-9-]{1,24}$/.test(x));
+  for (const key of G.themeKeys) document.body.style.setProperty(key, vars[key]);
+  const vb = $('#h-vb');
+  if (vb) { vb.textContent = k.id === 'nouns' ? (k.dark ? 'Nouns · dark' : 'Nouns') : 'on ' + sk.name; vb.title = $t('거래소 스킨 바꾸기', 'Change exchange skin'); }
+  const sb = $('#b-skin'); if (sb) sb.textContent = String(sk.name || 'N').trim().charAt(0).toUpperCase();
   if (typeof colors === 'function' && (CH.chart || CH.fb)) colors();
+}
+// 스킨 이름표: 로고 그림이 있으면 그림, 없으면 이름(그 거래소 색)
+function skinChips(cur) {
+  const vid = (G.theme || LIVE.theme || {}).id; const opId = G.skin || LIVE.skin; const op = opId && opId !== 'auto' ? opId : null;
+  const sub = (k) => k.id === op ? $t('운영 설정', 'Organizer pick') : k.id === vid && k.id !== 'nouns' ? $t('지금 경기 시세', 'Live feed') : k.id === 'nouns' ? $t('기본 · 밝게', 'Default · light') : k.dark === false ? $t('밝은 화면', 'Light') : $t('어두운 화면', 'Dark');
+  return `<div class="skins" role="group" aria-label="${$t('거래소 스킨', 'Exchange skins')}">${skinList().map((k) => `<button type="button" class="skin" data-skin="${esc(k.id)}" aria-pressed="${k.id === cur}" style="--sk-bg:${esc(k.bg)};--sk-fg:${esc(k.fg)}">${k.logo ? `<img src="${esc(k.logo)}" alt="${esc(k.name)}">` : `<b>${esc(k.name)}</b>`}<small>${esc(sub(k))}</small></button>`).join('')}</div>`;
+}
+function skinPop(anchor) {
+  const old = $('#skpop'); if (old) { old.remove(); return; }
+  const box = document.createElement('div'); box.id = 'skpop'; box.className = 'skpop'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', $t('거래소 스킨', 'Exchange skin'));
+  const pref = LS.get('theme', 'auto'); const k = skinNow();
+  // 자동이면 지금 무엇을 따라가는지 같이 보여 준다
+  const opId = G.skin || LIVE.skin; const op = opId && opId !== 'auto' ? skinById(opId) : null;
+  const autoTo = op ? $t('운영 설정 ', 'organizer ') + op.name : $t('경기 거래소 색', 'match venue');
+  box.innerHTML = `<h4><span>${$t('거래소 스킨', 'Exchange skin')}</span><button type="button" class="sbtn" data-skin="auto" aria-pressed="${pref === 'auto' || pref === 'venue'}">${$t('자동', 'Auto')} · ${esc(autoTo)}</button></h4><p>${$t('누르면 바로 바뀌어요. 이 기기에만 저장돼요.', 'Tap to switch. Saved on this device.')}</p>${skinChips(pref === 'auto' || pref === 'venue' ? '' : k.id)}`;
+  document.body.appendChild(box);
+  const r = anchor.getBoundingClientRect(); box.style.left = Math.max(8, Math.min(window.innerWidth - box.offsetWidth - 8, r.left)) + 'px'; box.style.top = (r.bottom + 6) + 'px';
+  const first = box.querySelector('.skin[aria-pressed=true]') || box.querySelector('[data-skin][aria-pressed=true]') || box.querySelector('[data-skin]'); if (first) first.focus({ preventScroll: true });
+  box.addEventListener('click', (e) => { const b = e.target.closest('[data-skin]'); if (!b) return; LS.set('theme', b.dataset.skin); applyLook(); box.remove(); toast($t('화면 색', 'Colors'), b.dataset.skin === 'auto' ? $t('운영 설정을 따라가요', 'Following the organizer') : (skinList().find((x) => x.id === b.dataset.skin) || {}).name || ''); });
+  setTimeout(() => document.addEventListener('pointerdown', function off(ev) { if (!ev.target.closest('#skpop') && !ev.target.closest('#h-vb,#b-skin')) { box.remove(); document.removeEventListener('pointerdown', off); } }), 0);
 }
 
 // ---------- 효과: 화면·소리 ----------
@@ -860,7 +947,7 @@ function toast(title, body, kind) {
   while (box.children.length > 4) box.firstChild.remove();
   setTimeout(() => el.remove(), kind === 'err' ? 6000 : 3800);
 }
-const why = (r) => (r.reason === 'venue' && r.msg ? r.msg : WHY[r.reason] || '처리하지 못했어요 (' + r.reason + ')');
+const why = (r) => (r.reason === 'venue' && r.msg ? r.msg : (G.lang === 'en' ? WHY_EN : WHY)[r.reason] || $t('처리하지 못했어요', 'Could not process') + ' (' + r.reason + ')');
 
 // ---------- 서버로 보내기 ----------
 async function send(ev, okTitle) {
@@ -868,11 +955,11 @@ async function send(ev, okTitle) {
   let r;
   try {
     r = await fetch('/api/act', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code(), seat: LIVE.seat || null, ev }) }).then((x) => x.json());
-  } catch (e) { toast('서버에 닿지 않아요', '인터넷 연결을 확인해 주세요', 'err'); return { ok: false }; }
-  if (!r.ok) { toast('처리하지 못했어요', why(r), 'err'); if (r.reason === 'code') askCode(true); }
+  } catch (e) { toast($t('서버에 닿지 않아요', 'Cannot reach the server'), $t('인터넷 연결을 확인해 주세요', 'Check your connection'), 'err'); return { ok: false }; }
+  if (!r.ok) { toast($t('처리하지 못했어요', 'Not done'), why(r), 'err'); if (r.reason === 'code') askCode(true); }
   else {
     if (okTitle) toast(okTitle, '', 'ok');
-    if (r.warn) toast('익절·손절은 걸지 못했어요', WHY[r.warn] || r.warn, 'warn');
+    if (r.warn) toast($t('익절·손절은 걸지 못했어요', 'TP/SL not set'), (G.lang === 'en' ? WHY_EN : WHY)[r.warn] || r.warn, 'warn');
   }
   return r;
 }
@@ -880,7 +967,9 @@ async function send(ev, okTitle) {
 // ---------- 엔진 기록 ----------
 function load(d) {
   G.opts = d.opts; G.exec = d.exec || null; G.mid = d.id;
-  if (d.theme) { G.theme = d.theme; applyLook(); }
+  if (d.theme) G.theme = d.theme;
+  if (d.skin) G.skin = d.skin;
+  applyLook();
   G.s = E.createMatch(d.opts);
   for (const ev of d.log) { E.apply(G.s, ev); if (ev.ft) G.ftNow = ev.ft; }
   if (!G.s.cfg.coins.includes(G.coin)) G.coin = G.s.cfg.coins[0];
@@ -896,7 +985,7 @@ function onEvs(evs) {
     if (!r.ok) { console.warn('apply', ev.type, r.reason); continue; }
     if (ev.ft) G.ftNow = ev.ft;
     if (ev.type === 'tick') chartTick();
-    if (ev.type === 'start' || ev.type === 'next') { const ri = E.roundInfo(G.s); G.goUntil = performance.now() + 1600; G.goLabel = ri ? ri.R.ko.split(' · ')[0] : '경기'; G.goLine = ri ? roundLine(ri.R, ri.alive) : ''; G.fcHide = null; }
+    if (ev.type === 'start' || ev.type === 'next') { const ri = E.roundInfo(G.s); G.goUntil = performance.now() + 1600; G.goLabel = ri ? rLabel(ri.R) : $t('경기', 'Match'); G.goLine = ri ? roundLine(ri.R, ri.alive) : ''; G.fcHide = null; }
   }
   announce();
   G.dirty = true;
@@ -905,19 +994,19 @@ function onEvs(evs) {
 function announce() {
   const p = me(); if (!p) return;
   for (let i = G.seenFill; i < p.fills.length; i++) {
-    const f = p.fills[i]; const src = f.ex ? ' · 거래소 체결' : '';
-    if (f.k === 'open') toast(`${f.coin} ${sideKo(f.side)} ${f.lim ? '지정가 ' : ''}체결`, `${fp(f.coin, f.price)}에 ${fq(f.coin, f.qty)} ${f.coin} · ${f.lev}×${src}`, f.side === 'long' ? 'up' : 'dn');
-    else if (f.k === 'close') toast(`${f.coin} ${f.why === 'tp' ? '익절' : f.why === 'sl' ? '손절' : f.lim ? '지정가 청산' : f.frac ? Math.round(f.frac * 100) + '% 청산' : '청산'}`, `${fp(f.coin, f.price)} · 실현 ${usdS(f.pnl)}${src}`, f.pnl >= 0 ? 'ok' : 'warn');
-    else if (f.k === 'liq') { toast(`${f.coin} 강제청산`, `증거금 ${usd(f.margin)}을 잃었어요`, 'err'); vfx('red'); vfx('shake'); vfx('stamp', { text: G.lang === 'en' ? 'LIQUIDATED' : '청산' }); sfx('bad'); }
-    else if (f.k === 'settle') toast(`${f.coin} 라운드 정산`, `${fp(f.coin, f.price)} · ${usdS(f.pnl)}`, '');
-    else if (f.k === 'undo') toast('거래 취소권을 썼어요', `${f.coin} 마지막 체결을 되돌렸어요`, 'ok');
+    const f = p.fills[i]; const src = f.ex ? $t(' · 거래소 체결', ' · exchange fill') : '';
+    if (f.k === 'open') toast($t(`${f.coin} ${sideKo(f.side)} ${f.lim ? '지정가 ' : ''}체결`, `${f.coin} ${sideKo(f.side)} ${f.lim ? 'limit ' : ''}filled`), $t(`${fp(f.coin, f.price)}에 ${fq(f.coin, f.qty)} ${f.coin} · ${f.lev}×${src}`, `${fq(f.coin, f.qty)} ${f.coin} at ${fp(f.coin, f.price)} · ${f.lev}×${src}`), f.side === 'long' ? 'up' : 'dn');
+    else if (f.k === 'close') toast(`${f.coin} ${f.why === 'tp' ? $t('익절', 'take-profit') : f.why === 'sl' ? $t('손절', 'stop-loss') : f.lim ? $t('지정가 청산', 'limit close') : f.frac ? Math.round(f.frac * 100) + $t('% 청산', '% closed') : $t('청산', 'closed')}`, `${fp(f.coin, f.price)} · ${$t('실현', 'realized')} ${usdS(f.pnl)}${src}`, f.pnl >= 0 ? 'ok' : 'warn');
+    else if (f.k === 'liq') { toast($t(`${f.coin} 강제청산`, `${f.coin} liquidated`), $t(`증거금 ${usd(f.margin)}을 잃었어요`, `Lost ${usd(f.margin)} margin`), 'err'); vfx('red'); vfx('shake'); vfx('stamp', { text: G.lang === 'en' ? 'LIQUIDATED' : '청산' }); sfx('bad'); }
+    else if (f.k === 'settle') toast($t(`${f.coin} 라운드 정산`, `${f.coin} settled at round end`), `${fp(f.coin, f.price)} · ${usdS(f.pnl)}`, '');
+    else if (f.k === 'undo') toast($t('거래 취소권을 썼어요', 'Trade undo used'), $t(`${f.coin} 마지막 체결을 되돌렸어요`, `Last ${f.coin} fill reversed`), 'ok');
   }
   G.seenFill = p.fills.length;
   for (const n of G.s.notes) {
     if (n.n <= G.seenNote) continue;
     const a = annFor(n);
     if (a) annPush(a);
-    else if (n.kind === 'end') { toast(n.ko, '', ''); G.tab = 'rank'; }
+    else if (n.kind === 'end') { toast(G.lang === 'en' ? n.en : n.ko, '', ''); G.tab = 'rank'; }
     fxFor(n);
   }
   G.seenNote = G.s.noteSeq;
@@ -930,6 +1019,7 @@ function connect() {
   es.addEventListener('sid', (m) => { G.sid = JSON.parse(m.data).sid; G.watchSent = ''; });
   es.addEventListener('hello', (m) => { const d = JSON.parse(m.data); load(d); if (d.flow) setFlow(d.flow); watchCoin(); });
   es.addEventListener('flow', (m) => setFlow(JSON.parse(m.data)));
+  es.addEventListener('skin', (m) => { G.skin = JSON.parse(m.data).id; applyLook(); });
   es.addEventListener('evs', (m) => onEvs(JSON.parse(m.data)));
   es.addEventListener('book', (m) => { G.books = JSON.parse(m.data); G.lastBook = Date.now(); G.bookDirty = true; });
   es.addEventListener('mkt', (m) => { G.mkt = JSON.parse(m.data); for (const c in G.mkt) if (G.mkt[c].mark > 0 && PD[c] == null) PD[c] = pdec(G.mkt[c].mark); });
@@ -955,7 +1045,7 @@ function askCode(again) {
   if ($('#login')) return;
   const box = document.createElement('div');
   box.className = 'modal'; box.id = 'login';
-  box.innerHTML = `<div><form><h3>${again ? '좌석 코드를 다시 넣어 주세요' : '좌석 코드'}</h3><p>운영팀이 보낸 좌석 코드예요. 입장 링크로 들어왔다면 자동으로 들어가요.</p><input id="lcode" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="좌석 코드"><div class="row"><button class="sbtn pri" type="submit">들어가기</button></div></form></div>`;
+  box.innerHTML = `<div><form><h3>${again ? $t('좌석 코드를 다시 넣어 주세요', 'Enter your seat code again') : $t('좌석 코드', 'Seat code')}</h3><p>${$t('운영팀이 보낸 좌석 코드예요. 입장 링크로 들어왔다면 자동으로 들어가요.', 'The seat code the organizers sent you. If you opened your entry link, it fills in by itself.')}</p><input id="lcode" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="${$t('좌석 코드', 'Seat code')}"><div class="row"><button class="sbtn pri" type="submit">${$t('들어가기', 'Enter')}</button></div></form></div>`;
   document.body.appendChild(box);
   box.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); sessionStorage.setItem('clash-code-player' + (LIVE.seat || ''), $('#lcode').value.trim()); box.remove(); });
   $('#lcode').focus();
@@ -964,6 +1054,8 @@ function askCode(again) {
 // ---------- 코인 탭 ----------
 // 코인이 많으면 즐겨찾기 넷(+지금 코인)만 탭으로, 나머지는 '전체'에서 검색해 고른다
 const FAV_DEF = ['BTC', 'ETH', 'SOL', 'HYPE'];
+const NAME_EN = { BTC: 'Bitcoin', ETH: 'Ethereum', ZEC: 'Zcash', HYPE: 'Hyperliquid', SOL: 'Solana', NEAR: 'NEAR Protocol', XRP: 'XRP', BNB: 'BNB', DOGE: 'Dogecoin', AAVE: 'Aave', TRUMP: 'Official Trump', kPEPE: 'Pepe (×1000)', ADA: 'Cardano', ENA: 'Ethena', SUI: 'Sui', UNI: 'Uniswap', STRK: 'Starknet', LINK: 'Chainlink', FARTCOIN: 'Fartcoin', ZRO: 'LayerZero', ASTER: 'Aster', AVAX: 'Avalanche', LTC: 'Litecoin', TAO: 'Bittensor', XAG: 'Silver' };
+const coinName = (c) => (G.lang === 'en' ? NAME_EN[c] : KO[c]) || '';
 const KO = { BTC: '비트코인', ETH: '이더리움', ZEC: '지캐시', HYPE: '하이퍼리퀴드', SOL: '솔라나', NEAR: '니어', XRP: '리플', BNB: '비앤비', DOGE: '도지코인', AAVE: '에이브', TRUMP: '트럼프', kPEPE: '페페 1000개', ADA: '에이다', ENA: '에테나', SUI: '수이', UNI: '유니스왑', STRK: '스타크넷', LINK: '체인링크', FARTCOIN: '파트코인', ZRO: '레이어제로', ASTER: '애스터', AVAX: '아발란체', LTC: '라이트코인', TAO: '비텐서', XAG: '은' };
 function favs() { const cs = G.s ? G.s.cfg.coins : []; const f = (LS.get('fav', null) || FAV_DEF).filter((c) => cs.includes(c)); return f.length ? f : cs.slice(0, 4); }
 function buildCoins() {
@@ -971,13 +1063,13 @@ function buildCoins() {
   let tabs = many ? favs().slice(0, 6) : cs.slice();
   if (!tabs.includes(G.coin)) tabs = [G.coin].concat(tabs.slice(0, many ? 5 : 3));
   $('#m-coins').innerHTML = tabs.map((c) => `<button class="ctab" role="tab" data-c="${c}" aria-pressed="${c === G.coin}"><b>${c}</b><span data-px>—</span><span data-ch class="mu">—</span></button>`).join('')
-    + (many ? `<button class="ctab call" id="m-all" type="button" aria-haspopup="dialog" aria-expanded="false" title="코인 검색 (/)"><b>전체</b><span>${cs.length}개</span><span class="mu">검색</span></button>` : '');
+    + (many ? `<button class="ctab call" id="m-all" type="button" aria-haspopup="dialog" aria-expanded="false" title="${$t('코인 검색 (/)', 'Search coins (/)')}"><b>${$t('전체', 'All')}</b><span>${cs.length}${$t('개', '')}</span><span class="mu">${$t('검색', 'search')}</span></button>` : '');
 }
 function openPicker() {
   if ($('#cpick')) { closePicker(); return; }
   const box = document.createElement('div'); box.id = 'cpick'; box.className = 'cpick';
-  box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', '코인 고르기');
-  box.innerHTML = '<div class="cp-h"><input id="cp-q" type="search" placeholder="코인 검색 (예: SOL, 도지)" autocomplete="off" spellcheck="false" aria-label="코인 검색"><button type="button" class="cp-x" id="cp-x">닫기</button></div><div class="cp-l" id="cp-l" role="listbox" aria-label="코인"></div>';
+  box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', $t('코인 고르기', 'Pick a coin'));
+  box.innerHTML = `<div class="cp-h"><input id="cp-q" type="search" placeholder="${$t('코인 검색 (예: SOL, 도지)', 'Search (e.g. SOL, doge)')}" autocomplete="off" spellcheck="false" aria-label="${$t('코인 검색', 'Search coins')}"><button type="button" class="cp-x" id="cp-x">${$t('닫기', 'Close')}</button></div><div class="cp-l" id="cp-l" role="listbox" aria-label="${$t('코인', 'Coins')}"></div>`;
   document.body.appendChild(box);
   const r = $('.mkt').getBoundingClientRect(); box.style.left = Math.max(8, r.left) + 'px'; box.style.top = (r.bottom + 6) + 'px';
   G.cpAct = -1; renderPicker(); $('#cp-q').focus();
@@ -1006,17 +1098,17 @@ function renderPicker() {
   const box = $('#cpick'); if (!box || !G.s) return;
   const s = G.s; const p = me(); const q = ($('#cp-q').value || '').trim().toLowerCase();
   const fav = favs();
-  const match = (c) => !q || c.toLowerCase().includes(q) || (KO[c] || '').includes(q);
+  const match = (c) => !q || c.toLowerCase().includes(q) || (KO[c] || '').includes(q) || (NAME_EN[c] || '').toLowerCase().includes(q);
   const row = (c) => {
     const m = G.mkt[c] || {}; const pc = m.d24 && isFinite(m.d24.pct) ? m.d24.pct / 100 : null;
-    const tags = [p && p.pos[c] ? `<i class="ps">포지션 ${p.pos[c].side === 'long' ? '롱' : '숏'}</i>` : '', s.x2 && s.x2.state === 'on' && s.x2.coin === c ? `<i>핫 ×${s.x2.mult}</i>` : '', E.maxLev(s, c) > s.cfg.baseLev ? `<i>${E.maxLev(s, c)}배</i>` : '', p && p.banned[c] ? '<i class="bn">밴</i>' : ''].join('');
-    return `<div class="cp-r${c === G.coin ? ' on' : ''}" role="option" aria-selected="${c === G.coin}" data-c="${c}"><button type="button" class="cp-s" data-fav="${c}" aria-pressed="${fav.includes(c)}" aria-label="${c} 즐겨찾기">★</button><span class="cp-n"><b>${c}</b><small>${esc(KO[c] || '')}${tags}</small></span><span class="cp-p">${fp(c, lastOf(c))}</span><span class="cp-c ${tone(pc || 0)}">${pc == null ? '—' : pct(pc)}</span></div>`;
+    const tags = [p && p.pos[c] ? `<i class="ps">${$t('포지션', 'Pos')} ${sideKo(p.pos[c].side)}</i>` : '', s.x2 && s.x2.state === 'on' && s.x2.coin === c ? `<i>${$t('핫', 'Hot')} ×${s.x2.mult}</i>` : '', E.maxLev(s, c) > s.cfg.baseLev ? `<i>${E.maxLev(s, c)}×</i>` : '', p && p.banned[c] ? `<i class="bn">${$t('밴', 'Banned')}</i>` : ''].join('');
+    return `<div class="cp-r${c === G.coin ? ' on' : ''}" role="option" aria-selected="${c === G.coin}" data-c="${c}"><button type="button" class="cp-s" data-fav="${c}" aria-pressed="${fav.includes(c)}" aria-label="${c} ${$t('즐겨찾기', 'favorite')}">★</button><span class="cp-n"><b>${c}</b><small>${esc(coinName(c))}${tags}</small></span><span class="cp-p">${fp(c, lastOf(c))}</span><span class="cp-c ${tone(pc || 0)}">${pc == null ? '—' : pct(pc)}</span></div>`;
   };
   const qv = (c) => { const d = (G.mkt[c] || {}).d24; return d && isFinite(d.qv) ? d.qv : -1; };
   const byVol = s.cfg.coins.some((c) => qv(c) > 0);
   const all = s.cfg.coins.filter(match).map((c, i) => [c, i]).sort((a, b) => (byVol ? qv(b[0]) - qv(a[0]) : 0) || a[1] - b[1]).map((x) => x[0]);
   const fr = s.cfg.coins.filter((c) => match(c) && fav.includes(c));
-  const html = (!q && fr.length ? '<div class="cp-g">즐겨찾기</div>' + fr.map(row).join('') : '') + `<div class="cp-g">${q ? '찾은 코인' : byVol ? '전체 · 24시간 거래대금 순' : '전체'}</div>` + (all.length ? all.map(row).join('') : '<p class="cp-e">맞는 코인이 없어요. 영문 기호나 한글 이름으로 찾아보세요.</p>');
+  const html = (!q && fr.length ? `<div class="cp-g">${$t('즐겨찾기', 'Favorites')}</div>` + fr.map(row).join('') : '') + `<div class="cp-g">${q ? $t('찾은 코인', 'Results') : byVol ? $t('전체 · 24시간 거래대금 순', 'All · by 24h volume') : $t('전체', 'All')}</div>` + (all.length ? all.map(row).join('') : `<p class="cp-e">${$t('맞는 코인이 없어요. 영문 기호나 한글 이름으로 찾아보세요.', 'No match. Try the ticker or the coin name.')}</p>`);
   if (box.dataset.h !== html) { $('#cp-l').innerHTML = html; box.dataset.h = html; const rows = $$('#cp-l .cp-r'); if (G.cpAct >= 0 && rows[G.cpAct]) rows[G.cpAct].classList.add('act'); }
 }
 // 서버에 '이 화면은 이 코인을 본다'고 알린다(연결이 새로 열리거나 코인을 바꿀 때)
@@ -1035,14 +1127,15 @@ function pickCoin(c) {
 }
 
 // ---------- 차트 ----------
-const TFS = [[1, '1초'], [5, '5초'], [15, '15초'], [60, '1분'], [300, '5분'], [900, '15분'], [3600, '1시간'], [14400, '4시간']];
+const TFS = [[1, '1초', '1s'], [5, '5초', '5s'], [15, '15초', '15s'], [60, '1분', '1m'], [300, '5분', '5m'], [900, '15분', '15m'], [3600, '1시간', '1h'], [14400, '4시간', '4h']];
+const tfName = (tf) => { const x = TFS.find((y) => y[0] === tf) || TFS[3]; return G.lang === 'en' ? x[2] : x[1]; };
 const CH = { lib: false, chart: null, candle: null, vol: null, lines: [], bars: [], last: null, ws: null, key: '', loading: 0, fb: false };
 function buildTf() {
   const short = G.src === 'venue';
   if (!short && G.tf < 60) G.tf = 60;
-  $('#c-tf').innerHTML = TFS.filter(([t]) => short || t >= 60).map(([t, l]) => `<button data-tf="${t}" aria-pressed="${t === G.tf}">${l}</button>`).join('');
-  const v = (G.s && G.s.cfg.venue) || LIVE.venue || '경기 거래소';
-  $('#c-src').innerHTML = [['venue', v + (G.exec ? '' : ' (경기 시세)')], ['binance', 'Binance 선물'], ['hyperliquid', 'Hyperliquid']].map(([k, l]) => `<option value="${k}"${k === G.src ? ' selected' : ''}>${esc(l)}</option>`).join('');
+  $('#c-tf').innerHTML = TFS.filter(([t]) => short || t >= 60).map(([t]) => `<button data-tf="${t}" aria-pressed="${t === G.tf}">${tfName(t)}</button>`).join('');
+  const v = vname() || $t('경기 거래소', 'Match venue');
+  $('#c-src').innerHTML = [['venue', v + (G.exec ? '' : $t(' (경기 시세)', ' (match prices)'))], ['binance', $t('Binance 선물', 'Binance futures')], ['hyperliquid', 'Hyperliquid']].map(([k, l]) => `<option value="${k}"${k === G.src ? ' selected' : ''}>${esc(l)}</option>`).join('');
 }
 function loadLwc() {
   return new Promise((res) => {
@@ -1131,10 +1224,10 @@ async function chartReload() {
   $('#c-warn').hidden = true;
   if (CH.ws) { try { CH.ws.close(); } catch (e) {} CH.ws = null; }
   let d;
-  try { d = await fetch(`/api/klines?coin=${encodeURIComponent(G.coin)}&tf=${G.tf}&src=${G.src}&limit=400`).then((r) => r.json()); } catch (e) { d = { ok: false, note: '봉을 받지 못했어요' }; }
+  try { d = await fetch(`/api/klines?coin=${encodeURIComponent(G.coin)}&tf=${G.tf}&src=${G.src}&limit=400`).then((r) => r.json()); } catch (e) { d = { ok: false, note: $t('봉을 받지 못했어요', 'Could not load candles') }; }
   if (my !== CH.loading) return;
-  if (!d.ok) { $('#c-warn').textContent = d.note || '차트 데이터를 받지 못했어요'; $('#c-warn').hidden = false; d.bars = []; }
-  else if (d.note) toast('차트', d.note, 'warn');
+  if (!d.ok) { $('#c-warn').textContent = d.note || $t('차트 데이터를 받지 못했어요', 'Could not load chart data'); $('#c-warn').hidden = false; d.bars = []; }
+  else if (d.note) toast($t('차트', 'Chart'), d.note, 'warn');
   CH.bars = (d.bars || []).slice();
   CH.last = CH.bars[CH.bars.length - 1] || null;
   const dec = pxd(G.coin, markOf(G.coin));
@@ -1200,21 +1293,21 @@ function chartLines() {
   CH.lineKey = key;
   const lines = [];
   if (ps) {
-    lines.push({ price: ps.entry, color: css('--ink'), title: `진입 ${sideKo(ps.side)} ${ps.lev}×`, lineStyle: 2 });
-    lines.push({ price: E.liqPrice(ps), color: css('--liq'), title: '청산가', lineStyle: 0 });
-    if (ps.tp) lines.push({ price: ps.tp, color: css('--muted'), title: '익절', lineStyle: 1 });
-    if (ps.sl) lines.push({ price: ps.sl, color: css('--muted'), title: '손절', lineStyle: 1 });
+    lines.push({ price: ps.entry, color: css('--ink'), title: `${$t('진입', 'Entry')} ${sideKo(ps.side)} ${ps.lev}×`, lineStyle: 2 });
+    lines.push({ price: E.liqPrice(ps), color: css('--liq'), title: $t('청산가', 'Liq.'), lineStyle: 0 });
+    if (ps.tp) lines.push({ price: ps.tp, color: css('--muted'), title: $t('익절', 'TP'), lineStyle: 1 });
+    if (ps.sl) lines.push({ price: ps.sl, color: css('--muted'), title: $t('손절', 'SL'), lineStyle: 1 });
   }
-  for (const o of ords) lines.push({ price: o.px, color: o.side === 'long' ? css('--up') : css('--dn'), title: `${o.reduce ? '청산' : '지정가'} ${o.side === 'long' ? '매수' : '매도'} ${fq(o.coin, o.qty)}`, lineStyle: 2 });
+  for (const o of ords) lines.push({ price: o.px, color: o.side === 'long' ? css('--up') : css('--dn'), title: `${o.reduce ? $t('청산', 'Close') : $t('지정가', 'Limit')} ${o.side === 'long' ? $t('매수', 'buy') : $t('매도', 'sell')} ${fq(o.coin, o.qty)}`, lineStyle: 2 });
   CH.plines = lines;
   if (CH.lib) {
     for (const l of CH.lines) CH.candle.removePriceLine(l);
     CH.lines = lines.map((l) => CH.candle.createPriceLine({ price: l.price, color: l.color, lineWidth: 1, lineStyle: l.lineStyle, axisLabelVisible: true, title: l.title }));
     const mk = fills.map((f) => {
       const sec = Math.floor(f.ft / 1000); const t = sec - (sec % G.tf) + KST;
-      if (f.k === 'open') return { time: t, position: f.side === 'long' ? 'belowBar' : 'aboveBar', color: f.side === 'long' ? css('--up') : css('--dn'), shape: f.side === 'long' ? 'arrowUp' : 'arrowDown', text: f.lim ? '지정' : '' };
-      if (f.k === 'close') return { time: t, position: 'aboveBar', color: css('--ink'), shape: 'circle', text: f.why === 'tp' ? '익절' : f.why === 'sl' ? '손절' : '' };
-      if (f.k === 'liq') return { time: t, position: 'aboveBar', color: css('--liq'), shape: 'square', text: '청산' };
+      if (f.k === 'open') return { time: t, position: f.side === 'long' ? 'belowBar' : 'aboveBar', color: f.side === 'long' ? css('--up') : css('--dn'), shape: f.side === 'long' ? 'arrowUp' : 'arrowDown', text: f.lim ? $t('지정', 'L') : '' };
+      if (f.k === 'close') return { time: t, position: 'aboveBar', color: css('--ink'), shape: 'circle', text: f.why === 'tp' ? $t('익절', 'TP') : f.why === 'sl' ? $t('손절', 'SL') : '' };
+      if (f.k === 'liq') return { time: t, position: 'aboveBar', color: css('--liq'), shape: 'square', text: $t('청산', 'LIQ') };
       return null;
     }).filter(Boolean).sort((a, b) => a.time - b.time);
     try { CH.candle.setMarkers(mk); } catch (e) {}
@@ -1258,7 +1351,7 @@ function tvLoad() {
   sc.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js'; sc.async = true;
   const dark = document.body.classList.contains('dark');
   sc.textContent = JSON.stringify({ autosize: true, symbol: sym, interval: IV[G.tf] ? String(G.tf / 60) : '1', timezone: 'Asia/Seoul', theme: dark ? 'dark' : 'light', style: '1', locale: 'kr', backgroundColor: css('--panel'), gridColor: css('--soft'), allow_symbol_change: false, hide_volume: false, support_host: 'https://www.tradingview.com' });
-  sc.onerror = () => { el.innerHTML = '<div class="cwarn">TradingView 차트를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</div>'; };
+  sc.onerror = () => { el.innerHTML = `<div class="cwarn">${$t('TradingView 차트를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.', 'Could not load the TradingView chart. Check your connection.')}</div>`; };
   wrap.appendChild(sc);
   el.appendChild(wrap);
 }
@@ -1292,8 +1385,8 @@ function renderBook() {
   const gsel = $('#b-group'); const gkey = c + gs.join();
   if (gsel.dataset.k !== gkey) { gsel.dataset.k = gkey; gsel.innerHTML = gs.map((x) => `<option value="${x}">${nf(x, Math.max(0, Math.round(-Math.log10(x))))}</option>`).join(''); }
   gsel.value = String(g);
-  $('#b-qh').textContent = '수량(' + c + ')';
-  if (!b || !b.asks || !b.asks.length) { $('#b-asks').innerHTML = ''; $('#b-bids').innerHTML = '<div class="empty">호가를 기다려요</div>'; return; }
+  $('#b-qh').textContent = $t('수량', 'Size') + '(' + c + ')';
+  if (!b || !b.asks || !b.asks.length) { $('#b-asks').innerHTML = ''; $('#b-bids').innerHTML = `<div class="empty">${$t('호가를 기다려요', 'Waiting for the book')}</div>`; return; }
   const asks = grouped(b.asks, 'asks', g).slice(0, rowsFit($('#b-asks'))); const bids = grouped(b.bids, 'bids', g).slice(0, rowsFit($('#b-bids')));
   let ca = 0; let cb = 0; const A = asks.map(([p, q]) => (ca += p * q)); const B = bids.map(([p, q]) => (cb += p * q)); const mx = Math.max(ca, cb, 1);
   // 지금 시장가 주문이 먹을 호가(주황 표시), 내 지정가가 걸린 가격(파란 점)
@@ -1309,18 +1402,18 @@ function renderBook() {
   $('#b-bids').innerHTML = bids.map((lv, i) => row('bids', lv, B[i], i)).join('');
   const last = lastOf(c); const dir = G.lastDir[c] || 0;
   const lb = $('#b-last'); setTn(lb, fp(c, last)); lb.className = 'tn ' + (dir > 0 ? 'up' : dir < 0 ? 'dn' : '');
-  $('#b-mark').textContent = '마크 ' + fp(c, markOf(c));
+  $('#b-mark').textContent = $t('마크 ', 'Mark ') + fp(c, markOf(c));
   const spr = b.asks[0][0] - b.bids[0][0]; const mid = (b.asks[0][0] + b.bids[0][0]) / 2;
-  $('#b-spr').textContent = '스프레드 ' + nf(spr / mid * 1e4, 1) + 'bp';
+  $('#b-spr').textContent = $t('스프레드 ', 'Spread ') + nf(spr / mid * 1e4, 1) + 'bp';
 }
 function renderTape() {
   const c = G.coin; const a = (G.trades[c] || []).slice(-28).reverse();
-  $('#t-qh').textContent = '수량(' + c + ')';
-  if (!a.length) { $('#t-list').innerHTML = '<div class="empty">체결을 기다려요</div>'; return; }
+  $('#t-qh').textContent = $t('수량', 'Size') + '(' + c + ')';
+  if (!a.length) { $('#t-list').innerHTML = `<div class="empty">${$t('체결을 기다려요', 'Waiting for trades')}</div>`; return; }
   const big = (G.mkt[c] && G.mkt[c].d24 && G.mkt[c].d24.qv) ? G.mkt[c].d24.qv / 86400 * 2 : Infinity;
   $('#t-list').innerHTML = a.map((t) => `<div class="trow${t[0] * t[1] >= big ? ' lg' : ''}"><span class="${t[2] ? 'dn' : 'up'}">${fp(c, t[0])}</span><span>${fq(c, t[1])}</span><span class="dim">${kst(t[3])}</span></div>`).join('');
   const recent = (G.trades[c] || []).filter((t) => Date.now() - t[3] < 10000).length;
-  $('#t-rate').textContent = recent ? '10초 ' + recent + '건' : '';
+  $('#t-rate').textContent = recent ? $t('10초 ' + recent + '건', recent + ' in 10s') : '';
 }
 
 // ---------- 주문 ----------
@@ -1370,7 +1463,7 @@ function estimate(side) {
 function renderForm() {
   const s = G.s; const p = me(); if (!s || !p) return;
   const L = lev(); const mx = E.maxLev(s, G.coin);
-  const lvh = `<small>격리</small>${L}x`; if ($('#o-levb').innerHTML !== lvh) $('#o-levb').innerHTML = lvh;
+  const lvh = `<small>${$t('격리', 'Isolated')}</small>${L}x`; if ($('#o-levb').innerHTML !== lvh) $('#o-levb').innerHTML = lvh;
   // 최대 배율이 바뀌면(라운드·고배율 타임·막판) 레버리지 단추와 주문 칸에 알려요
   G.mxSeen = G.mxSeen || {};
   const was = G.mxSeen[G.coin];
@@ -1380,8 +1473,8 @@ function renderForm() {
   const lbc = 'levb' + (lf && lf.to < lf.from ? ' dn' : mx > s.cfg.baseLev || (lf && lf.to > lf.from) ? ' up' : '');
   if ($('#o-levb').className !== lbc) $('#o-levb').className = lbc;
   const lnt = !lf ? '' : lf.to > lf.from
-    ? `<b>${esc(G.coin)} 최대 배율 ${lf.from}× → ${lf.to}×</b> 지금 레버리지는 ${L}×예요. 위의 레버리지 단추를 눌러 올릴 수 있어요.`
-    : `<b>${esc(G.coin)} 최대 배율 ${lf.from}× → ${lf.to}×</b> 새 진입은 ${lf.to}×까지예요${(G.levs[G.coin] || 0) > mx ? `. 레버리지를 ${L}×로 맞췄어요` : ''}. 열린 포지션은 그대로예요.`;
+    ? $t(`<b>${esc(G.coin)} 최대 배율 ${lf.from}× → ${lf.to}×</b> 지금 레버리지는 ${L}×예요. 위의 레버리지 단추를 눌러 올릴 수 있어요.`, `<b>${esc(G.coin)} max leverage ${lf.from}× → ${lf.to}×</b> You are at ${L}×. Tap the leverage button above to raise it.`)
+    : $t(`<b>${esc(G.coin)} 최대 배율 ${lf.from}× → ${lf.to}×</b> 새 진입은 ${lf.to}×까지예요${(G.levs[G.coin] || 0) > mx ? `. 레버리지를 ${L}×로 맞췄어요` : ''}. 열린 포지션은 그대로예요.`, `<b>${esc(G.coin)} max leverage ${lf.from}× → ${lf.to}×</b> New entries up to ${lf.to}×${(G.levs[G.coin] || 0) > mx ? `. Your leverage is now ${L}×` : ''}. Open positions stay as they are.`);
   const ln = $('#o-levn'); if (ln.innerHTML !== lnt) { ln.innerHTML = lnt; ln.hidden = !lnt; }
   $('#o-unit').textContent = G.szUnit === 'usd' ? 'USDT' : G.coin;
   const n = sizeUsd(); const max = maxNotional();
@@ -1389,40 +1482,40 @@ function renderForm() {
   const eL = estimate('long'); const eS = estimate('short');
   const cur = p.pos[G.coin];
   const rows = [
-    ['주문 금액', n > 0 ? usd(n) + (G.szUnit === 'usd' && refPx('long') > 0 ? ` · ${fq(G.coin, n / refPx('long'))} ${G.coin}` : '') : '—'],
-    ['필요 증거금', n > 0 ? usd(n / L) : '—'],
-    ['주문 가능', usd(p.cash) + ` · 최대 ${usd(max, 0)}`]
+    [$t('주문 금액', 'Size'), n > 0 ? usd(n) + (G.szUnit === 'usd' && refPx('long') > 0 ? ` · ${fq(G.coin, n / refPx('long'))} ${G.coin}` : '') : '—'],
+    [$t('필요 증거금', 'Margin'), n > 0 ? usd(n / L) : '—'],
+    [$t('주문 가능', 'Available'), usd(p.cash) + ` · ${$t('최대', 'max')} ${usd(max, 0)}`]
   ];
-  if (G.otype === 'market' && eL && eL.w) rows.push(['예상 체결가', `롱 ${fp(G.coin, eL.fill)} · 숏 ${fp(G.coin, eS.fill)}`]);
-  rows.push(['수수료', n > 0 ? usd(n * feeOf()) + ` (${G.otype === 'limit' ? '메이커' : '테이커'} ${nf(feeOf() * 100, 3)}%)` : nf(feeOf() * 100, 3) + '%']);
+  if (G.otype === 'market' && eL && eL.w) rows.push([$t('예상 체결가', 'Est. fill'), `${sideKo('long')} ${fp(G.coin, eL.fill)} · ${sideKo('short')} ${fp(G.coin, eS.fill)}`]);
+  rows.push([$t('수수료', 'Fee'), n > 0 ? usd(n * feeOf()) + ` (${G.otype === 'limit' ? $t('메이커', 'maker') : $t('테이커', 'taker')} ${nf(feeOf() * 100, 3)}%)` : nf(feeOf() * 100, 3) + '%']);
   $('#o-est').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
-  $('#o-ll').textContent = eL ? '청산가 ' + fp(G.coin, eL.liq) : '최대 ' + mx + '×';
-  $('#o-sl3').textContent = eS ? '청산가 ' + fp(G.coin, eS.liq) : '최대 ' + mx + '×';
+  $('#o-ll').textContent = eL ? $t('청산가 ', 'Liq. ') + fp(G.coin, eL.liq) : $t('최대 ', 'Max ') + mx + '×';
+  $('#o-sl3').textContent = eS ? $t('청산가 ', 'Liq. ') + fp(G.coin, eS.liq) : $t('최대 ', 'Max ') + mx + '×';
   let msg = '';
   const off = s.status !== 'running' || p.out != null;
-  if (p.banned[G.coin]) msg = `${G.coin}은 코인 밴으로 막혔어요. 열린 포지션은 닫을 수 있어요.`;
-  else if (eL && eL.w && eL.w.part) msg = `보이는 호가는 ${usd(eL.w.n, 0)}까지라 그만큼만 체결돼요.`;
-  else if (eL && eL.imp > 0.0015) msg = `주문이 커서 평균 체결가가 최우선 호가보다 ${nf(eL.imp * 100, 2)}% 불리해요.`;
-  if (cur && !msg) msg = `${G.coin} ${sideKo(cur.side)} ${cur.lev}× 포지션이 있어요. 같은 방향은 더하고, 반대 방향은 먼저 닫아야 해요.`;
-  if (G.exec && !msg) msg = `${G.exec.label}에 실제 주문이 들어가요. 체결가는 거래소가 정해요.`;
+  if (p.banned[G.coin]) msg = $t(`${G.coin}은 코인 밴으로 막혔어요. 열린 포지션은 닫을 수 있어요.`, `${G.coin} is banned for you. You can still close open positions.`);
+  else if (eL && eL.w && eL.w.part) msg = $t(`보이는 호가는 ${usd(eL.w.n, 0)}까지라 그만큼만 체결돼요.`, `The visible book only covers ${usd(eL.w.n, 0)}, so only that much fills.`);
+  else if (eL && eL.imp > 0.0015) msg = $t(`주문이 커서 평균 체결가가 최우선 호가보다 ${nf(eL.imp * 100, 2)}% 불리해요.`, `Large order: average fill is ${nf(eL.imp * 100, 2)}% worse than the best price.`);
+  if (cur && !msg) msg = $t(`${G.coin} ${sideKo(cur.side)} ${cur.lev}× 포지션이 있어요. 같은 방향은 더하고, 반대 방향은 먼저 닫아야 해요.`, `You hold ${G.coin} ${sideKo(cur.side)} ${cur.lev}×. Same side adds to it; close it before going the other way.`);
+  if (G.exec && !msg) msg = $t(`${G.exec.label}에 실제 주문이 들어가요. 체결가는 거래소가 정해요.`, `Orders go to ${G.exec.label}. The exchange sets the fill price.`);
   const om = $('#o-msg'); if (om.textContent !== msg) om.textContent = msg; om.className = 'fmsg' + (p.banned[G.coin] || (eL && eL.w && (eL.w.part || eL.imp > 0.0015)) ? ' bad' : '');
   const lbtn = $('#o-long'); const sbtn = $('#o-short');
   lbtn.disabled = sbtn.disabled = off || G.busy || !(n > 0) || !!p.banned[G.coin] || (G.otype === 'limit' && !(+G.lpx > 0));
   if (cur && cur.side === 'long') sbtn.disabled = true;
   if (cur && cur.side === 'short') lbtn.disabled = true;
-  lbtn.querySelector('span').textContent = G.otype === 'limit' ? '지정가 매수 · 롱' : '매수 · 롱';
-  sbtn.querySelector('span').textContent = G.otype === 'limit' ? '지정가 매도 · 숏' : '매도 · 숏';
+  lbtn.querySelector('span').textContent = G.otype === 'limit' ? $t('지정가 매수 · 롱', 'Limit buy · Long') : $t('매수 · 롱', 'Buy · Long');
+  sbtn.querySelector('span').textContent = G.otype === 'limit' ? $t('지정가 매도 · 숏', 'Limit sell · Short') : $t('매도 · 숏', 'Sell · Short');
 }
 async function submit(side) {
   const s = G.s; const p = me(); if (!s || !p || G.busy) return;
   const n = sizeUsd(); const L = lev();
-  if (!(n > 0)) { toast('주문 금액을 넣어 주세요', '', 'warn'); return; }
+  if (!(n > 0)) { toast($t('주문 금액을 넣어 주세요', 'Enter a size'), '', 'warn'); return; }
   const margin = Math.floor(n / L * 100) / 100;
   const ev = { type: G.otype === 'limit' ? 'limit' : 'order', coin: G.coin, side, margin, lev: L };
   if (G.otype === 'limit') ev.px = +G.lpx;
   if (G.tpsl) { const tp = +$('#o-tp').value; const sl = +$('#o-sl2').value; if (tp > 0) ev.tp = tp; if (sl > 0) ev.sl = sl; }
   G.busy = true; renderForm();
-  const r = await send(ev, G.otype === 'limit' ? '지정가 주문을 걸었어요' : null);
+  const r = await send(ev, G.otype === 'limit' ? $t('지정가 주문을 걸었어요', 'Limit order placed') : null);
   G.busy = false;
   if (r.ok && G.otype === 'market') { setSizeUsd(0); }
   G.dirty = true;
@@ -1436,7 +1529,7 @@ function levPop(anchor) {
   box.style.top = Math.min(window.innerHeight - 260, r.bottom + 6) + 'px'; box.style.left = Math.max(8, Math.min(window.innerWidth - 290, r.right - 280)) + 'px';
   const qk = [1, 5, 10, 20, 50, 100, 200, 500].filter((x) => x <= mx);
   if (!qk.includes(mx)) qk.push(mx);
-  box.innerHTML = `<h4><span>${G.coin} 레버리지</span><span class="mu">최대 ${mx}배</span></h4><div class="lv" id="lp-v">${v}x</div><input type="range" id="lp-r" min="1" max="${mx}" value="${v}" style="width:100%;accent-color:var(--brand)" aria-label="레버리지"><div class="qk">${qk.map((x) => `<button type="button" data-l="${x}">${x}x</button>`).join('')}</div><p>격리 증거금이에요. 포지션마다 증거금이 따로라 청산돼도 그 증거금만 잃어요.${s.x500on || (s.boost && !s.boost.done) ? ' 지금은 이벤트로 한도가 올라가 있어요.' : ''}</p><div class="row" style="display:flex;justify-content:flex-end;margin-top:10px"><button class="sbtn pri" type="button" id="lp-ok">확인</button></div>`;
+  box.innerHTML = `<h4><span>${G.coin} ${$t('레버리지', 'leverage')}</span><span class="mu">${$t('최대', 'max')} ${mx}×</span></h4><div class="lv" id="lp-v">${v}x</div><input type="range" id="lp-r" min="1" max="${mx}" value="${v}" style="width:100%;accent-color:var(--brand)" aria-label="${$t('레버리지', 'Leverage')}"><div class="qk">${qk.map((x) => `<button type="button" data-l="${x}">${x}x</button>`).join('')}</div><p>${$t('격리 증거금이에요. 포지션마다 증거금이 따로라 청산돼도 그 증거금만 잃어요.', 'Isolated margin: each position has its own margin, so a liquidation only costs that margin.')}${s.x500on || (s.boost && !s.boost.done) ? $t(' 지금은 이벤트로 한도가 올라가 있어요.', ' The cap is raised by an event right now.') : ''}</p><div class="row" style="display:flex;justify-content:flex-end;margin-top:10px"><button class="sbtn pri" type="button" id="lp-ok">${$t('확인', 'OK')}</button></div>`;
   document.body.appendChild(box);
   const set = (x) => { v = Math.max(1, Math.min(mx, Math.round(x))); $('#lp-v').textContent = v + 'x'; $('#lp-r').value = String(v); };
   $('#lp-r').addEventListener('input', (e) => set(+e.target.value));
@@ -1457,30 +1550,32 @@ function renderHead() {
   const { rows, alive, keep, ri } = standingsInfo();
   const mine = rows.find((r) => r.id === G.me);
   const roi = s.cfg.rank === 'roi';
-  const st0 = `${(LIVE.seat || '').slice(1)}번 좌석 ${p.name}`; if ($('#h-seat').textContent !== st0) $('#h-seat').textContent = st0;
-  const rl = ri ? `라운드 ${ri.i + 1}/${ri.n}, ${ri.alive}명 중 ${ri.keep}명 생존` : '경기'; const rn = ri ? ri.R.ko.split(' · ')[1] || ri.R.ko : s.cfg.ko;
+  const st0 = $t(`${(LIVE.seat || '').slice(1)}번 좌석 ${p.name}`, `Seat ${(LIVE.seat || '').slice(1)} · ${p.en || p.name}`); if ($('#h-seat').textContent !== st0) $('#h-seat').textContent = st0;
+  // 휴대폰은 머리 줄이 좁아서 짧게
+  const narrow = window.innerWidth <= 860;
+  const rl = !ri ? $t('경기', 'Match') : narrow ? $t(`R${ri.i + 1}/${ri.n} · ${ri.keep}/${ri.alive} 생존`, `R${ri.i + 1}/${ri.n} · ${ri.keep}/${ri.alive} survive`) : $t(`라운드 ${ri.i + 1}/${ri.n}, ${ri.alive}명 중 ${ri.keep}명 생존`, `Round ${ri.i + 1}/${ri.n} · ${ri.keep} of ${ri.alive} survive`); const rn = ri ? rName(ri.R) : (G.lang === 'en' ? s.cfg.en : s.cfg.ko);
   if ($('#h-rlbl').textContent !== rl) $('#h-rlbl').textContent = rl;
   if ($('#h-round').textContent !== rn) $('#h-round').textContent = rn;
   const left = s.cfg.durationMs - s.t;
   const fl = flowLeft();
-  const cl = fl == null ? '남은 시간' : s.status === 'setup' ? '시작까지' : '다음 라운드까지'; if ($('#h-clbl').textContent !== cl) $('#h-clbl').textContent = cl;
-  const ck = $('#h-clock'); setTn(ck, fl != null ? mmss(fl) : s.status === 'setup' ? mmss(s.cfg.durationMs) : s.status === 'break' ? '휴식' : s.status === 'ended' ? '종료' : mmss(left));
+  const cl = fl == null ? $t('남은 시간', 'Time left') : s.status === 'setup' ? $t('시작까지', 'Starts in') : $t('다음 라운드까지', 'Next round in'); if ($('#h-clbl').textContent !== cl) $('#h-clbl').textContent = cl;
+  const ck = $('#h-clock'); setTn(ck, fl != null ? mmss(fl) : s.status === 'setup' ? mmss(s.cfg.durationMs) : s.status === 'break' ? $t('휴식', 'Break') : s.status === 'ended' ? $t('종료', 'Final') : mmss(left));
   const ckc = 'clock tn' + (s.status === 'running' && left < 30000 ? ' crit' : s.status === 'running' && left < 60000 ? ' warn' : '');
   if (ck.className !== ckc) ck.className = ckc;
   // 내 순위와 생존선
   const score = (r) => r.score;
   const fmtGap = (x) => (roi ? nf(x * 100, 2) + '%p' : usd(x, 0));
   let gapTxt = '';
-  if (p.out != null) gapTxt = `${p.out + 1}라운드에서 탈락했어요`;
+  if (p.out != null) gapTxt = $t(`${p.out + 1}라운드에서 탈락했어요`, `Out in round ${p.out + 1}`);
   else if (alive.length > keep && mine) {
     const myI = alive.findIndex((r) => r.id === G.me);
-    if (myI < keep) { const nxt = alive[keep]; gapTxt = `생존선 위 ${fmtGap(score(mine) - score(nxt))}`; }
-    else { const last = alive[keep - 1]; gapTxt = `생존선까지 ${fmtGap(score(last) - score(mine))} 모자라요`; }
-    if (s.cfg.minTrades && (p.ro || 0) < s.cfg.minTrades && s.status === 'running') gapTxt = `진입 ${p.ro || 0}/${s.cfg.minTrades}번 · 채워야 순위에 들어가요`;
+    if (myI < keep) { const nxt = alive[keep]; gapTxt = $t(`생존선 위 ${fmtGap(score(mine) - score(nxt))}`, `${fmtGap(score(mine) - score(nxt))} above the cut`); G.gapBad = false; }
+    else { const last = alive[keep - 1]; gapTxt = $t(`생존선까지 ${fmtGap(score(last) - score(mine))} 모자라요`, `${fmtGap(score(last) - score(mine))} below the cut`); G.gapBad = true; }
+    if (s.cfg.minTrades && (p.ro || 0) < s.cfg.minTrades && s.status === 'running') { gapTxt = $t(`진입 ${p.ro || 0}/${s.cfg.minTrades}번 · 채워야 순위에 들어가요`, `Entries ${p.ro || 0}/${s.cfg.minTrades} · needed to rank`); G.gapBad = true; }
   }
-  const rk = mine ? `<b class="tn">${tnh(mine.rank + '위')}</b> / ${rows.length}명` : '순위';
+  const rk = mine ? (G.lang === 'en' ? `<b class="tn">#${tnh(String(mine.rank))}</b> / ${rows.length}` : `<b class="tn">${tnh(mine.rank + '위')}</b> / ${rows.length}명`) : $t('순위', 'Rank');
   if ($('#h-rank').dataset.h !== rk) { $('#h-rank').innerHTML = rk; $('#h-rank').dataset.h = rk; }
-  const gp = $('#h-gap'); if (gp.textContent !== gapTxt) gp.textContent = gapTxt; gp.className = 'gap ' + (/모자라요|탈락|채워야/.test(gapTxt) ? 'bad' : 'ok');
+  const gp = $('#h-gap'); if (gp.textContent !== gapTxt) gp.textContent = gapTxt; gp.className = 'gap ' + (p.out != null || (G.gapBad && gapTxt) ? 'bad' : 'ok');
   // 생존 미터: 살아 있는 선수들의 점수 위치, 생존선(남는 마지막과 떨어지는 첫 사람 사이)
   const meter = $('#h-meter');
   const vals = alive.map(score);
@@ -1489,26 +1584,26 @@ function renderHead() {
   const X = (v) => ((v - lo) / (hi - lo) * 100).toFixed(2) + '%';
   // 점은 선수마다 한 번 만들고 위치만 옮긴다(부드럽게 움직이게)
   const ids = alive.map((r) => r.id).join();
-  if (meter.dataset.ids !== ids) {
-    meter.dataset.ids = ids;
+  if (meter.dataset.ids !== ids + G.lang) {
+    meter.dataset.ids = ids + G.lang;
     // 생존 구간은 노랑, 생존선은 잉크, 내 자리는 노글스
-    meter.innerHTML = '<div class="trk"></div><div class="safe" hidden></div><div class="cut" hidden><i>생존선</i></div>' + alive.map((r) => r.id === G.me ? `<span class="me" data-id="${r.id}">${NOG.replace('class="nog"', 'class="nog" style="width:34px;height:13px"')}</span>` : `<span class="dot" data-id="${r.id}"></span>`).join('');
+    meter.innerHTML = `<div class="trk"></div><div class="safe" hidden></div><div class="cut" hidden><i>${$t('생존선', 'CUT')}</i></div>` + alive.map((r) => r.id === G.me ? `<span class="me" data-id="${r.id}">${NOG.replace('class="nog"', 'class="nog" style="width:34px;height:13px"')}</span>` : `<span class="dot" data-id="${r.id}"></span>`).join('');
   }
   const cutEl = meter.querySelector('.cut'); const safe = meter.querySelector('.safe');
   if (alive.length > keep) { const cx = X((score(alive[keep - 1]) + score(alive[keep])) / 2); cutEl.hidden = false; cutEl.style.left = cx; safe.hidden = false; safe.style.left = cx; } else { cutEl.hidden = true; safe.hidden = true; }
-  alive.forEach((r, i) => { const d = meter.querySelector(`[data-id="${r.id}"]`); if (!d) return; d.style.left = X(score(r)); if (r.id !== G.me) d.classList.toggle('lead', i === 0); d.title = `${r.name} ${roi ? pct(r.roi) : usd(r.equity, 0)}`; });
+  alive.forEach((r, i) => { const d = meter.querySelector(`[data-id="${r.id}"]`); if (!d) return; d.style.left = X(score(r)); if (r.id !== G.me) d.classList.toggle('lead', i === 0); d.title = `${nameOf(r)} ${roi ? pct(r.roi) : usd(r.equity, 0)}`; });
   const ro = $('#h-roi'); setTn(ro, mine ? pct(mine.roi) : '—'); const roc = 'big tn ' + tone(mine ? mine.roi : 0); if (ro.className !== roc) ro.className = roc;
   const eqt = mine ? usd(mine.equity, 0) : ''; if ($('#h-eq').textContent !== eqt) $('#h-eq').textContent = eqt;
   // 이벤트
   // 핫마켓·고배율·막판·밴은 아래 '지금 적용 중' 줄과 알림에서 보여 줘요(여기서 또 보여 주지 않음)
-  const hx = $('#h-exec'); hx.hidden = false; const hxt = G.exec ? G.exec.label + ' 주문' : (s.cfg.venue || '') + ' 호가 모의 체결'; if (hx.textContent !== hxt) hx.textContent = hxt;
+  const hx = $('#h-exec'); hx.hidden = false; const hxt = G.exec ? G.exec.label + $t(' 주문', ' orders') : vname() + $t(' 호가 모의 체결', ' · paper fills on the live book'); if (hx.textContent !== hxt) hx.textContent = hxt;
   hx.className = 'pill tn2';
   // 연결
   const age = G.lastBook ? Date.now() - G.lastBook : Infinity;
   const cn = $('#h-conn'); let cls; let t;
-  if (!G.conn && age > 3000) { cls = 'bad'; t = '다시 연결 중'; } else if (age < 1500) { cls = 'ok'; t = '실시간'; } else if (age < 5000) { cls = 'slow'; t = '지연 ' + Math.round(age / 1000) + '초'; } else { cls = 'bad'; t = age === Infinity ? '연결 중' : '끊김'; }
+  if (!G.conn && age > 3000) { cls = 'bad'; t = $t('다시 연결 중', 'Reconnecting'); } else if (age < 1500) { cls = 'ok'; t = $t('실시간', 'Live'); } else if (age < 5000) { cls = 'slow'; t = $t('지연 ', 'Delay ') + Math.round(age / 1000) + $t('초', 's'); } else { cls = 'bad'; t = age === Infinity ? $t('연결 중', 'Connecting') : $t('끊김', 'Offline'); }
   const lateCoins = G.feed ? Object.entries(G.feed.age || {}).filter(([, a]) => a > 3000).map(([k]) => k) : [];
-  if (cls === 'ok' && lateCoins.length) { cls = 'slow'; t = '시세 늦음 ' + lateCoins.join(' '); }
+  if (cls === 'ok' && lateCoins.length) { cls = 'slow'; t = $t('시세 늦음 ', 'Late prices ') + lateCoins.join(' '); }
   cn.className = 'pill ' + cls; cn.querySelector('span').textContent = t;
 }
 function renderMarket() {
@@ -1529,15 +1624,15 @@ function renderMarket() {
   const hh = cd != null ? new Date(cd).toISOString().slice(11, 19) : '';
   const items = [
     `<span class="last tn ${dir > 0 ? 'up' : dir < 0 ? 'dn' : ''}">${tnh(fp(c, last))}</span>`,
-    `<div><small>마크</small><span>${fp(c, m.mark || markOf(c))}</span></div>`,
-    m.idx ? `<div class="m-idx"><small>인덱스</small><span>${fp(c, m.idx)}</span></div>` : '',
-    f ? `<div class="m-fund"><small>펀딩<span class="fl2">, 다음까지</span></small><span><span class="${tone(f.r)}">${nf(f.r * 100, 4)}%</span> <span class="mu">${hh}</span></span></div>` : '',
-    d24 ? `<div class="m-ch"><small>24시간 변동</small><span class="${tone(d24.pct)}">${pct(d24.pct / 100)}</span></div>` : '',
-    d24 ? `<div class="m-hi"><small>24시간 고가</small><span>${fp(c, d24.hi)}</span></div><div class="m-lo"><small>24시간 저가</small><span>${fp(c, d24.lo)}</span></div><div class="m-vol"><small>24시간 거래대금</small><span>${compact(d24.qv)} USDT</span></div>` : '',
-    `<div><small>지금 최대 레버리지</small><span>${E.maxLev(s, c)}×</span></div>`
+    `<div><small>${$t('마크', 'Mark')}</small><span>${fp(c, m.mark || markOf(c))}</span></div>`,
+    m.idx ? `<div class="m-idx"><small>${$t('인덱스', 'Index')}</small><span>${fp(c, m.idx)}</span></div>` : '',
+    f ? `<div class="m-fund"><small>${$t('펀딩', 'Funding')}<span class="fl2">${$t(', 다음까지', ' · next')}</span></small><span><span class="${tone(f.r)}">${nf(f.r * 100, 4)}%</span> <span class="mu">${hh}</span></span></div>` : '',
+    d24 ? `<div class="m-ch"><small>${$t('24시간 변동', '24h change')}</small><span class="${tone(d24.pct)}">${pct(d24.pct / 100)}</span></div>` : '',
+    d24 ? `<div class="m-hi"><small>${$t('24시간 고가', '24h high')}</small><span>${fp(c, d24.hi)}</span></div><div class="m-lo"><small>${$t('24시간 저가', '24h low')}</small><span>${fp(c, d24.lo)}</span></div><div class="m-vol"><small>${$t('24시간 거래대금', '24h volume')}</small><span>${compact(d24.qv)} USDT</span></div>` : '',
+    `<div><small>${$t('지금 최대 레버리지', 'Max leverage now')}</small><span>${E.maxLev(s, c)}×</span></div>`
   ].join('');
   const el = $('#m-stat'); if (el.dataset.h !== items) { el.innerHTML = items; el.dataset.h = items; }
-  const note = `<b>${esc(c)}USDT</b><span>무기한</span><span>${esc(TFS.find((x) => x[0] === G.tf)[1])}봉</span><span>${esc($('#c-src').selectedOptions[0] ? $('#c-src').selectedOptions[0].textContent : '')}</span>`;
+  const note = `<b>${esc(c)}USDT</b><span>${$t('무기한', 'Perp')}</span><span>${esc(tfName(G.tf))}${$t('봉', '')}</span><span>${esc($('#c-src').selectedOptions[0] ? $('#c-src').selectedOptions[0].textContent : '')}</span>`;
   const cn = $('#c-note'); if (cn.dataset.h !== note) { cn.innerHTML = note; cn.dataset.h = note; }
 }
 
@@ -1546,9 +1641,9 @@ function renderAcct() {
   const s = G.s; const p = me(); if (!s || !p) return;
   const sp = E.pnlSplit(s, p); const eq = E.equity(s, p);
   let pm = 0; for (const k in p.pos) pm += p.pos[k].margin;
-  const rows = [['평가자산', tnh(usd(eq))], ['주문 가능', usd(p.cash)], ['포지션 증거금', usd(pm)], ['주문에 잡힌 증거금', usd(sp.held)], ['미실현 손익', `<span class="${tone(sp.unrealized)}">${usdS(sp.unrealized)}</span>`], ['실현 손익', `<span class="${tone(sp.realized)}">${usdS(sp.realized)}</span>`], ['시작 자본', usd(p.start, 0) + (p.bonus ? ` · 투표 +${usd(p.bonus, 0)}` : '')]];
-  if (p.x2gain) rows.push(['핫마켓으로 더해진 몫', `<span class="${tone(p.x2gain)}">${usdS(p.x2gain)}</span>`]);
-  const h = rows.map(([k, v]) => `<dt>${k}</dt><dd${k === '평가자산' ? ' class="big2 tn"' : ''}>${v}</dd>`).join('');
+  const rows = [[$t('평가자산', 'Equity'), tnh(usd(eq))], [$t('주문 가능', 'Available'), usd(p.cash)], [$t('포지션 증거금', 'Position margin'), usd(pm)], [$t('주문에 잡힌 증거금', 'Margin in orders'), usd(sp.held)], [$t('미실현 손익', 'Unrealized PnL'), `<span class="${tone(sp.unrealized)}">${usdS(sp.unrealized)}</span>`], [$t('실현 손익', 'Realized PnL'), `<span class="${tone(sp.realized)}">${usdS(sp.realized)}</span>`], [$t('시작 자본', 'Starting capital'), usd(p.start, 0) + (p.bonus ? ` · ${$t('투표', 'vote')} +${usd(p.bonus, 0)}` : '')]];
+  if (p.x2gain) rows.push([$t('핫마켓으로 더해진 몫', 'Extra from hot market'), `<span class="${tone(p.x2gain)}">${usdS(p.x2gain)}</span>`]);
+  const h = rows.map(([k, v], i) => `<dt>${k}</dt><dd${i === 0 ? ' class="big2 tn"' : ''}>${v}</dd>`).join('');
   const el = $('#a-box'); if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; }
 }
 function renderItems() {
@@ -1557,7 +1652,7 @@ function renderItems() {
   const sn = p.snaps[p.snaps.length - 1]; const lf = sn && p.fills[sn.fi];
   const others = s.order.filter((id) => id !== G.me && s.players[id].out == null);
   const cf = G.icf && G.icf.until > performance.now() ? G.icf.k : '';
-  const key = [uL, bL, lf ? lf.id + ':' + !!lf.undone : '', others.join(), s.status, Object.keys(p.banned).join(), cf].join('|');
+  const key = [uL, bL, lf ? lf.id + ':' + !!lf.undone : '', others.join(), s.status, Object.keys(p.banned).join(), cf, G.lang].join('|');
   const el = $('#i-box'); if (el.dataset.k === key) return; el.dataset.k = key;
   const tgt = el.querySelector('#i-tg') ? el.querySelector('#i-tg').value : others[0]; const coin = el.querySelector('#i-co') ? el.querySelector('#i-co').value : s.cfg.coins[0];
   const run = s.status === 'running';
@@ -1565,26 +1660,26 @@ function renderItems() {
   let h = '';
   if (p.items.undo) {
     const can = uL > 0 && lf && !lf.undone && run;
-    const what = lf && !lf.undone ? `${lf.coin} ${lf.k === 'open' ? '진입' : '청산'}` : '';
-    h += `<div class="it"><b>거래 취소권</b><span class="chip${uL > 0 ? ' on' : ''}">${uL}/${p.items.undo}개</span><span class="sp"></span><button type="button" class="sbtn${cf === 'undo' ? ' cf' : ''}" id="i-undo" ${can ? '' : 'disabled'}>${cf === 'undo' ? '한 번 더 누르면 되돌려요' : what && uL > 0 ? esc(what) + ' 되돌리기' : uL > 0 ? '되돌릴 체결 없음' : '다 썼어요'}</button>`
-      + `<p class="it-d">마지막 체결 하나를 없던 일로 되돌려요. 손익과 수수료도 그 전으로 돌아가요. 모든 화면에 알려져요.</p></div>`;
+    const what = lf && !lf.undone ? `${lf.coin} ${lf.k === 'open' ? $t('진입', 'entry') : $t('청산', 'exit')}` : '';
+    h += `<div class="it"><b>${$t('거래 취소권', 'Trade undo')}</b><span class="chip${uL > 0 ? ' on' : ''}">${uL}/${p.items.undo}${$t('개', '')}</span><span class="sp"></span><button type="button" class="sbtn${cf === 'undo' ? ' cf' : ''}" id="i-undo" ${can ? '' : 'disabled'}>${cf === 'undo' ? $t('한 번 더 누르면 되돌려요', 'Tap again to undo') : what && uL > 0 ? $t(esc(what) + ' 되돌리기', 'Undo ' + esc(what)) : uL > 0 ? $t('되돌릴 체결 없음', 'Nothing to undo') : $t('다 썼어요', 'Used')}</button>`
+      + `<p class="it-d">${$t('마지막 체결 하나를 없던 일로 되돌려요. 손익과 수수료도 그 전으로 돌아가요. 모든 화면에 알려져요.', 'Reverses your last fill, PnL and fees included. Everyone sees it.')}</p></div>`;
   }
   if (p.items.ban) {
-    h += `<div class="it"><b>코인 밴</b><span class="chip${bL > 0 ? ' on' : ''}">${bL}/${p.items.ban}개</span><span class="sp"></span>${bL > 0 ? `<select id="i-tg" aria-label="막을 상대">${others.map((id) => `<option value="${id}"${id === tgt ? ' selected' : ''}>${esc(s.players[id].name)}</option>`).join('')}</select><select id="i-co" aria-label="막을 코인">${s.cfg.coins.map((c) => `<option${c === coin ? ' selected' : ''}>${c}</option>`).join('')}</select><button type="button" class="sbtn${cf === 'ban' ? ' cf' : ''}" id="i-ban" ${run && others.length ? '' : 'disabled'}>${cf === 'ban' ? '한 번 더 누르면 걸어요' : '밴 걸기'}</button>` : '<span class="mu">다 썼어요</span>'}`
-      + `<p class="it-d">상대 한 명의 코인 하나를 이번 라운드 끝까지 막아요. 새 진입만 막고, 상대의 열린 포지션은 닫을 수 있어요.</p></div>`;
+    h += `<div class="it"><b>${$t('코인 밴', 'Coin ban')}</b><span class="chip${bL > 0 ? ' on' : ''}">${bL}/${p.items.ban}${$t('개', '')}</span><span class="sp"></span>${bL > 0 ? `<select id="i-tg" aria-label="${$t('막을 상대', 'Rival to ban')}">${others.map((id) => `<option value="${id}"${id === tgt ? ' selected' : ''}>${esc(G.lang === 'en' ? s.players[id].en || s.players[id].name : s.players[id].name)}</option>`).join('')}</select><select id="i-co" aria-label="${$t('막을 코인', 'Coin to ban')}">${s.cfg.coins.map((c) => `<option${c === coin ? ' selected' : ''}>${c}</option>`).join('')}</select><button type="button" class="sbtn${cf === 'ban' ? ' cf' : ''}" id="i-ban" ${run && others.length ? '' : 'disabled'}>${cf === 'ban' ? $t('한 번 더 누르면 걸어요', 'Tap again to ban') : $t('밴 걸기', 'Ban')}</button>` : `<span class="mu">${$t('다 썼어요', 'Used')}</span>`}`
+      + `<p class="it-d">${$t('상대 한 명의 코인 하나를 이번 라운드 끝까지 막아요. 새 진입만 막고, 상대의 열린 포지션은 닫을 수 있어요.', 'Blocks one coin for one rival until the round ends. Only new entries are blocked; they can still close open positions.')}</p></div>`;
   }
-  if (banned.length) h += `<div class="it"><b>내게 막힌 코인</b><span class="sp"></span>${banned.map(([c, by]) => `<span class="chip bad">${c} · ${by === '_mc' ? '운영' : esc((s.players[by] || {}).name || '')}</span>`).join(' ')}<p class="it-d">라운드 끝까지 이 코인은 새로 열 수 없어요. 이미 연 포지션은 닫을 수 있어요.</p></div>`;
-  if (!h) h = '<p class="it-h">이번 경기에는 쓸 아이템이 없어요. 팬 투표 2위는 거래 취소권, 3위는 코인 밴을 받아요.</p>';
+  if (banned.length) h += `<div class="it"><b>${$t('내게 막힌 코인', 'Banned for me')}</b><span class="sp"></span>${banned.map(([c, by]) => `<span class="chip bad">${c} · ${by === '_mc' ? $t('운영', 'MC') : esc(pname(by))}</span>`).join(' ')}<p class="it-d">${$t('라운드 끝까지 이 코인은 새로 열 수 없어요. 이미 연 포지션은 닫을 수 있어요.', 'No new entries on these coins until the round ends. You can still close open positions.')}</p></div>`;
+  if (!h) h = `<p class="it-h">${$t('이번 경기에는 쓸 아이템이 없어요. 팬 투표 2위는 거래 취소권, 3위는 코인 밴을 받아요.', 'No items this match. In the fan vote, 2nd place gets a trade undo and 3rd gets a coin ban.')}</p>`;
   el.innerHTML = h;
 }
 
 // ---------- 아래 탭 ----------
 function fillText(f) {
-  if (f.k === 'open') return `${f.lim ? '지정가 ' : ''}${sideKo(f.side)} 진입 ${f.lev}×`;
-  if (f.k === 'close') return f.why === 'tp' ? '익절' : f.why === 'sl' ? '손절' : (f.lim ? '지정가 ' : '') + (f.frac ? Math.round(f.frac * 100) + '% 청산' : '청산');
-  if (f.k === 'liq') return '강제청산';
-  if (f.k === 'settle') return '라운드 정산';
-  if (f.k === 'undo') return '거래 취소권';
+  if (f.k === 'open') return $t(`${f.lim ? '지정가 ' : ''}${sideKo(f.side)} 진입 ${f.lev}×`, `${f.lim ? 'Limit ' : ''}${sideKo(f.side)} open ${f.lev}×`);
+  if (f.k === 'close') return f.why === 'tp' ? $t('익절', 'Take-profit') : f.why === 'sl' ? $t('손절', 'Stop-loss') : (f.lim ? $t('지정가 ', 'Limit ') : '') + (f.frac ? Math.round(f.frac * 100) + $t('% 청산', '% close') : $t('청산', 'Close'));
+  if (f.k === 'liq') return $t('강제청산', 'Liquidated');
+  if (f.k === 'settle') return $t('라운드 정산', 'Round settle');
+  if (f.k === 'undo') return $t('거래 취소권', 'Trade undo');
   return f.k;
 }
 function renderBottom() {
@@ -1592,55 +1687,66 @@ function renderBottom() {
   const run = s.status === 'running';
   const tabs = $$('#t-tabs [data-t]');
   const cnt = { pos: Object.keys(p.pos).length, ord: p.orders.length };
-  for (const b of tabs) { const t = b.dataset.t; const h = ({ pos: '포지션', ord: '대기 주문', fill: '체결 내역', hist: '주문 내역', rank: '순위', news: '경기 소식' })[t] + (cnt[t] ? `<em>${cnt[t]}</em>` : ''); if (b.innerHTML !== h) b.innerHTML = h; b.setAttribute('aria-pressed', String(t === G.tab)); }
+  const TN = G.lang === 'en' ? { pos: 'Positions', ord: 'Open orders', fill: 'Fills', hist: 'Order history', rank: 'Ranking', news: 'Match feed' } : { pos: '포지션', ord: '대기 주문', fill: '체결 내역', hist: '주문 내역', rank: '순위', news: '경기 소식' };
+  for (const b of tabs) { const t = b.dataset.t; const h = TN[t] + (cnt[t] ? `<em>${cnt[t]}</em>` : ''); if (b.innerHTML !== h) b.innerHTML = h; b.setAttribute('aria-pressed', String(t === G.tab)); }
   let act = '';
-  if (G.tab === 'pos' && cnt.pos) act = `<button class="sbtn pri" data-closeall ${run ? '' : 'disabled'}>모두 시장가로 닫기</button>`;
-  if (G.tab === 'ord' && cnt.ord) act = `<button class="sbtn" data-cancelall ${run || s.status === 'paused' ? '' : 'disabled'}>모두 취소</button>`;
+  if (G.tab === 'pos' && cnt.pos) act = `<button class="sbtn pri" data-closeall ${run ? '' : 'disabled'}>${$t('모두 시장가로 닫기', 'Close all at market')}</button>`;
+  if (G.tab === 'ord' && cnt.ord) act = `<button class="sbtn" data-cancelall ${run || s.status === 'paused' ? '' : 'disabled'}>${$t('모두 취소', 'Cancel all')}</button>`;
   const ta = $('#t-act'); if (ta.dataset.h !== act) { ta.innerHTML = act; ta.dataset.h = act; }
   const body = $('#t-body');
   // 입력 중인 칸이 있으면 표를 다시 그리지 않는다(값이 날아가지 않게)
   if (body.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') { updatePosNums(); return; }
   let h = '';
   const compact = window.matchMedia('(max-width: 860px)').matches;
+  const dis = run ? '' : 'disabled';
+  const T = {
+    size: $t('크기', 'Size'), entry: $t('진입가', 'Entry'), mark: $t('마크가', 'Mark'), liq: $t('청산가', 'Liq.'), margin: $t('증거금', 'Margin'), notional: $t('명목', 'Notional'),
+    tp: $t('익절', 'TP'), sl: $t('손절', 'SL'), tpP: $t('익절 가격', 'TP price'), slP: $t('손절 가격', 'SL price'), save: $t('저장', 'Save'), closeAll: $t('전부 닫기', 'Close all'), mktAll: $t('시장가 전부', 'Market all'),
+    lpx: $t('지정가 청산 가격', 'Limit close price'), lim: $t('지정가', 'Limit'), lcl: $t('지정가 청산', 'Limit close'), cancel: $t('취소', 'Cancel'), px: $t('가격', 'Price'), qty: $t('수량', 'Qty'), held: $t('잡힌 증거금', 'Margin held'),
+    time: $t('시각', 'Time'), coin: $t('코인', 'Coin'), kind: $t('종류', 'Type'), round: $t('라운드', 'Round'), what: $t('내용', 'Detail'), fee: $t('수수료', 'Fee'), rpnl: $t('실현 손익', 'Realized PnL'), fill: $t('체결', 'Fill'), result: $t('결과', 'Result'),
+    upnl: $t('미실현 손익(ROE)', 'Unrealized PnL (ROE)'), tpsl: $t('익절 · 손절', 'TP · SL'), close: $t('닫기', 'Close')
+  };
+  const limTxt = (o, full) => (o.reduce ? T.lcl : `${T.lim} ${o.side === 'long' ? (full ? $t('매수 · 롱', 'Buy · Long') : $t('매수', 'buy')) : full ? $t('매도 · 숏', 'Sell · Short') : $t('매도', 'sell')} ${o.lev}×`);
   if (G.tab === 'pos' && compact) {
     const ps = Object.values(p.pos);
     h = ps.length ? `<div class="pcards">${ps.map((x) => {
       const m = s.prices[x.coin]; const u = E.upnl(x, m);
       return `<div class="pcard" data-coin="${x.coin}"><div class="ph2"><span class="sidec ${x.side === 'long' ? 'up' : 'dn'}"><i></i>${x.coin} ${sideKo(x.side)} ${x.lev}×</span><span class="pnl ${tone(u)}" data-u><b class="tn">${tnh(usdS(u))}</b><br><span>${pct(u / x.margin)}</span></span></div>
-<dl><div><dt>크기</dt><dd>${fq(x.coin, x.qty)}</dd></div><div><dt>진입가</dt><dd>${fp(x.coin, x.entry)}</dd></div><div><dt>마크가</dt><dd data-m>${fp(x.coin, m)}</dd></div><div><dt>청산가</dt><dd class="liq"><b>${fp(x.coin, E.liqPrice(x))}</b></dd></div><div><dt>증거금</dt><dd>${usd(x.margin)}</dd></div><div><dt>명목</dt><dd>${usd(x.qty * m, 0)}</dd></div></dl>
-<div class="tpsle"><input data-tp placeholder="익절 가격" value="${x.tp ? fp(x.coin, x.tp).replace(/,/g, '') : ''}" inputmode="decimal" aria-label="${x.coin} 익절 가격"><input data-sl placeholder="손절 가격" value="${x.sl ? fp(x.coin, x.sl).replace(/,/g, '') : ''}" inputmode="decimal" aria-label="${x.coin} 손절 가격"><button class="sbtn" data-tpsl ${run ? '' : 'disabled'}>저장</button></div>
-<div class="cbtns"><button class="sbtn" data-cl="0.25" ${run ? '' : 'disabled'}>25%</button><button class="sbtn" data-cl="0.5" ${run ? '' : 'disabled'}>50%</button><button class="sbtn pri" data-cl="1" ${run ? '' : 'disabled'}>전부 닫기</button></div>
-<div class="cbtns"><input data-lpx placeholder="지정가 청산 가격" inputmode="decimal" aria-label="${x.coin} 지정가 청산 가격"><button class="sbtn" data-lcl ${run ? '' : 'disabled'}>지정가 청산</button></div></div>`;
-    }).join('')}</div>` : `<div class="empty">열린 포지션이 없어요. 주문 탭에서 코인을 고르고 주문해요.</div>`;
+<dl><div><dt>${T.size}</dt><dd>${fq(x.coin, x.qty)}</dd></div><div><dt>${T.entry}</dt><dd>${fp(x.coin, x.entry)}</dd></div><div><dt>${T.mark}</dt><dd data-m>${fp(x.coin, m)}</dd></div><div><dt>${T.liq}</dt><dd class="liq"><b>${fp(x.coin, E.liqPrice(x))}</b></dd></div><div><dt>${T.margin}</dt><dd>${usd(x.margin)}</dd></div><div><dt>${T.notional}</dt><dd>${usd(x.qty * m, 0)}</dd></div></dl>
+<div class="tpsle"><input data-tp placeholder="${T.tpP}" value="${x.tp ? fp(x.coin, x.tp).replace(/,/g, '') : ''}" inputmode="decimal" aria-label="${x.coin} ${T.tpP}"><input data-sl placeholder="${T.slP}" value="${x.sl ? fp(x.coin, x.sl).replace(/,/g, '') : ''}" inputmode="decimal" aria-label="${x.coin} ${T.slP}"><button class="sbtn" data-tpsl ${dis}>${T.save}</button></div>
+<div class="cbtns"><button class="sbtn" data-cl="0.25" ${dis}>25%</button><button class="sbtn" data-cl="0.5" ${dis}>50%</button><button class="sbtn pri" data-cl="1" ${dis}>${T.closeAll}</button></div>
+<div class="cbtns"><input data-lpx placeholder="${T.lpx}" inputmode="decimal" aria-label="${x.coin} ${T.lpx}"><button class="sbtn" data-lcl ${dis}>${T.lcl}</button></div></div>`;
+    }).join('')}</div>` : `<div class="empty">${$t('열린 포지션이 없어요. 주문 탭에서 코인을 고르고 주문해요.', 'No open positions. Pick a coin and trade from the Order tab.')}</div>`;
   } else if (G.tab === 'ord' && compact) {
-    h = p.orders.length ? `<div class="pcards">${p.orders.slice().reverse().map((o) => `<div class="pcard"><div class="ph2"><span class="sidec ${o.side === 'long' ? 'up' : 'dn'}"><i></i>${o.coin} ${o.reduce ? '지정가 청산' : `지정가 ${o.side === 'long' ? '매수' : '매도'} ${o.lev}×`}</span><button class="sbtn" data-cancel="${o.oid}">취소</button></div><dl><div><dt>가격</dt><dd>${fp(o.coin, o.px)}</dd></div><div><dt>수량</dt><dd>${fq(o.coin, o.qty)}</dd></div><div><dt>잡힌 증거금</dt><dd>${o.margin ? usd(o.margin) : '—'}</dd></div></dl></div>`).join('')}</div>` : '<div class="empty">걸어 둔 주문이 없어요.</div>';
+    h = p.orders.length ? `<div class="pcards">${p.orders.slice().reverse().map((o) => `<div class="pcard"><div class="ph2"><span class="sidec ${o.side === 'long' ? 'up' : 'dn'}"><i></i>${o.coin} ${limTxt(o)}</span><button class="sbtn" data-cancel="${o.oid}">${T.cancel}</button></div><dl><div><dt>${T.px}</dt><dd>${fp(o.coin, o.px)}</dd></div><div><dt>${T.qty}</dt><dd>${fq(o.coin, o.qty)}</dd></div><div><dt>${T.held}</dt><dd>${o.margin ? usd(o.margin) : '—'}</dd></div></dl></div>`).join('')}</div>` : `<div class="empty">${$t('걸어 둔 주문이 없어요.', 'No open orders.')}</div>`;
   } else if (G.tab === 'pos') {
     const ps = Object.values(p.pos);
-    h = ps.length ? `<table class="t"><thead><tr><th>코인</th><th class="num">크기</th><th class="num">진입가</th><th class="num">마크가</th><th class="num">청산가</th><th class="num">증거금</th><th class="num">미실현 손익(ROE)</th><th>익절 · 손절</th><th>닫기</th></tr></thead><tbody>${ps.map((x) => {
+    h = ps.length ? `<table class="t"><thead><tr><th>${T.coin}</th><th class="num">${T.size}</th><th class="num">${T.entry}</th><th class="num">${T.mark}</th><th class="num">${T.liq}</th><th class="num">${T.margin}</th><th class="num">${T.upnl}</th><th>${T.tpsl}</th><th>${T.close}</th></tr></thead><tbody>${ps.map((x) => {
       const m = s.prices[x.coin]; const u = E.upnl(x, m);
       return `<tr data-coin="${x.coin}"><td><span class="sidec ${x.side === 'long' ? 'up' : 'dn'}"><i></i>${x.coin} ${sideKo(x.side)} ${x.lev}×</span></td><td class="num">${fq(x.coin, x.qty)} ${x.coin}<br><span class="mu">${usd(x.qty * m, 0)}</span></td><td class="num">${fp(x.coin, x.entry)}</td><td class="num" data-m>${fp(x.coin, m)}</td><td class="num liq"><b>${fp(x.coin, E.liqPrice(x))}</b></td><td class="num">${usd(x.margin)}</td><td class="num ${tone(u)}" data-u>${usdS(u)}<br><span>${pct(u / x.margin)}</span></td>
-<td><div class="tpsle"><input data-tp placeholder="익절" value="${x.tp ? fp(x.coin, x.tp).replace(/,/g, '') : ''}" inputmode="decimal" aria-label="${x.coin} 익절 가격"><input data-sl placeholder="손절" value="${x.sl ? fp(x.coin, x.sl).replace(/,/g, '') : ''}" inputmode="decimal" aria-label="${x.coin} 손절 가격"><button class="sbtn" data-tpsl ${run ? '' : 'disabled'}>저장</button></div></td>
-<td><div class="cbtns"><button class="sbtn" data-cl="0.25" ${run ? '' : 'disabled'}>25%</button><button class="sbtn" data-cl="0.5" ${run ? '' : 'disabled'}>50%</button><button class="sbtn pri" data-cl="1" ${run ? '' : 'disabled'}>시장가 전부</button><input data-lpx placeholder="지정가" inputmode="decimal" aria-label="${x.coin} 지정가 청산 가격"><button class="sbtn" data-lcl ${run ? '' : 'disabled'}>지정가 청산</button></div></td></tr>`;
-    }).join('')}</tbody></table>` : `<div class="empty">열린 포지션이 없어요. 위에서 코인을 고르고 오른쪽에서 주문해요.</div>`;
+<td><div class="tpsle"><input data-tp placeholder="${T.tp}" value="${x.tp ? fp(x.coin, x.tp).replace(/,/g, '') : ''}" inputmode="decimal" aria-label="${x.coin} ${T.tpP}"><input data-sl placeholder="${T.sl}" value="${x.sl ? fp(x.coin, x.sl).replace(/,/g, '') : ''}" inputmode="decimal" aria-label="${x.coin} ${T.slP}"><button class="sbtn" data-tpsl ${dis}>${T.save}</button></div></td>
+<td><div class="cbtns"><button class="sbtn" data-cl="0.25" ${dis}>25%</button><button class="sbtn" data-cl="0.5" ${dis}>50%</button><button class="sbtn pri" data-cl="1" ${dis}>${T.mktAll}</button><input data-lpx placeholder="${T.lim}" inputmode="decimal" aria-label="${x.coin} ${T.lpx}"><button class="sbtn" data-lcl ${dis}>${T.lcl}</button></div></td></tr>`;
+    }).join('')}</tbody></table>` : `<div class="empty">${$t('열린 포지션이 없어요. 위에서 코인을 고르고 오른쪽에서 주문해요.', 'No open positions. Pick a coin above and trade on the right.')}</div>`;
   } else if (G.tab === 'ord') {
-    h = p.orders.length ? `<table class="t"><thead><tr><th>시각</th><th>코인</th><th>종류</th><th class="num">가격</th><th class="num">수량</th><th class="num">잡힌 증거금</th><th>익절 · 손절</th><th></th></tr></thead><tbody>${p.orders.slice().reverse().map((o) => `<tr><td class="num" style="text-align:left">${o.ft ? kst(o.ft) : mmss(o.t)}</td><td><span class="sidec ${o.side === 'long' ? 'up' : 'dn'}"><i></i>${o.coin}</span></td><td>${o.reduce ? '지정가 청산' : `지정가 ${o.side === 'long' ? '매수 · 롱' : '매도 · 숏'} ${o.lev}×`}</td><td class="num">${fp(o.coin, o.px)}</td><td class="num">${fq(o.coin, o.qty)}</td><td class="num">${o.margin ? usd(o.margin) : '—'}</td><td>${o.tp || o.sl ? `${o.tp ? '익절 ' + fp(o.coin, o.tp) : ''} ${o.sl ? '손절 ' + fp(o.coin, o.sl) : ''}` : '<span class="dim">—</span>'}</td><td><button class="sbtn" data-cancel="${o.oid}">취소</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">걸어 둔 주문이 없어요. 지정가 탭에서 가격을 정해 걸 수 있어요.</div>';
+    h = p.orders.length ? `<table class="t"><thead><tr><th>${T.time}</th><th>${T.coin}</th><th>${T.kind}</th><th class="num">${T.px}</th><th class="num">${T.qty}</th><th class="num">${T.held}</th><th>${T.tpsl}</th><th></th></tr></thead><tbody>${p.orders.slice().reverse().map((o) => `<tr><td class="num" style="text-align:left">${o.ft ? kst(o.ft) : mmss(o.t)}</td><td><span class="sidec ${o.side === 'long' ? 'up' : 'dn'}"><i></i>${o.coin}</span></td><td>${limTxt(o, true)}</td><td class="num">${fp(o.coin, o.px)}</td><td class="num">${fq(o.coin, o.qty)}</td><td class="num">${o.margin ? usd(o.margin) : '—'}</td><td>${o.tp || o.sl ? `${o.tp ? T.tp + ' ' + fp(o.coin, o.tp) : ''} ${o.sl ? T.sl + ' ' + fp(o.coin, o.sl) : ''}` : '<span class="dim">—</span>'}</td><td><button class="sbtn" data-cancel="${o.oid}">${T.cancel}</button></td></tr>`).join('')}</tbody></table>` : `<div class="empty">${$t('걸어 둔 주문이 없어요. 지정가 탭에서 가격을 정해 걸 수 있어요.', 'No open orders. Set a price in the Limit tab to place one.')}</div>`;
   } else if (G.tab === 'fill') {
-    const fl = p.fills.filter((f) => f.k !== 'undo' || true).slice(-60).reverse();
-    h = fl.length ? `<table class="t"><thead><tr><th>시각</th><th>라운드</th><th>코인</th><th>내용</th><th class="num">가격</th><th class="num">수량</th><th class="num">수수료</th><th class="num">실현 손익</th><th>체결</th></tr></thead><tbody>${fl.map((f) => `<tr class="${f.undone ? 'undone' : ''}"><td class="num" style="text-align:left">${f.ft ? kst(f.ft) : mmss(f.t)}</td><td>${(f.r || 0) + 1}</td><td><span class="sidec ${f.side === 'long' ? 'up' : f.side === 'short' ? 'dn' : 'mu'}"><i></i>${f.coin}</span></td><td>${fillText(f)}</td><td class="num">${f.price ? fp(f.coin, f.price) : ''}</td><td class="num">${f.qty ? fq(f.coin, f.qty) : ''}</td><td class="num">${f.fee ? usd(f.fee) : ''}</td><td class="num ${f.k === 'close' || f.k === 'settle' ? tone(f.pnl) : f.k === 'liq' ? 'dn' : ''}">${f.k === 'close' || f.k === 'settle' ? usdS(f.pnl) : f.k === 'liq' ? '−' + usd(f.margin) : ''}</td><td class="mu">${f.ex ? '거래소' + (f.xid ? ' #' + esc(f.xid) : '') : f.lv ? '호가 ' + f.lv + '단계' : f.lim ? '지정가' : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">아직 체결이 없어요.</div>';
+    const fl = p.fills.slice(-60).reverse();
+    h = fl.length ? `<table class="t"><thead><tr><th>${T.time}</th><th>${T.round}</th><th>${T.coin}</th><th>${T.what}</th><th class="num">${T.px}</th><th class="num">${T.qty}</th><th class="num">${T.fee}</th><th class="num">${T.rpnl}</th><th>${T.fill}</th></tr></thead><tbody>${fl.map((f) => `<tr class="${f.undone ? 'undone' : ''}"><td class="num" style="text-align:left">${f.ft ? kst(f.ft) : mmss(f.t)}</td><td>${(f.r || 0) + 1}</td><td><span class="sidec ${f.side === 'long' ? 'up' : f.side === 'short' ? 'dn' : 'mu'}"><i></i>${f.coin}</span></td><td>${fillText(f)}</td><td class="num">${f.price ? fp(f.coin, f.price) : ''}</td><td class="num">${f.qty ? fq(f.coin, f.qty) : ''}</td><td class="num">${f.fee ? usd(f.fee) : ''}</td><td class="num ${f.k === 'close' || f.k === 'settle' ? tone(f.pnl) : f.k === 'liq' ? 'dn' : ''}">${f.k === 'close' || f.k === 'settle' ? usdS(f.pnl) : f.k === 'liq' ? '−' + usd(f.margin) : ''}</td><td class="mu">${f.ex ? $t('거래소', 'Exchange') + (f.xid ? ' #' + esc(f.xid) : '') : f.lv ? $t('호가 ' + f.lv + '단계', f.lv + ' book levels') : f.lim ? T.lim : ''}</td></tr>`).join('')}</tbody></table>` : `<div class="empty">${$t('아직 체결이 없어요.', 'No fills yet.')}</div>`;
   } else if (G.tab === 'hist') {
     const oh = p.ohist.slice().reverse();
-    h = oh.length ? `<table class="t"><thead><tr><th>시각</th><th>코인</th><th>종류</th><th class="num">가격</th><th class="num">수량</th><th>결과</th></tr></thead><tbody>${oh.map((o) => `<tr><td class="num" style="text-align:left">${mmss(o.t)}</td><td><span class="sidec ${o.side === 'long' ? 'up' : 'dn'}"><i></i>${o.coin}</span></td><td>${o.reduce ? '지정가 청산' : '지정가 ' + (o.side === 'long' ? '매수' : '매도') + ' ' + o.lev + '×'}</td><td class="num">${fp(o.coin, o.px)}</td><td class="num">${fq(o.coin, o.qty)}</td><td class="${o.st === 'fill' ? 'up' : 'mu'}">${o.st === 'fill' ? '체결' + (o.avg && Math.abs(o.avg - o.px) > 1e-9 ? ' · 평균 ' + fp(o.coin, o.avg) : '') : OHWHY[o.why] || '취소'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">체결되거나 취소된 지정가 주문이 여기에 남아요.</div>';
+    h = oh.length ? `<table class="t"><thead><tr><th>${T.time}</th><th>${T.coin}</th><th>${T.kind}</th><th class="num">${T.px}</th><th class="num">${T.qty}</th><th>${T.result}</th></tr></thead><tbody>${oh.map((o) => `<tr><td class="num" style="text-align:left">${mmss(o.t)}</td><td><span class="sidec ${o.side === 'long' ? 'up' : 'dn'}"><i></i>${o.coin}</span></td><td>${limTxt(o)}</td><td class="num">${fp(o.coin, o.px)}</td><td class="num">${fq(o.coin, o.qty)}</td><td class="${o.st === 'fill' ? 'up' : 'mu'}">${o.st === 'fill' ? T.fill + (o.avg && Math.abs(o.avg - o.px) > 1e-9 ? $t(' · 평균 ', ' · avg ') + fp(o.coin, o.avg) : '') : (G.lang === 'en' ? OHWHY_EN : OHWHY)[o.why] || T.cancel}</td></tr>`).join('')}</tbody></table>` : `<div class="empty">${$t('체결되거나 취소된 지정가 주문이 여기에 남아요.', 'Filled and cancelled limit orders show up here.')}</div>`;
   } else if (G.tab === 'rank') {
     const { rows, alive, keep } = standingsInfo(); const roi = s.cfg.rank === 'roi';
     let cutDone = false;
-    h = `<table class="t"><thead><tr><th class="num" style="text-align:left">순위</th><th>선수</th><th class="num">${roi ? '수익률' : '평가자산'}</th><th class="num">${roi ? '평가자산' : '수익률'}</th><th class="num">열린 포지션</th><th>상태</th></tr></thead><tbody>${rows.map((r, i) => {
+    const nm = (q) => (G.lang === 'en' ? q.en || q.name : q.name);
+    h = `<table class="t"><thead><tr><th class="num" style="text-align:left">${$t('순위', 'Rank')}</th><th>${$t('선수', 'Player')}</th><th class="num">${roi ? $t('수익률', 'ROI') : $t('평가자산', 'Equity')}</th><th class="num">${roi ? $t('평가자산', 'Equity') : $t('수익률', 'ROI')}</th><th class="num">${$t('열린 포지션', 'Open positions')}</th><th>${$t('상태', 'Status')}</th></tr></thead><tbody>${rows.map((r, i) => {
       const q = s.players[r.id]; const np = Object.keys(q.pos).length; let pre = '';
-      if (!cutDone && r.out == null && alive.length > keep && i === keep) { cutDone = true; pre = `<tr class="cutrow"><td colspan="6"><div><span>생존선 · 위 ${keep}명이 다음 라운드로</span></div></td></tr>`; }
-      return pre + `<tr class="${r.id === G.me ? 'me' : ''}${r.out != null ? ' out' : ''}"><td>${r.rank}</td><td><b>${esc(r.name)}</b>${r.id === G.me ? ' <span class="chip on">나</span>' : ''}</td><td class="num ${roi ? tone(r.roi) : ''}">${roi ? pct(r.roi) : usd(r.equity, 0)}</td><td class="num ${roi ? '' : tone(r.roi)}">${roi ? usd(r.equity, 0) : pct(r.roi)}</td><td class="num">${np || '—'}</td><td class="mu">${r.out != null ? (r.out + 1) + '라운드 탈락' : !r.act ? '진입 횟수 부족' : r.adv ? '생존권' : '탈락권'}</td></tr>`;
+      if (!cutDone && r.out == null && alive.length > keep && i === keep) { cutDone = true; pre = `<tr class="cutrow"><td colspan="6"><div><span>${$t(`생존선 · 위 ${keep}명이 다음 라운드로`, `Cut line · top ${keep} go through`)}</span></div></td></tr>`; }
+      return pre + `<tr class="${r.id === G.me ? 'me' : ''}${r.out != null ? ' out' : ''}"><td>${r.rank}</td><td><b>${esc(nm(q))}</b>${r.id === G.me ? ` <span class="chip on">${$t('나', 'me')}</span>` : ''}</td><td class="num ${roi ? tone(r.roi) : ''}">${roi ? pct(r.roi) : usd(r.equity, 0)}</td><td class="num ${roi ? '' : tone(r.roi)}">${roi ? usd(r.equity, 0) : pct(r.roi)}</td><td class="num">${np || '—'}</td><td class="mu">${r.out != null ? $t((r.out + 1) + '라운드 탈락', 'Out in R' + (r.out + 1)) : !r.act ? $t('진입 횟수 부족', 'Not enough entries') : r.adv ? $t('생존권', 'Safe') : $t('탈락권', 'In danger')}</td></tr>`;
     }).join('')}</tbody></table>`;
   } else if (G.tab === 'news') {
-    const ns = s.notes.slice(-60).reverse();
-    h = ns.length ? `<ul class="news">${ns.map((n) => `<li class="${n.pid === G.me || (n.x && n.x.target === G.me) ? 'me' : ''}${['x2', 'x500', 'boost', 'liq'].includes(n.kind) ? ' hot' : ''}"><time>${mmss(n.t)}</time><span>${['x2', 'x500', 'boost', 'liq'].includes(n.kind) ? '<b>' + esc(n.ko) + '</b>' : esc(n.ko)}</span></li>`).join('')}</ul>` : '<div class="empty">경기 소식이 여기에 쌓여요.</div>';
+    const ns = s.notes.slice(-60).reverse(); const tx = (n) => (G.lang === 'en' ? n.en : n.ko);
+    h = ns.length ? `<ul class="news">${ns.map((n) => `<li class="${n.pid === G.me || (n.x && n.x.target === G.me) ? 'me' : ''}${['x2', 'x500', 'boost', 'liq'].includes(n.kind) ? ' hot' : ''}"><time>${mmss(n.t)}</time><span>${['x2', 'x500', 'boost', 'liq'].includes(n.kind) ? '<b>' + esc(tx(n)) + '</b>' : esc(tx(n))}</span></li>`).join('')}</ul>` : `<div class="empty">${$t('경기 소식이 여기에 쌓여요.', 'Match events show up here.')}</div>`;
   }
   if (body.dataset.h !== h) { body.innerHTML = h; body.dataset.h = h; }
 }
@@ -1661,63 +1767,67 @@ function renderBanner() {
   const s = G.s; const p = me(); if (!s) return;
   const ri = E.roundInfo(s); let h = '';
   const sch = flowLeft() != null; const clk = sch ? '<span class="bn-clock tn" data-bclk></span>' : '';
-  if (!p) h = `<div class="banner hot"><div class="bn-t"><b>이번 경기에는 이 좌석이 없어요</b><span class="bn-r">운영팀 안내를 기다려 주세요. 시세와 호가는 볼 수 있어요.</span></div></div>`;
-  else if (s.status === 'setup') h = `<div class="banner"><div class="bn-t"><b>경기 시작 전</b><span class="bn-r">${sch ? hhmm(G.flow.startAt) + ' 시작 · ' : ''}${esc(upRound().line)}<span class="bn-tip"> · 미리 코인과 레버리지를 정해 두세요</span></span></div>${clk}${readyBtn()}</div>`;
-  else if (s.status === 'paused') h = `<div class="banner hot"><div class="bn-t"><b>일시정지</b><span class="bn-r">경기 시계가 멈췄어요. 멈춘 동안에는 주문을 받지 않고, 열린 포지션은 그대로예요.</span></div></div>`;
+  const ban = (cls, t, sub, tail) => `<div class="banner${cls ? ' ' + cls : ''}"><div class="bn-t"><b>${t}</b><span class="bn-r">${sub}</span></div>${tail || ''}</div>`;
+  const show = (t) => `<button type="button" class="bn-x" data-fcshow>${t}</button>`;
+  if (!p) h = ban('hot', $t('이번 경기에는 이 좌석이 없어요', 'This seat is not in this match'), $t('운영팀 안내를 기다려 주세요. 시세와 호가는 볼 수 있어요.', 'Wait for the organizers. You can still watch prices and the book.'));
+  else if (s.status === 'setup') h = ban('', $t('경기 시작 전', 'Before the start'), `${sch ? hhmm(G.flow.startAt) + $t(' 시작 · ', ' start · ') : ''}${esc(upRound().line)}<span class="bn-tip">${$t(' · 미리 코인과 레버리지를 정해 두세요', ' · pick your coin and leverage now')}</span>`, clk + readyBtn());
+  else if (s.status === 'paused') h = ban('hot', $t('일시정지', 'Paused'), $t('경기 시계가 멈췄어요. 멈춘 동안에는 주문을 받지 않고, 열린 포지션은 그대로예요.', 'The match clock is stopped. No orders until it resumes; open positions stay.'));
   else if (s.status === 'break') h = p.out != null
-    ? `<div class="banner out"><div class="bn-t"><b>${p.out + 1}라운드 탈락 · ${p.outRank}위</b><span class="bn-r">남은 라운드는 관전해요 · 마지막 ${pct(p.outRoi)}</span></div>${clk}<button type="button" class="bn-x" data-fcshow>결과 보기</button></div>`
-    : `<div class="banner win"><div class="bn-t"><b>살아남았어요</b><span class="bn-r">${ri && ri.next ? `다음 ${esc(upRound().label)} · ${esc(upRound().line)}<span class="bn-tip"> · 같은 자본 ${usd(p.base, 0)}으로 새 출발</span>` : ''}</span></div>${clk}${readyBtn()}<button type="button" class="bn-x" data-fcshow>결과 보기</button></div>`;
-  else if (s.status === 'ended') { const w = E.standings(s)[0]; const mine = E.standings(s).find((r) => r.id === G.me); h = `<div class="banner win"><div class="bn-t"><b>경기 종료</b><span class="bn-r">${w ? esc(w.name) + ' 우승' : ''}${mine ? ` · 나는 ${mine.rank}위 (${pct(mine.roi)})` : ''}</span></div><button type="button" class="bn-x" data-fcshow>최종 순위 보기</button></div>`; }
-  else if (s.status === 'aborted') h = `<div class="banner hot"><div class="bn-t"><b>경기 중단</b><span class="bn-r">재경기를 기다려 주세요.</span></div></div>`;
-  else if (p.out != null) h = `<div class="banner out"><div class="bn-t"><b>${p.out + 1}라운드 탈락</b><span class="bn-r">관전 중이에요. 순위 탭에서 남은 선수를 볼 수 있어요.</span></div></div>`;
+    ? ban('out', $t(`${p.out + 1}라운드 탈락 · ${p.outRank}위`, `Out in round ${p.out + 1} · #${p.outRank}`), $t(`남은 라운드는 관전해요 · 마지막 ${pct(p.outRoi)}`, `Spectating the rest · final ${pct(p.outRoi)}`), clk + show($t('결과 보기', 'Results')))
+    : ban('win', $t('살아남았어요', 'You survived'), ri && ri.next ? `${$t('다음 ', 'Next: ')}${esc(upRound().label)} · ${esc(upRound().line)}<span class="bn-tip">${$t(` · 같은 자본 ${usd(p.base, 0)}으로 새 출발`, ` · fresh start with ${usd(p.base, 0)}`)}</span>` : '', clk + readyBtn() + show($t('결과 보기', 'Results')));
+  else if (s.status === 'ended') { const st = E.standings(s); const w = st[0]; const mine = st.find((r) => r.id === G.me); h = ban('win', $t('경기 종료', 'Match over'), `${w ? esc(nameOf(w)) + $t(' 우승', ' wins') : ''}${mine ? $t(` · 나는 ${mine.rank}위 (${pct(mine.roi)})`, ` · you finished #${mine.rank} (${pct(mine.roi)})`) : ''}`, show($t('최종 순위 보기', 'Final standings'))); }
+  else if (s.status === 'aborted') h = ban('hot', $t('경기 중단', 'Match stopped'), $t('재경기를 기다려 주세요.', 'Wait for the rematch.'));
+  else if (p.out != null) h = ban('out', $t(`${p.out + 1}라운드 탈락`, `Out in round ${p.out + 1}`), $t('관전 중이에요. 순위 탭에서 남은 선수를 볼 수 있어요.', 'Spectating. See who is left in the Ranking tab.'));
   else h = fxRow();
   const el = $('#banner'); if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; }
   flowNums(el);
 }
+const pname = (id) => { const q = G.s && G.s.players[id]; return q ? (G.lang === 'en' ? q.en || q.name : q.name) : ''; };
+const nameOf = (r) => { const q = G.s.players[r.id]; return G.lang === 'en' ? (q && q.en) || r.en || r.name : r.name; };
 // 지금 적용 중인 효과(경기 중). 누르면 그 코인으로
 function fxRow() {
   const s = G.s, c = s.cfg, p = me(); const out = [];
-  if (s.x2.state === 'on') out.push(`<button type="button" class="fx hot" data-fxc="${esc(s.x2.coin)}" title="${esc(s.x2.coin)} 포지션 손익이 ${s.x2.mult}배로 계산돼요">핫마켓 ${esc(s.x2.coin)} 손익 ×${s.x2.mult} <i ${s.x2.endT < c.durationMs ? 'data-fxt="x2"' : ''}>${s.x2.endT < c.durationMs ? '' : '라운드 끝까지'}</i></button>`);
-  if (s.boost && !s.boost.done) out.push(`<button type="button" class="fx lev" data-fxc="${esc(s.boost.coin)}" title="${esc(s.boost.coin)}만 최대 ${s.boost.lev}배까지 열 수 있어요">고배율 ${esc(s.boost.coin)} 최대 ${s.boost.lev}× <i data-fxt="boost"></i></button>`);
-  if (s.x500on) out.push(`<button type="button" class="fx lev" data-fxc="${esc(c.x500.coin)}" title="마지막 구간에는 ${esc(c.x500.coin)}만 최대 ${c.eventLev}배">막판 ${esc(c.x500.coin)} 최대 ${c.eventLev}× <i data-fxt="end"></i></button>`);
-  if (p) for (const [k, by] of Object.entries(p.banned)) out.push(`<button type="button" class="fx ban" data-fxc="${esc(k)}" title="라운드 끝까지 ${esc(k)} 새 진입을 할 수 없어요. 열린 포지션은 닫을 수 있어요">${esc(k)} 밴 · ${by === '_mc' ? '운영' : esc((s.players[by] || {}).name || '')} <i>새 진입 금지</i></button>`);
+  if (s.x2.state === 'on') out.push(`<button type="button" class="fx hot" data-fxc="${esc(s.x2.coin)}" title="${esc($t(`${s.x2.coin} 포지션 손익이 ${s.x2.mult}배로 계산돼요`, `${s.x2.coin} PnL counts ${s.x2.mult}×`))}">${$t('핫마켓', 'Hot')} ${esc(s.x2.coin)} ${$t('손익', 'PnL')} ×${s.x2.mult} <i ${s.x2.endT < c.durationMs ? 'data-fxt="x2"' : ''}>${s.x2.endT < c.durationMs ? '' : $t('라운드 끝까지', 'whole round')}</i></button>`);
+  if (s.boost && !s.boost.done) out.push(`<button type="button" class="fx lev" data-fxc="${esc(s.boost.coin)}" title="${esc($t(`${s.boost.coin}만 최대 ${s.boost.lev}배까지 열 수 있어요`, `Only ${s.boost.coin} up to ${s.boost.lev}×`))}">${$t('고배율', 'Boost')} ${esc(s.boost.coin)} ${$t('최대', 'up to')} ${s.boost.lev}× <i data-fxt="boost"></i></button>`);
+  if (s.x500on) out.push(`<button type="button" class="fx lev" data-fxc="${esc(c.x500.coin)}" title="${esc($t(`마지막 구간에는 ${c.x500.coin}만 최대 ${c.eventLev}배`, `Final stretch: only ${c.x500.coin} up to ${c.eventLev}×`))}">${$t('막판', 'Final')} ${esc(c.x500.coin)} ${$t('최대', 'up to')} ${c.eventLev}× <i data-fxt="end"></i></button>`);
+  if (p) for (const [k, by] of Object.entries(p.banned)) out.push(`<button type="button" class="fx ban" data-fxc="${esc(k)}" title="${esc($t(`라운드 끝까지 ${k} 새 진입을 할 수 없어요. 열린 포지션은 닫을 수 있어요`, `No new ${k} entries until the round ends. You can still close`))}">${esc(k)} ${$t('밴', 'banned')} · ${by === '_mc' ? $t('운영', 'MC') : esc(pname(by))} <i>${$t('새 진입 금지', 'no new entries')}</i></button>`);
   if (!out.length) return '';
-  return `<div class="fxrow" aria-label="지금 적용 중인 효과"><span class="lbl">지금 적용 중</span>${out.join('')}<span class="fxn">다른 코인 최대 ${c.baseLev}×</span></div>`;
+  return `<div class="fxrow" aria-label="${$t('지금 적용 중인 효과', 'Active effects')}"><span class="lbl">${$t('지금 적용 중', 'Active now')}</span>${out.join('')}<span class="fxn">${$t('다른 코인 최대', 'Other coins up to')} ${c.baseLev}×</span></div>`;
 }
 
 // ---------- 알림: 아이템·배수·밴·시간 추가 ----------
 // 무슨 일인지, 나한테 어떤 뜻인지, 얼마나 남았는지를 화면 위쪽에 몇 초 동안 크게 보여 줘요
-const secK = (sec) => { sec = Math.round(sec || 0); const m = Math.floor(sec / 60), r = sec % 60; return (m ? m + '분' : '') + (m && r ? ' ' : '') + (r || !m ? r + '초' : ''); };
+const secK = (sec) => { sec = Math.round(sec || 0); const m = Math.floor(sec / 60), r = sec % 60; if (G.lang === 'en') return (m ? m + ' min' : '') + (m && r ? ' ' : '') + (r || !m ? r + 's' : ''); return (m ? m + '분' : '') + (m && r ? ' ' : '') + (r || !m ? r + '초' : ''); };
 function annFor(n) {
-  const s = G.s, c = s.cfg, x = n.x || {}, p = me(); const nm = (id) => (s.players[id] ? s.players[id].name : '');
+  const s = G.s, c = s.cfg, x = n.x || {}, p = me(); const nm = (id) => (s.players[id] ? (G.lang === 'en' ? s.players[id].en || s.players[id].name : s.players[id].name) : '');
   const base = c.baseLev;
-  const held = (coin) => (p && p.pos[coin] ? ` 지금 들고 있는 ${coin} ${sideKo(p.pos[coin].side)}에도 바로 적용돼요.` : '');
+  const held = (coin) => (p && p.pos[coin] ? $t(` 지금 들고 있는 ${coin} ${sideKo(p.pos[coin].side)}에도 바로 적용돼요.`, ` It applies to your open ${coin} ${sideKo(p.pos[coin].side)} right away.`) : '');
   switch (n.kind) {
     case 'x2': {
-      const coin = x.coin || s.x2.coin, m = x.mult || s.x2.mult; const whole = !x.sec && s.x2.endT >= c.durationMs;
-      return { k: 'hot', tag: '핫마켓', title: `${coin} 손익 ×${m}`, body: `${whole ? '이번 라운드 끝까지' : secK(x.sec || (s.x2.endT - s.t) / 1000) + ' 동안'} ${coin} 포지션의 손익이 ${m}배로 계산돼요. 수익도 손실도 ${m}배예요.${held(coin)}`, coin, end: whole ? null : s.x2.endT, ms: 9000 };
+      const coin = x.coin || s.x2.coin, m = x.mult || s.x2.mult; const whole = !x.sec && s.x2.endT >= c.durationMs; const dur = whole ? '' : secK(x.sec || (s.x2.endT - s.t) / 1000);
+      return { k: 'hot', tag: $t('핫마켓', 'Hot market'), title: $t(`${coin} 손익 ×${m}`, `${coin} PnL ×${m}`), body: $t(`${whole ? '이번 라운드 끝까지' : dur + ' 동안'} ${coin} 포지션의 손익이 ${m}배로 계산돼요. 수익도 손실도 ${m}배예요.`, `${whole ? 'Until the round ends' : 'For ' + dur}, ${coin} PnL counts ${m}×. Gains and losses both.`) + held(coin), coin, end: whole ? null : s.x2.endT, ms: 9000 };
     }
-    case 'x2end': return { k: 'info', tag: '핫마켓 끝', title: `${s.x2.coin} 손익이 원래대로`, body: '이제부터 손익은 1배로 계산돼요. 핫마켓 동안 난 손익은 그대로 남아요.', ms: 6000 };
-    case 'boost': return { k: 'lev', tag: '고배율 타임', title: `${x.coin} 최대 ${base}× → ${x.lev}×`, body: `${secK(x.sec)} 동안 ${x.coin}만 최대 ${x.lev}배까지 열 수 있어요. 다른 코인은 ${base}배 그대로예요. 끝나면 새 진입은 다시 ${base}배까지, 이미 연 포지션은 그대로예요.`, coin: x.coin, end: s.boost ? s.boost.endT : null, ms: 10000 };
-    case 'boostend': { const bc = s.boost ? s.boost.coin : ''; return { k: 'info', tag: '고배율 끝', title: `${bc} 최대 ${base}×로 돌아왔어요`, body: `새 진입은 ${base}배까지예요. 이미 연 포지션은 그대로이고, ${base}배를 넘는 대기 주문은 거뒀어요.`, ms: 7000 }; }
-    case 'x500': return { k: 'lev', tag: '막판 고배율', title: `${c.x500.coin} 최대 ${base}× → ${c.eventLev}×`, body: `마지막 ${Math.round(c.x500.windowMs / 60000)}분 동안 ${c.x500.coin}만 최대 ${c.eventLev}배까지 열 수 있어요. 청산가가 아주 가까워지니 증거금을 나눠 쓰세요.`, coin: c.x500.coin, end: c.durationMs, ms: 10000 };
+    case 'x2end': return { k: 'info', tag: $t('핫마켓 끝', 'Hot market over'), title: $t(`${s.x2.coin} 손익이 원래대로`, `${s.x2.coin} PnL back to normal`), body: $t('이제부터 손익은 1배로 계산돼요. 핫마켓 동안 난 손익은 그대로 남아요.', 'PnL counts 1× from now on. Gains and losses from the hot market stay.'), ms: 6000 };
+    case 'boost': return { k: 'lev', tag: $t('고배율 타임', 'Leverage boost'), title: $t(`${x.coin} 최대 ${base}× → ${x.lev}×`, `${x.coin} max ${base}× → ${x.lev}×`), body: $t(`${secK(x.sec)} 동안 ${x.coin}만 최대 ${x.lev}배까지 열 수 있어요. 다른 코인은 ${base}배 그대로예요. 끝나면 새 진입은 다시 ${base}배까지, 이미 연 포지션은 그대로예요.`, `For ${secK(x.sec)}, only ${x.coin} opens up to ${x.lev}×. Other coins stay at ${base}×. Afterwards new entries go back to ${base}×; open positions stay.`), coin: x.coin, end: s.boost ? s.boost.endT : null, ms: 10000 };
+    case 'boostend': { const bc = s.boost ? s.boost.coin : ''; return { k: 'info', tag: $t('고배율 끝', 'Boost over'), title: $t(`${bc} 최대 ${base}×로 돌아왔어요`, `${bc} back to max ${base}×`), body: $t(`새 진입은 ${base}배까지예요. 이미 연 포지션은 그대로이고, ${base}배를 넘는 대기 주문은 거뒀어요.`, `New entries up to ${base}×. Open positions stay; pending orders above ${base}× were pulled.`), ms: 7000 }; }
+    case 'x500': return { k: 'lev', tag: $t('막판 고배율', 'Final push'), title: $t(`${c.x500.coin} 최대 ${base}× → ${c.eventLev}×`, `${c.x500.coin} max ${base}× → ${c.eventLev}×`), body: $t(`마지막 ${Math.round(c.x500.windowMs / 60000)}분 동안 ${c.x500.coin}만 최대 ${c.eventLev}배까지 열 수 있어요. 청산가가 아주 가까워지니 증거금을 나눠 쓰세요.`, `For the last ${Math.round(c.x500.windowMs / 60000)} min, only ${c.x500.coin} opens up to ${c.eventLev}×. Liquidation gets very close — split your margin.`), coin: c.x500.coin, end: c.durationMs, ms: 10000 };
     case 'aban':
-      if (x.target === G.me) return { k: 'ban', tag: '운영 밴', title: `내 ${x.coin} 새 진입 금지`, body: `운영자가 이번 라운드 끝까지 ${x.coin} 새 진입을 막았어요. 열린 ${x.coin} 포지션은 닫을 수 있어요.`, me: true, ms: 12000 };
-      return { k: 'ban', tag: '운영 밴', title: `${nm(x.target)} ${x.coin} 금지`, body: `운영자가 ${nm(x.target)}의 ${x.coin} 새 진입을 라운드 끝까지 막았어요.`, ms: 6000 };
+      if (x.target === G.me) return { k: 'ban', tag: $t('운영 밴', 'MC ban'), title: $t(`내 ${x.coin} 새 진입 금지`, `No new ${x.coin} entries for you`), body: $t(`운영자가 이번 라운드 끝까지 ${x.coin} 새 진입을 막았어요. 열린 ${x.coin} 포지션은 닫을 수 있어요.`, `The MC blocked new ${x.coin} entries until the round ends. You can still close your ${x.coin} position.`), me: true, ms: 12000 };
+      return { k: 'ban', tag: $t('운영 밴', 'MC ban'), title: $t(`${nm(x.target)} ${x.coin} 금지`, `${nm(x.target)} · ${x.coin} blocked`), body: $t(`운영자가 ${nm(x.target)}의 ${x.coin} 새 진입을 라운드 끝까지 막았어요.`, `The MC blocked new ${x.coin} entries for ${nm(x.target)} until the round ends.`), ms: 6000 };
     case 'ban':
-      if (x.target === G.me) return { k: 'ban', tag: '코인 밴', title: `${nm(n.pid)}이(가) 내 ${x.coin}을 막았어요`, body: `이번 라운드 끝까지 ${x.coin} 새 진입을 할 수 없어요. 열린 ${x.coin} 포지션은 닫을 수 있어요.`, me: true, ms: 12000 };
-      if (n.pid === G.me) return { k: 'ban', tag: '코인 밴', title: `${nm(x.target)} ${x.coin} 밴을 걸었어요`, body: `${nm(x.target)}은(는) 이번 라운드 끝까지 ${x.coin} 새 진입을 할 수 없어요.`, ms: 7000 };
-      return { k: 'ban', tag: '코인 밴', title: `${nm(n.pid)} → ${nm(x.target)} ${x.coin}`, body: `${nm(n.pid)}이(가) 아이템으로 ${nm(x.target)}의 ${x.coin} 새 진입을 막았어요.`, ms: 6000 };
+      if (x.target === G.me) return { k: 'ban', tag: $t('코인 밴', 'Coin ban'), title: $t(`${nm(n.pid)}이(가) 내 ${x.coin}을 막았어요`, `${nm(n.pid)} banned your ${x.coin}`), body: $t(`이번 라운드 끝까지 ${x.coin} 새 진입을 할 수 없어요. 열린 ${x.coin} 포지션은 닫을 수 있어요.`, `No new ${x.coin} entries until the round ends. You can still close your ${x.coin} position.`), me: true, ms: 12000 };
+      if (n.pid === G.me) return { k: 'ban', tag: $t('코인 밴', 'Coin ban'), title: $t(`${nm(x.target)} ${x.coin} 밴을 걸었어요`, `You banned ${x.coin} for ${nm(x.target)}`), body: $t(`${nm(x.target)}은(는) 이번 라운드 끝까지 ${x.coin} 새 진입을 할 수 없어요.`, `${nm(x.target)} cannot open ${x.coin} until the round ends.`), ms: 7000 };
+      return { k: 'ban', tag: $t('코인 밴', 'Coin ban'), title: `${nm(n.pid)} → ${nm(x.target)} ${x.coin}`, body: $t(`${nm(n.pid)}이(가) 아이템으로 ${nm(x.target)}의 ${x.coin} 새 진입을 막았어요.`, `${nm(n.pid)} used an item to block ${x.coin} for ${nm(x.target)}.`), ms: 6000 };
     case 'undo':
-      if (n.pid === G.me) return { k: 'info', tag: '거래 취소권', title: `${x.coin} ${x.k === 'open' ? '진입' : '청산'}을 되돌렸어요`, body: '그 체결이 없던 일이 되어 잔고와 포지션이 그 전으로 돌아왔어요.', ms: 7000 };
-      return { k: 'info', tag: '거래 취소권', title: `${nm(n.pid)}이(가) 거래를 되돌렸어요`, body: `${x.coin} ${x.k === 'open' ? '진입' : '청산'} 하나를 없던 일로 했어요.`, ms: 5000 };
-    case 'time': return { k: 'info', tag: '시간 추가', title: `+${secK(x.sec)}`, body: `이번 라운드가 ${secK(x.sec)} 늘었어요. 남은 시간 ${mmss(c.durationMs - s.t)}.`, end: c.durationMs, ms: 6000 };
+      if (n.pid === G.me) return { k: 'info', tag: $t('거래 취소권', 'Trade undo'), title: $t(`${x.coin} ${x.k === 'open' ? '진입' : '청산'}을 되돌렸어요`, `${x.coin} ${x.k === 'open' ? 'entry' : 'exit'} reversed`), body: $t('그 체결이 없던 일이 되어 잔고와 포지션이 그 전으로 돌아왔어요.', 'That fill never happened: balance and position are back to before.'), ms: 7000 };
+      return { k: 'info', tag: $t('거래 취소권', 'Trade undo'), title: $t(`${nm(n.pid)}이(가) 거래를 되돌렸어요`, `${nm(n.pid)} reversed a trade`), body: $t(`${x.coin} ${x.k === 'open' ? '진입' : '청산'} 하나를 없던 일로 했어요.`, `One ${x.coin} ${x.k === 'open' ? 'entry' : 'exit'} was erased.`), ms: 5000 };
+    case 'time': return { k: 'info', tag: $t('시간 추가', 'Time added'), title: `+${secK(x.sec)}`, body: $t(`이번 라운드가 ${secK(x.sec)} 늘었어요. 남은 시간 ${mmss(c.durationMs - s.t)}.`, `This round got ${secK(x.sec)} longer. ${mmss(c.durationMs - s.t)} left.`), end: c.durationMs, ms: 6000 };
     case 'rstart': {
       const R = c.rounds[s.round], prev = c.rounds[s.round - 1];
-      return { k: prev && prev.lev !== R.lev ? 'lev' : 'info', tag: R.ko.split(' · ')[0], title: prev && prev.lev !== R.lev ? `최대 배율 ${prev.lev}× → ${R.lev}×` : `${R.ko.split(' · ')[1] || R.ko} 시작`, body: roundLine(R, s.order.filter((id) => s.players[id].out == null).length) + '. 모두 같은 자본으로 새로 시작해요.', end: c.durationMs, ms: 9000 };
+      return { k: prev && prev.lev !== R.lev ? 'lev' : 'info', tag: rLabel(R), title: prev && prev.lev !== R.lev ? $t(`최대 배율 ${prev.lev}× → ${R.lev}×`, `Max leverage ${prev.lev}× → ${R.lev}×`) : $t(`${rName(R)} 시작`, `${rName(R)} begins`), body: roundLine(R, s.order.filter((id) => s.players[id].out == null).length) + $t('. 모두 같은 자본으로 새로 시작해요.', '. Everyone restarts with the same capital.'), end: c.durationMs, ms: 9000 };
     }
-    case 'pause': return { k: 'info', tag: '일시정지', title: /시세/.test(n.ko) ? '시세가 끊겨 시계를 멈췄어요' : '경기를 잠시 멈췄어요', body: '멈춘 동안에는 주문을 받지 않아요. 열린 포지션은 그대로예요.', ms: 9000 };
-    case 'resume': return { k: 'info', tag: '재개', title: '다시 주문할 수 있어요', body: '', ms: 4000 };
+    case 'pause': return { k: 'info', tag: $t('일시정지', 'Paused'), title: /시세/.test(n.ko) ? $t('시세가 끊겨 시계를 멈췄어요', 'Price feed lost, clock stopped') : $t('경기를 잠시 멈췄어요', 'Match paused'), body: $t('멈춘 동안에는 주문을 받지 않아요. 열린 포지션은 그대로예요.', 'No orders while paused. Open positions stay.'), ms: 9000 };
+    case 'resume': return { k: 'info', tag: $t('재개', 'Resumed'), title: $t('다시 주문할 수 있어요', 'Trading is open again'), body: '', ms: 4000 };
   }
   return null;
 }
@@ -1728,9 +1838,9 @@ function fxFor(n) {
   else if (n.kind === 'boost' || n.kind === 'x500') { vfx('zap'); sfx('zap'); }
   else if ((n.kind === 'aban' || n.kind === 'ban') && x.target === G.me) { vfx('red'); vfx('shake'); sfx('bad'); }
   else if (n.kind === 'rend' && p && x.keep) {
-    if (x.keep.includes(G.me)) { vfx('confetti', { n: 60 }); vfx('stamp', { text: G.lang === 'en' ? 'SURVIVED' : '생존', ok: true }); sfx('win'); }
-    else if ((x.out || []).includes(G.me)) { vfx('stamp', { text: G.lang === 'en' ? 'OUT' : '탈락' }); sfx('lose'); }
-  } else if (n.kind === 'champ' && n.pid === G.me) { vfx('confetti', { n: 140 }); vfx('stamp', { text: G.lang === 'en' ? 'CHAMPION' : '우승', ok: true }); sfx('win'); }
+    if (x.keep.includes(G.me)) { vfx('confetti', { n: 60 }); vfx('stamp', { text: $t('생존', 'SURVIVED'), ok: true }); sfx('win'); }
+    else if ((x.out || []).includes(G.me)) { vfx('stamp', { text: $t('탈락', 'OUT') }); sfx('lose'); }
+  } else if (n.kind === 'champ' && n.pid === G.me) { vfx('confetti', { n: 140 }); vfx('stamp', { text: $t('우승', 'CHAMPION'), ok: true }); sfx('win'); }
   else if (n.kind === 'start' || n.kind === 'rstart') { vfx('ring'); sfx('go'); }
 }
 function annPush(a) {
@@ -1759,7 +1869,7 @@ function renderAnns() {
   const top = Math.round(anchor.getBoundingClientRect().bottom + 8) + 'px'; if (box.style.top !== top) box.style.top = top;
   const ids = list.map((x) => x.id).join(',');
   if (box.dataset.ids !== ids) {
-    box.innerHTML = list.map((a, i) => `<div class="ann k-${a.k}${a.me ? ' me' : ''}${i < list.length - 1 ? ' old' : ''}" data-ann="${a.id}"><span class="ann-k">${esc(a.tag)}</span><div class="ann-b"><b>${esc(a.title)}</b>${a.body ? `<p>${esc(a.body)}</p>` : ''}${a.coin && a.coin !== G.coin ? `<button type="button" class="ann-go" data-anngo="${esc(a.coin)}">${esc(a.coin)} 보기</button>` : ''}</div><div class="ann-r"><button type="button" class="ann-x" data-annx aria-label="알림 닫기">×</button><span class="ann-t tn" data-annt="${a.id}"></span></div></div>`).join('');
+    box.innerHTML = list.map((a, i) => `<div class="ann k-${a.k}${a.me ? ' me' : ''}${i < list.length - 1 ? ' old' : ''}" data-ann="${a.id}"><span class="ann-k">${esc(a.tag)}</span><div class="ann-b"><b>${esc(a.title)}</b>${a.body ? `<p>${esc(a.body)}</p>` : ''}${a.coin && a.coin !== G.coin ? `<button type="button" class="ann-go" data-anngo="${esc(a.coin)}">${esc(a.coin)} 보기</button>` : ''}</div><div class="ann-r"><button type="button" class="ann-x" data-annx aria-label="${$t('알림 닫기', 'Dismiss')}">×</button><span class="ann-t tn" data-annt="${a.id}"></span></div></div>`).join('');
     box.dataset.ids = ids;
   }
   for (const a of list) { const t = box.querySelector(`[data-annt="${a.id}"]`); if (!t) continue; const v = a.end != null && G.s.status === 'running' && a.end - G.s.t > 0 ? mmss(a.end - G.s.t) : ''; if (t.textContent !== v) t.textContent = v; }
@@ -1774,32 +1884,36 @@ function flowLeft() {
   if (!s || !f || !f.startAt || (G.mid && f.mid !== G.mid) || (s.status !== 'setup' && s.status !== 'break')) return null;
   return f.startAt - srvNow();
 }
-const hhmm = (t) => new Date(t - (G.skew || 0)).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
+const hhmm = (t) => new Date(t - (G.skew || 0)).toLocaleTimeString(G.lang === 'en' ? 'en-GB' : 'ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
+// 라운드 이름: 앞쪽 '1라운드'(rLabel), 뒤쪽 '기본전'(rName)
+const rLabel = (R) => (G.lang === 'en' ? R.en || R.ko : R.ko).split(' · ')[0];
+const rName = (R) => { const x = (G.lang === 'en' ? R.en || R.ko : R.ko).split(' · '); return x[1] || x[0]; };
 function roundLine(R, n) {
   const c = G.s.cfg;
+  if (G.lang === 'en') return [R.min + ' min', (n ? `${R.keep} of ${n} survive` : `${R.keep} survive`), 'up to ' + R.lev + '×', R.hot ? `hot market ${c.x2.coin} PnL ×${R.hot}` : '', R.x500 ? `last ${R.xMin || 2} min ${c.x500.coin} ${R.xLev || c.eventLev}×` : ''].filter(Boolean).join(' · ');
   return [R.min + '분', (n ? n + '명 중 ' : '') + R.keep + '명 생존', '최대 ' + R.lev + '배', R.hot ? `핫마켓 ${c.x2.coin} 손익 ×${R.hot}` : '', R.x500 ? `마지막 ${R.xMin || 2}분 ${c.x500.coin} ${R.xLev || c.eventLev}배` : ''].filter(Boolean).join(' · ');
 }
 // 다음에 시작할 라운드(경기 전이면 첫 라운드)
 function upRound() {
   const s = G.s, c = s.cfg; const alive = s.order.filter((id) => s.players[id].out == null).length;
-  if (!c.rounds) return { label: '경기', line: `${Math.round(c.durationMs / 60000)}분 · 최대 ${c.baseLev}배` };
+  if (!c.rounds) return { label: $t('경기', 'Match'), line: $t(`${Math.round(c.durationMs / 60000)}분 · 최대 ${c.baseLev}배`, `${Math.round(c.durationMs / 60000)} min · up to ${c.baseLev}×`) };
   const R = c.rounds[s.status === 'break' ? s.round + 1 : s.round];
-  return R ? { label: R.ko.split(' · ')[0], line: roundLine(R, alive) } : { label: '경기', line: '' };
+  return R ? { label: rLabel(R), line: roundLine(R, alive) } : { label: $t('경기', 'Match'), line: '' };
 }
 function readyBtn() {
   const f = G.flow; const p = me(); const s = G.s;
   if (!f || !p || p.out != null || (s.status !== 'setup' && s.status !== 'break')) return '';
   const on = f.ready.includes(G.me);
-  return `<span class="bn-cnt" data-rcnt></span><button type="button" class="rdy" data-ready="${on ? 0 : 1}" aria-pressed="${on}" title="${on ? '다시 누르면 준비를 거둬요' : '모두 준비되면 운영자가 바로 시작할 수 있어요'}">${on ? '준비 완료 ✓' : '준비 완료'}</button>`;
+  return `<span class="bn-cnt" data-rcnt></span><button type="button" class="rdy" data-ready="${on ? 0 : 1}" aria-pressed="${on}" title="${on ? $t('다시 누르면 준비를 거둬요', 'Tap again to cancel') : $t('모두 준비되면 운영자가 바로 시작할 수 있어요', 'When everyone is ready the MC can start')}">${on ? $t('준비 완료 ✓', 'Ready ✓') : $t('준비 완료', 'Ready')}</button>`;
 }
 // 1초마다 바뀌는 숫자는 글자만 바꾼다(버튼을 다시 만들면 누르는 중에 놓칠 수 있어서)
 function flowNums(root) {
   const f = G.flow; const L = flowLeft();
   for (const x of root.querySelectorAll('[data-bclk],[data-fct]')) { const t = L != null ? mmss(L) : '—'; if (x.textContent !== t) x.textContent = t; }
-  for (const x of root.querySelectorAll('[data-fctl]')) { const t = L != null ? `다음 ${upRound().label}까지` : '다음 라운드는 운영자가 시작해요'; if (x.textContent !== t) x.textContent = t; }
+  for (const x of root.querySelectorAll('[data-fctl]')) { const t = L != null ? $t(`다음 ${upRound().label}까지`, `${upRound().label} starts in`) : $t('다음 라운드는 운영자가 시작해요', 'The MC starts the next round'); if (x.textContent !== t) x.textContent = t; }
   const s = G.s;
   if (s) for (const x of root.querySelectorAll('[data-fxt]')) { const k = x.dataset.fxt; const ms = k === 'x2' ? s.x2.endT - s.t : k === 'boost' ? (s.boost ? s.boost.endT - s.t : 0) : s.cfg.durationMs - s.t; const t = mmss(ms); if (x.textContent !== t) x.textContent = t; }
-  if (f) for (const x of root.querySelectorAll('[data-rcnt]')) { const need = f.need || []; const n = f.ready.filter((id) => need.includes(id)).length; const t = need.length ? `준비 ${n}/${need.length}` : ''; if (x.textContent !== t) x.textContent = t; }
+  if (f) for (const x of root.querySelectorAll('[data-rcnt]')) { const need = f.need || []; const n = f.ready.filter((id) => need.includes(id)).length; const t = need.length ? $t('준비 ', 'Ready ') + `${n}/${need.length}` : ''; if (x.textContent !== t) x.textContent = t; }
 }
 function renderCountdown() {
   const s = G.s; if (!s) return;
@@ -1807,8 +1921,8 @@ function renderCountdown() {
   if (L != null && L <= (G.flow.cd || 10) * 1000 && L > -4000) {
     const n = Math.max(0, Math.ceil(L / 1000)); const up = upRound();
     if (n !== G.cdLast) { G.cdLast = n; if (n > 0) sfx('tick'); }
-    h = n > 0 ? `<div class="cd-in"><small>${esc(up.label)} 시작까지</small><b class="tn">${n}</b><span>${esc(up.line)}</span></div>` : `<div class="cd-in"><small>${esc(up.label)}</small><b class="go">시작!</b></div>`;
-  } else if (G.goUntil && now < G.goUntil) h = `<div class="cd-in"><small>${esc(G.goLabel)}</small><b class="go">시작!</b><span>${esc(G.goLine)}</span></div>`;
+    h = n > 0 ? `<div class="cd-in"><small>${esc($t(up.label + ' 시작까지', up.label + ' starts in'))}</small><b class="tn">${n}</b><span>${esc(up.line)}</span></div>` : `<div class="cd-in"><small>${esc(up.label)}</small><b class="go">${$t('시작!', 'GO!')}</b></div>`;
+  } else if (G.goUntil && now < G.goUntil) h = `<div class="cd-in"><small>${esc(G.goLabel)}</small><b class="go">${$t('시작!', 'GO!')}</b><span>${esc(G.goLine)}</span></div>`;
   let el = $('#cdown');
   if (!h) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement('div'); el.id = 'cdown'; el.className = 'cdown'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
@@ -1817,25 +1931,26 @@ function renderCountdown() {
 const fcKey = () => G.mid + ':' + G.s.round + ':' + G.s.status;
 function flowCardHtml() {
   const s = G.s, c = s.cfg, p = me();
-  const li = (id, rank, roi, tag, x) => `<li class="${id === G.me ? 'me' : ''}${x ? ' x' : ''}"><span>${rank}</span><span>${esc(s.players[id] ? s.players[id].name : id)}</span><span class="${tone(roi)}">${pct(roi)}</span><span class="tg">${tag}</span></li>`;
+  const li = (id, rank, roi, tag, x) => `<li class="${id === G.me ? 'me' : ''}${x ? ' x' : ''}"><span>${rank}</span><span>${esc(s.players[id] ? (G.lang === 'en' ? s.players[id].en || s.players[id].name : s.players[id].name) : id)}</span><span class="${tone(roi)}">${pct(roi)}</span><span class="tg">${tag}</span></li>`;
   if (s.status === 'ended') {
     const rows = (s.result && s.result.rows) || E.standings(s); const w = rows[0]; const mine = rows.find((r) => r.id === G.me);
-    const pod = [[rows[1], 2], [rows[0], 1], [rows[2], 3]].map(([r, k]) => (r ? `<div class="p${k}${r.id === G.me ? ' mine' : ''}"><span class="nm">${esc(r.name)}</span><span class="rv ${tone(r.roi)}">${pct(r.roi)}</span><div class="st tn">${k}</div></div>` : '<div></div>')).join('');
-    return `<div class="fc"><p class="fc-k">${esc(c.ko)} · 경기 끝</p><h3 id="fc-h">${w ? esc(w.name) + ' 우승' : '경기 끝'}</h3><div class="fc-cols"><div><div class="pod" aria-label="1·2·3위">${pod}</div>`
-      + (mine ? `<div class="fc-me"><b>${mine.rank}위</b><span>${rows.length}명 중 · 수익률 ${pct(mine.roi)} · 평가 ${usd(mine.equity, 0)}${mine.out != null ? ` · ${mine.out + 1}라운드 탈락` : ''}</span></div>` : '')
-      + `</div><div><p class="fc-rt">최종 순위</p><ol class="fc-rows">${rows.map((r) => li(r.id, r.rank, r.roi, r.rank === 1 ? '우승' : r.out != null ? r.out + 1 + '라운드 탈락' : '', false)).join('')}</ol></div></div>`
-      + `<div class="row"><button type="button" class="sbtn pri" data-fchide>닫기</button></div></div>`;
+    const pod = [[rows[1], 2], [rows[0], 1], [rows[2], 3]].map(([r, k]) => (r ? `<div class="p${k}${r.id === G.me ? ' mine' : ''}"><span class="nm">${esc(nameOf(r))}</span><span class="rv ${tone(r.roi)}">${pct(r.roi)}</span><div class="st tn">${k}</div></div>` : '<div></div>')).join('');
+    return `<div class="fc"><p class="fc-k">${esc(G.lang === 'en' ? c.en : c.ko)} · ${$t('경기 끝', 'Final')}</p><h3 id="fc-h">${w ? esc(nameOf(w)) + $t(' 우승', ' wins') : $t('경기 끝', 'Match over')}</h3><div class="fc-cols"><div><div class="pod" aria-label="${$t('1·2·3위', 'Top three')}">${pod}</div>`
+      + (mine ? `<div class="fc-me"><b>${$t(mine.rank + '위', '#' + mine.rank)}</b><span>${$t(`${rows.length}명 중 · 수익률 ${pct(mine.roi)} · 평가 ${usd(mine.equity, 0)}`, `of ${rows.length} · ROI ${pct(mine.roi)} · equity ${usd(mine.equity, 0)}`)}${mine.out != null ? $t(` · ${mine.out + 1}라운드 탈락`, ` · out in round ${mine.out + 1}`) : ''}</span></div>` : '')
+      + `</div><div><p class="fc-rt">${$t('최종 순위', 'Final standings')}</p><ol class="fc-rows">${rows.map((r) => li(r.id, r.rank, r.roi, r.rank === 1 ? $t('우승', 'Champion') : r.out != null ? $t(r.out + 1 + '라운드 탈락', 'Out R' + (r.out + 1)) : '', false)).join('')}</ol></div></div>`
+      + `<div class="row"><button type="button" class="sbtn pri" data-fchide>${$t('닫기', 'Close')}</button></div></div>`;
   }
   const rd = s.rounds[s.rounds.length - 1]; const R = c.rounds[s.round]; const up = upRound();
   const mine = rd && rd.rows.find((x) => x.id === G.me); const alive = p && p.out == null;
   let left = '';
-  if (mine) left += `<div class="fc-me"><b>${mine.rank}위</b><span>${rd.rows.length}명 중 · 수익률 ${pct(mine.roi)} · 평가 ${usd(mine.equity, 0)}</span></div>`;
-  if (alive) left += `<div class="fc-next"><b>다음 ${esc(up.label)}</b>${esc(up.line)}<p>같은 자본 ${usd(p.base, 0)}으로 다시 시작해요. 이번 라운드 포지션과 주문은 모두 정산됐어요.</p></div>`;
-  else if (p) left += `<div class="fc-next"><b>남은 라운드는 관전해요</b><p>순위와 다른 선수 포지션은 계속 볼 수 있어요.</p></div>`;
+  if (mine) left += `<div class="fc-me"><b>${$t(mine.rank + '위', '#' + mine.rank)}</b><span>${$t(`${rd.rows.length}명 중 · 수익률 ${pct(mine.roi)} · 평가 ${usd(mine.equity, 0)}`, `of ${rd.rows.length} · ROI ${pct(mine.roi)} · equity ${usd(mine.equity, 0)}`)}</span></div>`;
+  if (alive) left += `<div class="fc-next"><b>${$t('다음 ', 'Next: ')}${esc(up.label)}</b>${esc(up.line)}<p>${$t(`같은 자본 ${usd(p.base, 0)}으로 다시 시작해요. 이번 라운드 포지션과 주문은 모두 정산됐어요.`, `You restart with ${usd(p.base, 0)}. All positions and orders from this round are settled.`)}</p></div>`;
+  else if (p) left += `<div class="fc-next"><b>${$t('남은 라운드는 관전해요', 'You spectate the rest')}</b><p>${$t('순위와 다른 선수 포지션은 계속 볼 수 있어요.', 'You can keep watching the ranking and other players.')}</p></div>`;
   left += `<div class="fc-tm"><span data-fctl></span><b class="tn" data-fct></b></div>`;
-  const right = `<p class="fc-rt">${esc(R.ko.split(' · ')[0])} 순위</p><ol class="fc-rows">${(rd ? rd.rows : []).map((x) => li(x.id, x.rank, x.roi, x.keep ? '생존' : '탈락', !x.keep)).join('')}</ol>`;
-  return `<div class="fc"><p class="fc-k">${esc(R.ko.split(' · ')[0])} 끝 · ${rd ? rd.rows.filter((x) => x.keep).length : 0}명 생존</p><h3 id="fc-h">${!p ? '라운드 사이예요' : alive ? '살아남았어요' : '탈락했어요'}</h3><div class="fc-cols"><div>${left}</div><div>${right}</div></div>`
-    + `<div class="row">${alive ? readyBtn() : ''}<button type="button" class="sbtn" data-fchide>${alive ? '차트 보기' : '닫기'}</button></div></div>`;
+  const right = `<p class="fc-rt">${esc($t(rLabel(R) + ' 순위', rLabel(R) + ' standings'))}</p><ol class="fc-rows">${(rd ? rd.rows : []).map((x) => li(x.id, x.rank, x.roi, x.keep ? $t('생존', 'Safe') : $t('탈락', 'Out'), !x.keep)).join('')}</ol>`;
+  const nk = rd ? rd.rows.filter((x) => x.keep).length : 0;
+  return `<div class="fc"><p class="fc-k">${esc($t(`${rLabel(R)} 끝 · ${nk}명 생존`, `${rLabel(R)} over · ${nk} survive`))}</p><h3 id="fc-h">${!p ? $t('라운드 사이예요', 'Between rounds') : alive ? $t('살아남았어요', 'You survived') : $t('탈락했어요', 'You are out')}</h3><div class="fc-cols"><div>${left}</div><div>${right}</div></div>`
+    + `<div class="row">${alive ? readyBtn() : ''}<button type="button" class="sbtn" data-fchide>${alive ? $t('차트 보기', 'Back to chart') : $t('닫기', 'Close')}</button></div></div>`;
 }
 function renderFlowCard() {
   const s = G.s; if (!s) return;
@@ -1858,26 +1973,45 @@ async function toggleReady(on) {
   const was = f.ready.slice();
   f.ready = on ? Array.from(new Set(f.ready.concat(G.me))) : f.ready.filter((x) => x !== G.me);
   G.dirty = true;
-  const r = await send({ type: 'ready', on }, on ? '준비 완료' : '준비를 거뒀어요');
+  const r = await send({ type: 'ready', on }, on ? $t('준비 완료', 'Ready') : $t('준비를 거뒀어요', 'Ready cancelled'));
   if (!r.ok && G.flow === f) { f.ready = was; G.dirty = true; }
+}
+// 영어 규칙(엔진 설명은 한국어라 설정값으로 다시 써요)
+function rulesEn(s) {
+  const c = s.cfg; const n = s.order.length; const out = [];
+  if (c.rounds) {
+    let a = n; const flow = c.rounds.map((R, i) => { const t = `R${i + 1}: ${a} → ${R.keep}`; a = R.keep; return t; }).join(', ');
+    out.push({ k: 'Format', v: `${n} players, ${c.rounds.length} rounds of survival (${flow}).` });
+    out.push({ k: 'Rounds', v: c.rounds.map((R) => `${R.en || R.ko}: ${R.min} min · up to ${R.lev}×` + (R.hot ? ` · hot market ${R.hotCoin || c.x2.coin} PnL ×${R.hot} (whole round)` : '') + (R.x500 ? ` · last ${R.xMin || 2} min ${R.xCoin || c.x500.coin} up to ${R.xLev || c.eventLev}×` : '')).join(' / ') + '.' });
+    out.push({ k: 'Who survives', v: (c.rank === 'roi' ? 'Ranked by ROI at the end of each round, so vote bonuses do not change the bar.' : 'Ranked by equity at the end of each round.') + (c.minTrades ? ` At least ${c.minTrades} entr${c.minTrades > 1 ? 'ies' : 'y'} per round, or you drop to the bottom.` : '') + ' Ties go to the higher peak in that round.' });
+    out.push({ k: 'Fresh start', v: 'Survivors restart every round with the same capital. Open positions settle at the round-end price.' });
+  } else out.push({ k: 'Format', v: `${Math.round(c.durationMs / 60000)} min · up to ${c.baseLev}×.` });
+  out.push({ k: 'Items', v: 'The MC can trigger a hot market, a leverage boost, coin bans and extra time. Players may hold a trade undo or a coin ban. Every use is logged and shown to everyone.' });
+  out.push({ k: 'Fills', v: c.exec === 'testnet' ? `Real orders go to the ${c.execVenue || 'exchange'} testnet; the exchange fill price and size are recorded. Testnet funds only.` : 'Market orders fill against the live order book of the match venue, level by level. No real money moves.' });
+  out.push({ k: 'Orders', v: `Market, limit and TP/SL. Limit orders only rest at prices that would not fill right away, and fill when trades reach them (maker ${(c.makerRate * 100).toFixed(3)}%, taker ${(c.feeRate * 100).toFixed(3)}%). Open orders are cancelled at round end. Close 25%, 50% or all.` });
+  out.push({ k: 'Margin', v: 'Isolated margin per position: a liquidation only costs that margin.' });
+  return out;
 }
 function rulesModal() {
   const s = G.s; if (!s) return;
   const box = document.createElement('div'); box.className = 'modal';
-  box.innerHTML = `<div><h3>경기 규칙</h3><p>${esc(s.cfg.ko)} · ${esc(s.cfg.venue || '')}</p><dl>${E.rulesText(s).map((r) => `<dt>${esc(r.k)}</dt><dd>${esc(r.v)}</dd>`).join('')}</dl><div class="row"><button class="sbtn pri" type="button">닫기</button></div></div>`;
+  const rules = G.lang === 'en' ? rulesEn(s) : E.rulesText(s);
+  box.innerHTML = `<div><h3>${$t('경기 규칙', 'Match rules')}</h3><p>${esc(G.lang === 'en' ? s.cfg.en : s.cfg.ko)} · ${esc(vname())}</p><dl>${rules.map((r) => `<dt>${esc(r.k)}</dt><dd>${esc(r.v)}</dd>`).join('')}</dl><div class="row"><button class="sbtn pri" type="button">${$t('닫기', 'Close')}</button></div></div>`;
   box.addEventListener('click', (e) => { if (e.target === box || e.target.closest('button')) box.remove(); });
   document.body.appendChild(box);
 }
 function settingsModal() {
   const box = document.createElement('div'); box.className = 'modal';
-  const th = LS.get('theme', 'venue'); const gl = document.body.classList.contains('gl');
-  box.innerHTML = `<div><h3>화면 설정</h3><p>이 기기에만 저장돼요.</p>
-<fieldset><legend>화면 색</legend>${(G.theme || LIVE.theme || {}).id && (G.theme || LIVE.theme).id !== 'nouns' ? `<label class="chk"><input type="radio" name="th" value="venue" ${th === 'venue' ? 'checked' : ''}> 거래소 색 (${esc((G.theme || LIVE.theme).label || '')})</label>` : ''}<label class="chk"><input type="radio" name="th" value="light" ${th === 'light' || (th === 'venue' && !((G.theme || LIVE.theme || {}).id && (G.theme || LIVE.theme).id !== 'nouns')) ? 'checked' : ''}> 밝게 (Nouns Korea)</label><label class="chk"><input type="radio" name="th" value="dark" ${th === 'dark' ? 'checked' : ''}> 어둡게</label></fieldset>
-<fieldset><legend>효과</legend><label class="chk"><input type="checkbox" name="vfx" ${vfxOn() ? 'checked' : ''}> 화면 효과 (불꽃·번쩍임·흔들림·꽃가루)</label><label class="chk"><input type="checkbox" name="snd" ${sndOn() ? 'checked' : ''}> 효과음 (카운트다운·시작·청산)</label></fieldset>
-<fieldset><legend>상승·하락 색</legend><label class="chk"><input type="radio" name="cl" value="kr" ${gl ? '' : 'checked'}> 상승 빨강, 하락 파랑 (국내식)</label><label class="chk"><input type="radio" name="cl" value="gl" ${gl ? 'checked' : ''}> 상승 초록, 하락 빨강 (해외식)</label></fieldset>
-<fieldset><legend>칸 크기</legend><p>칸 사이를 끌어서 차트·호가·주문·아래 칸 크기를 바꿀 수 있어요. 막대를 두 번 누르면 그 칸만 처음대로 돌아가요.</p><button class="sbtn" type="button" id="lay-reset">모든 칸 처음 크기로</button></fieldset>
-<div class="row"><button class="sbtn pri" type="button">닫기</button></div></div>`;
+  const th = LS.get('theme', 'auto'); const gl = document.body.classList.contains('gl');
+  box.innerHTML = `<div><h3>${$t('화면 설정', 'Display settings')}</h3><p>${$t('이 기기에만 저장돼요.', 'Saved on this device only.')}</p>
+<fieldset><legend>${$t('언어', 'Language')}</legend><label class="chk"><input type="radio" name="lg" value="ko" ${G.lang === 'ko' ? 'checked' : ''}> 한국어</label><label class="chk"><input type="radio" name="lg" value="en" ${G.lang === 'en' ? 'checked' : ''}> English</label></fieldset>
+<fieldset><legend>${$t('화면 색 · 거래소 스킨', 'Colors · exchange skin')}</legend><label class="chk"><input type="radio" name="th" value="auto" ${th === 'auto' || th === 'venue' ? 'checked' : ''}> ${$t('자동 (운영 설정 · 경기 거래소)', 'Auto (organizer · match venue)')}</label><label class="chk"><input type="radio" name="th" value="light" ${th === 'light' ? 'checked' : ''}> ${$t('밝게 (Nouns Korea)', 'Light (Nouns Korea)')}</label><label class="chk"><input type="radio" name="th" value="dark" ${th === 'dark' ? 'checked' : ''}> ${$t('어둡게', 'Dark')}</label>${skinChips(['auto', 'venue', 'light', 'dark'].includes(th) ? '' : th)}</fieldset>
+<fieldset><legend>${$t('효과', 'Effects')}</legend><label class="chk"><input type="checkbox" name="vfx" ${vfxOn() ? 'checked' : ''}> ${$t('화면 효과 (불꽃·번쩍임·흔들림·꽃가루)', 'Screen effects (flames, flashes, shake, confetti)')}</label><label class="chk"><input type="checkbox" name="snd" ${sndOn() ? 'checked' : ''}> ${$t('효과음 (카운트다운·시작·청산)', 'Sounds (countdown, start, liquidation)')}</label></fieldset>
+<fieldset><legend>${$t('상승·하락 색', 'Up / down colors')}</legend><label class="chk"><input type="radio" name="cl" value="kr" ${gl ? '' : 'checked'}> ${$t('상승 빨강, 하락 파랑 (국내식)', 'Up red, down blue (Korean style)')}</label><label class="chk"><input type="radio" name="cl" value="gl" ${gl ? 'checked' : ''}> ${$t('상승 초록, 하락 빨강 (해외식)', 'Up green, down red (global style)')}</label></fieldset>
+<fieldset><legend>${$t('칸 크기', 'Panel sizes')}</legend><p>${$t('칸 사이를 끌어서 차트·호가·주문·아래 칸 크기를 바꿀 수 있어요. 막대를 두 번 누르면 그 칸만 처음대로 돌아가요.', 'Drag the bars between panels to resize the chart, book, order and bottom panels. Double-click a bar to reset it.')}</p><button class="sbtn" type="button" id="lay-reset">${$t('모든 칸 처음 크기로', 'Reset all panels')}</button></fieldset>
+<div class="row"><button class="sbtn pri" type="button">${$t('닫기', 'Close')}</button></div></div>`;
   box.addEventListener('change', (e) => {
+    if (e.target.name === 'lg') { setLang(e.target.value); box.remove(); settingsModal(); return; }
     if (e.target.name === 'th') { LS.set('theme', e.target.value); applyLook(); }
     if (e.target.name === 'vfx') { LS.set('vfx', e.target.checked); if (!e.target.checked) document.body.classList.remove('final10', 'danger'); }
     if (e.target.name === 'snd') { LS.set('snd', e.target.checked); if (e.target.checked) { audio(); sfx('tick'); } }
@@ -1885,10 +2019,45 @@ function settingsModal() {
     colors(); if (G.view === 'tv') tvLoad(); G.dirty = true; G.bookDirty = true; G.tapeDirty = true;
   });
   box.addEventListener('click', (e) => {
-    if (e.target.id === 'lay-reset') { resetLayout(); toast('화면', '칸 크기를 처음대로 돌렸어요'); }
+    const sk = e.target.closest('[data-skin]'); if (sk) { LS.set('theme', sk.dataset.skin); applyLook(); for (const x of box.querySelectorAll('[data-skin]')) x.setAttribute('aria-pressed', String(x === sk)); for (const x of box.querySelectorAll('input[name=th]')) x.checked = false; return; }
+    if (e.target.id === 'lay-reset') { resetLayout(); toast($t('화면', 'Display'), $t('칸 크기를 처음대로 돌렸어요', 'Panels reset')); }
     if (e.target === box || e.target.closest('button')) box.remove();
   });
   document.body.appendChild(box);
+}
+
+// ---------- 말 바꾸기(한국어·영어) ----------
+// 고정 글자는 data-en(글자)·data-en-aria·data-en-title·data-en-ph로, 그려지는 글자는 $t()로 바꿔요
+function textNodeOf(el) { if (!el.firstElementChild) return null; const ns = Array.from(el.childNodes).filter((x) => x.nodeType === 3 && x.textContent.trim()); return ns[ns.length - 1] || null; }
+function applyLang() {
+  const en = G.lang === 'en';
+  document.documentElement.lang = en ? 'en' : 'ko';
+  for (const el of $$('[data-en]')) {
+    const tn = textNodeOf(el);
+    if (el.dataset.ko == null) el.dataset.ko = (tn ? tn.textContent : el.textContent).trim();
+    const v = en ? el.dataset.en : el.dataset.ko;
+    if (tn) tn.textContent = v; else if (el.textContent !== v) el.textContent = v;
+  }
+  for (const [attr, key, keep] of [['aria-label', 'enAria', 'koAria'], ['title', 'enTitle', 'koTitle'], ['placeholder', 'enPh', 'koPh']]) {
+    for (const el of $$(`[data-${key.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase())}]`)) {
+      if (el.dataset[keep] == null) el.dataset[keep] = el.getAttribute(attr) || '';
+      el.setAttribute(attr, en ? el.dataset[key] : el.dataset[keep]);
+    }
+  }
+  const lb = $('#b-lang'); if (lb) { lb.textContent = en ? '한' : 'EN'; lb.title = en ? '한국어로' : 'English'; lb.setAttribute('aria-label', en ? '한국어로 바꾸기' : 'Switch to English'); }
+  document.title = 'Onchain Clash · ' + $t(((LIVE.seat || '').slice(1)) + '번 좌석', 'Seat ' + ((LIVE.seat || '').slice(1)));
+}
+function setLang(l) {
+  G.lang = l === 'en' ? 'en' : 'ko'; LS.set('lang', G.lang);
+  applyLang();
+  // 그려 둔 칸을 모두 새로
+  for (const id of ['#banner', '#t-body', '#t-act', '#i-box', '#fcard', '#cdown']) { const el = $(id); if (el) { el.dataset.h = ''; el.dataset.k = ''; } }
+  const fc = $('#fcard'); if (fc) fc.remove();
+  if (G.s) { buildCoins(); buildTf(); }
+  const meter = $('#h-meter'); if (meter) meter.dataset.ids = '';
+  G.anns = []; renderAnns();
+  if ($('#cpick')) { closePicker(); }
+  G.dirty = true; G.bookDirty = true; G.tapeDirty = true; CH.lineKey = '';
 }
 
 // ---------- 그리기 ----------
@@ -1923,6 +2092,9 @@ function bind() {
   for (const id of ['#b-asks', '#b-bids']) $(id).addEventListener('click', (e) => { const r = e.target.closest('[data-px]'); if (r) setLimit(+r.dataset.px); });
   $('.otabs').addEventListener('click', (e) => { const b = e.target.closest('[data-o]'); if (b) setOtype(b.dataset.o); });
   $('#o-levb').addEventListener('click', (e) => levPop(e.currentTarget));
+  $('#h-vb').addEventListener('click', (e) => skinPop(e.currentTarget));
+  $('#b-skin').addEventListener('click', (e) => skinPop(e.currentTarget));
+  $('#b-lang').addEventListener('click', () => { setLang(G.lang === 'en' ? 'ko' : 'en'); toast(G.lang === 'en' ? 'English' : '한국어', ''); });
   $('#o-px').addEventListener('input', (e) => { G.lpx = e.target.value.replace(/[^0-9.]/g, ''); G.dirty = true; });
   $('#o-bbo').addEventListener('click', () => { const b = G.books[G.coin]; if (b && b.bids && b.bids[0]) setLimit(b.bids[0][0]); });
   $('#o-sz').addEventListener('input', (e) => { G.sz = e.target.value.replace(/[^0-9.]/g, ''); G.dirty = true; G.bookDirty = true; });
@@ -1943,21 +2115,21 @@ function bind() {
   $('#t-tabs').addEventListener('click', (e) => {
     const b = e.target.closest('[data-t]'); if (b) { G.tab = b.dataset.t; G.dirty = true; return; }
     if (e.target.closest('[data-closeall]')) { for (const c of Object.keys(me().pos)) send({ type: 'close', coin: c }); }
-    if (e.target.closest('[data-cancelall]')) send({ type: 'cancel', oid: 'all' }, '대기 주문을 모두 취소했어요');
+    if (e.target.closest('[data-cancelall]')) send({ type: 'cancel', oid: 'all' }, $t('대기 주문을 모두 취소했어요', 'All open orders cancelled'));
   });
   $('#t-body').addEventListener('click', (e) => {
     const tr = e.target.closest('tr[data-coin],.pcard[data-coin]'); const c = tr && tr.dataset.coin;
     const cl = e.target.closest('[data-cl]');
     if (cl && c) { const f = +cl.dataset.cl; send(f >= 1 ? { type: 'close', coin: c } : { type: 'close', coin: c, frac: f }); return; }
-    if (e.target.closest('[data-lcl]') && c) { const v = +tr.querySelector('[data-lpx]').value.replace(/,/g, ''); if (!(v > 0)) { toast('지정가를 넣어 주세요', '', 'warn'); return; } send({ type: 'limit', coin: c, reduce: true, px: v }, '지정가 청산 주문을 걸었어요').then(() => { tr.querySelector('[data-lpx]').value = ''; }); return; }
-    if (e.target.closest('[data-tpsl]') && c) { const tp = +tr.querySelector('[data-tp]').value.replace(/,/g, ''); const sl = +tr.querySelector('[data-sl]').value.replace(/,/g, ''); send({ type: 'tpsl', coin: c, tp: tp > 0 ? tp : 0, sl: sl > 0 ? sl : 0 }, '익절·손절을 저장했어요').then(() => { document.activeElement.blur(); G.dirty = true; }); return; }
-    const cx = e.target.closest('[data-cancel]'); if (cx) send({ type: 'cancel', oid: +cx.dataset.cancel }, '주문을 취소했어요');
+    if (e.target.closest('[data-lcl]') && c) { const v = +tr.querySelector('[data-lpx]').value.replace(/,/g, ''); if (!(v > 0)) { toast($t('지정가를 넣어 주세요', 'Enter a limit price'), '', 'warn'); return; } send({ type: 'limit', coin: c, reduce: true, px: v }, $t('지정가 청산 주문을 걸었어요', 'Limit close placed')).then(() => { tr.querySelector('[data-lpx]').value = ''; }); return; }
+    if (e.target.closest('[data-tpsl]') && c) { const tp = +tr.querySelector('[data-tp]').value.replace(/,/g, ''); const sl = +tr.querySelector('[data-sl]').value.replace(/,/g, ''); send({ type: 'tpsl', coin: c, tp: tp > 0 ? tp : 0, sl: sl > 0 ? sl : 0 }, $t('익절·손절을 저장했어요', 'TP/SL saved')).then(() => { document.activeElement.blur(); G.dirty = true; }); return; }
+    const cx = e.target.closest('[data-cancel]'); if (cx) send({ type: 'cancel', oid: +cx.dataset.cancel }, $t('주문을 취소했어요', 'Order cancelled'));
     if (tr && !e.target.closest('button,input')) pickCoin(c);
   });
   $('#b-rules').addEventListener('click', rulesModal);
   $('#b-set').addEventListener('click', settingsModal);
   $('#mnav').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (!b) return; document.body.dataset.m = b.dataset.m; $$('#mnav button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); if (b.dataset.m === 'chart' && CH.lib) setTimeout(() => CH.chart.timeScale().scrollToRealTime(), 50); G.dirty = true; G.bookDirty = true; G.tapeDirty = true; });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { const m = $('.modal:not(#login)'); if (m) m.remove(); const lp = $('#levpop'); if (lp) lp.remove(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { const m = $('.modal:not(#login)'); if (m) m.remove(); const lp = $('#levpop'); if (lp) lp.remove(); const sp = $('#skpop'); if (sp) { sp.remove(); const a = window.innerWidth > 1100 ? $('#h-vb') : $('#b-skin'); if (a) a.focus(); } } });
 }
 
 window.matchMedia('(max-width: 860px)').addEventListener('change', () => { const b = $('#t-body'); if (b) b.dataset.h = ''; G.dirty = true; G.bookDirty = true; });
@@ -2019,7 +2191,7 @@ async function boot() {
   initGutters();
   applyLook();
   if (LS.get('conv', 'kr') === 'gl') document.body.classList.add('gl');
-  document.title = 'Onchain Clash · ' + ((LIVE.seat || '').slice(1)) + '번 좌석';
+  applyLang();
   // 입장 링크(#c=코드)로 들어오면 코드를 기억하고 주소창에서는 지운다
   const hm = /(?:^#|[#&])c=([A-Za-z0-9]{4,32})/.exec(location.hash);
   if (hm) { sessionStorage.setItem('clash-code-player' + (LIVE.seat || ''), hm[1]); history.replaceState(null, '', location.pathname + location.search); }

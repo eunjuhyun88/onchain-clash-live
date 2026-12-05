@@ -16,7 +16,8 @@
       "feeRate": 0.0002,
       "memo": "feeRate는 데모 값. 경기 전에 Aster 실제 테이커 요율로 맞출 것",
       "makerRate": 0.0001,
-      "theme": "aster"
+      "theme": "aster",
+      "labelEn": "Aster"
     },
     "asterTestnet": {
       "label": "Aster 테스트넷",
@@ -35,7 +36,8 @@
       "feeRate": 0.0002,
       "makerRate": 0.0001,
       "memo": "테스트넷 시세·호가. 체결 방식이 testnet인 경기는 이 시세로 평가·청산해요. 종목이 없으면 경기 설정에서 그 코인을 빼 주세요",
-      "theme": "aster"
+      "theme": "aster",
+      "labelEn": "Aster testnet"
     },
     "variational": {
       "label": "Variational",
@@ -50,7 +52,8 @@
       },
       "feeRate": 0,
       "memo": "수수료 없음(스프레드로만 비용). 종목 이름은 node server.js --venue variational --list 로 확인",
-      "theme": "variational"
+      "theme": "variational",
+      "labelEn": "Variational"
     },
     "hyperliquid": {
       "label": "Hyperliquid",
@@ -82,7 +85,8 @@
       "feeRate": 0.00045,
       "makerRate": 0.00015,
       "memo": "코인은 12/5 Hyperliquid 24시간 거래대금 상위 20개(모두 Binance 무기한에도 있음). 수수료는 Hyperliquid 기본 단계(테이커 0.045%, 메이커 0.015%)",
-      "theme": "hyperliquid"
+      "theme": "hyperliquid",
+      "labelEn": "Hyperliquid"
     },
     "sim": {
       "label": "연습용 가짜 시세",
@@ -95,7 +99,8 @@
         "ASTER": "ASTER"
       },
       "feeRate": 0.0002,
-      "theme": "nouns"
+      "theme": "nouns",
+      "labelEn": "Practice feed"
     },
     "hyperliquidTestnet": {
       "label": "Hyperliquid 테스트넷",
@@ -121,7 +126,8 @@
       "feeRate": 0.00045,
       "makerRate": 0.00015,
       "memo": "메인넷 상위 20개 가운데 12/5 테스트넷에 있는 14개(ZEC·XRP·ENA·UNI·STRK·LINK는 테스트넷에 없음)",
-      "theme": "hyperliquid"
+      "theme": "hyperliquid",
+      "labelEn": "Hyperliquid testnet"
     },
     "sim20": {
       "label": "연습용 가짜 시세 (20개)",
@@ -174,7 +180,8 @@
       "feeRate": 0.00045,
       "makerRate": 0.00015,
       "memo": "Hyperliquid 20개 코인을 12/5 가격에서 출발시키는 연습용 가짜 시세",
-      "theme": "nouns"
+      "theme": "nouns",
+      "labelEn": "Practice feed (20 coins)"
     }
   },
   "match": {
@@ -398,5 +405,7 @@
       "ZRO": "BINANCE:ZROUSDT.P"
     }
   },
-  "themeMemo": "venues.X.theme: 선수 화면 색(nouns·hyperliquid·aster·variational). 색을 정확히 맞추려면 venues.X.themeVars에 {\"--vacc\":\"#97fce4\"}처럼 CSS 변수를 넣어요(로고는 쓰지 않고 색만)."
+  "themeMemo": "venues.X.theme: 선수 화면 색(nouns·hyperliquid·aster·variational). 색을 정확히 맞추려면 venues.X.themeVars에 {\"--vacc\":\"#97fce4\"}처럼 CSS 변수를 넣어요(로고는 쓰지 않고 색만).",
+  "skinsMemo": "skins: 선수 화면 스킨 목록에 덧붙이거나 고쳐요. 예: {\"aster\":{\"logo\":\"/logos/aster.svg\"},\"koto\":{\"name\":\"Koto\",\"bg\":\"#101010\",\"fg\":\"#ff3d7f\"},\"bullet\":{\"hide\":true}}. 로고 파일은 public/logos에. 기본 스킨: nouns·hyperliquid·aster·variational·bullet·gmgn·risex.",
+  "skins": {}
 }

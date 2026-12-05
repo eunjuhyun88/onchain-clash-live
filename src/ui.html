@@ -408,6 +408,17 @@ code.lnk{font-size:12px;word-break:break-all}
 .fl-at{display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}
 .fl-at input{height:36px}
 .card h3 small{font-weight:600;color:var(--mut);font-size:13px;margin-left:6px}
+.skn{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 8px}
+.skn button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:118px;min-height:56px;padding:8px 12px;border-radius:10px;border:2px solid transparent;background:var(--sk-bg,var(--bg));color:var(--sk-fg,var(--ink));text-align:left;cursor:pointer}
+.skn button b{font:900 18px/1 var(--fd);letter-spacing:.01em}
+.skn button img{height:20px;max-width:120px;object-fit:contain}
+.skn button small{font-size:11px;opacity:.78}
+.skn button[data-skn=auto]{border:2px dashed var(--line);background:var(--pan);color:var(--ink)}
+.skn button[aria-pressed=true]{border:2px solid var(--sk-fg,var(--ink));box-shadow:0 0 0 3px var(--yel,#ffc110)}
+.skn button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.s-on{display:inline-flex;align-items:center;gap:6px;padding:4px 12px 5px;border-radius:999px;background:var(--sk-bg);color:var(--sk-fg);font:900 22px/1 var(--fd);letter-spacing:.01em;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--sk-fg) 40%,transparent)}
+.s-on small{font:700 14px/1 var(--ft);opacity:.8;letter-spacing:0}
+.s-on img{height:22px;max-width:160px;object-fit:contain}
 .vn-reg{display:grid;grid-template-columns:110px minmax(0,2fr) minmax(0,1.4fr) minmax(0,1.4fr) auto;gap:8px;align-items:center;margin:12px 0}
 .vn-reg input,.vn-reg select{min-width:0}
 .vn-ok{color:light-dark(#0f8a52,#2fd27c);font-weight:700}.vn-bad{color:var(--warn);font-weight:700}
@@ -654,6 +665,9 @@ const left = (ms) => mmss(Math.ceil(Math.max(0, ms) / 1000) * 1000);
 const flowLeftU = () => { const f = G.flow, s = G.s; if (!LIVE || !f || !f.startAt || !s || (s.status !== 'setup' && s.status !== 'break') || (G.round && f.mid !== G.round)) return null; return f.startAt - (Date.now() + (G.skew || 0)); };
 const hhmmU = (t) => new Date(t - (G.skew || 0)).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 const setFlowU = (f) => { G.flow = f; G.skew = f.now - Date.now(); };
+// 선수 화면 스킨(서버가 config.json skins를 합쳐서 준 목록). 방송판은 운영자가 고른 스킨만 'on 거래소'로 보여 준다
+const skinsU = () => (LIVE && Array.isArray(LIVE.skins) ? LIVE.skins : []);
+const skinOn = () => { const id = G.skin || (LIVE && LIVE.skin) || 'auto'; return id === 'auto' || id === 'nouns' ? null : skinsU().find((x) => x.id === id) || null; };
 const ago = (ms) => (ms < 60000 ? Math.max(1, Math.round(ms / 1000)) + '초 전' : Math.floor(ms / 60000) + '분 전');
 const sideKo = (sd) => (sd === 'long' ? '롱' : '숏');
 
@@ -1161,7 +1175,8 @@ function renderStage() {
   const flT = fl == null ? '' : lang === 'en' ? (s.status === 'setup' ? 'Starts in' : 'Next round in') : s.status === 'setup' ? '시작까지' : '다음 라운드까지';
   const alive = rows.filter((r) => r.out == null), keepN = c.rounds ? E.roundInfo(s).keep : c.advance;
   const outTag = (r) => (r.out != null ? `<span class="ch bn">${r.out + 1}${lang === 'en' ? 'R out' : 'R 탈락'}</span>` : '');
-  const top = `<div class="s-top"><div class="s-brand">${NOG}<span>Onchain Clash</span></div><div class="s-match">${esc(mlabel(lang))}<small>${esc(subl(lang))}</small></div><div class="s-clk tn">${tnh(clk)}</div><div class="s-ev${(ev && ev.on) || flT ? ' on' : ''}">${esc(ev ? ev.t : flT || STAT[lang][s.status])}</div></div>`;
+  const on = skinOn();
+  const top = `<div class="s-top"><div class="s-brand">${NOG}<span>Onchain Clash</span>${on ? `<span class="s-on" style="--sk-bg:${esc(on.bg)};--sk-fg:${esc(on.fg)}"><small>on</small>${on.logo ? `<img src="${esc(on.logo)}" alt="${esc(on.name)}">` : esc(on.name)}</span>` : ''}</div><div class="s-match">${esc(mlabel(lang))}<small>${esc(subl(lang))}</small></div><div class="s-clk tn">${tnh(clk)}</div><div class="s-ev${(ev && ev.on) || flT ? ' on' : ''}">${esc(ev ? ev.t : flT || STAT[lang][s.status])}</div></div>`;
   const fn = freshNote();
   const alertC = fn ? `<div class="s-alert k-${fn.kind}"><small>${mmss(fn.t)}</small><b>${esc(lang === 'en' ? fn.en : fn.ko)}</b></div>` : '';
   const T = c.teams ? E.teamStandings(s) : null;
@@ -1788,6 +1803,13 @@ function buildAdmin3() {
     h += `<div class="fl-g"><div class="f"><label for="fl-brk">라운드 사이 쉬는 시간</label><select id="fl-brk">${[[0, '자동 안 함 (직접 시작)'], [30, '30초'], [60, '1분'], [90, '1분 30초'], [120, '2분'], [180, '3분'], [300, '5분']].map(([v, t]) => `<option value="${v}"${+F0.breakSec === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div><label class="sw"><input type="checkbox" id="fl-auto"${F0.auto ? ' checked' : ''}>모두 준비되면 10초 뒤 자동 시작</label><button type="button" data-fl="reset">준비 표시 지우기</button></div>
 <p class="hint">예약하면 모든 화면(선수·방송)에 남은 시간이 뜨고, 마지막 10초는 크게 세요. 시작은 서버가 그 시각에 넣으니 이 창을 닫아도 돼요. 쉬는 시간은 라운드가 끝날 때마다 다음 라운드를 자동으로 시작하기까지의 시간이에요(바꾸면 다음 쉬는 시간부터). 선수는 자기 화면에서 '준비 완료'를 눌러요.</p></div>`;
   }
+  if (LIVE) {
+    const sk = skinsU(), cur = G.skin || 'auto';
+    h += `<div class="card wide"><h3>선수 화면 스킨 <small>거래소 이름표를 누르면 모든 선수 화면 색이 바뀌어요</small></h3><div class="skn" role="group" aria-label="선수 화면 스킨">`
+      + `<button type="button" data-skn="auto" aria-pressed="${cur === 'auto'}"><b>자동</b><small>경기 거래소 색 · ${esc((LIVE.theme && LIVE.theme.label) || '시세')}</small></button>`
+      + sk.map((k) => `<button type="button" data-skn="${esc(k.id)}" aria-pressed="${cur === k.id}" style="--sk-bg:${esc(k.bg)};--sk-fg:${esc(k.fg)}">${k.logo ? `<img src="${esc(k.logo)}" alt="${esc(k.name)}">` : `<b>${esc(k.name)}</b>`}<small>${k.id === 'nouns' ? '기본 · 밝게' : k.dark === false ? '밝은 화면' : '어두운 화면'}</small></button>`).join('')
+      + `</div><p class="hint">선수가 자기 화면 위쪽 이름표에서 다른 스킨을 고르면 그 선수 화면은 그게 먼저예요. 자동과 Nouns가 아닌 스킨을 고르면 방송판 제목 옆에 'on 거래소'가 붙어요. 색은 각 회사 제안서의 색이고, 스폰서가 준 로고·색은 config.json의 skins에 넣으면 바로 바뀌어요(목록에서 빼려면 hide).</p></div>`;
+  }
   h += `<div class="card wide"><h3>아이템 발동 <small>경기 중에만</small></h3>
 <div class="it3"><b>핫마켓</b><select id="ih-c" aria-label="핫마켓 코인">${opt(co, I['ih-c'] || co[0])}</select><select id="ih-m" aria-label="핫마켓 배수">${opt([2, 3, 5], I['ih-m'] || 3, (v) => '손익 ×' + v)}</select><select id="ih-s" aria-label="핫마켓 시간">${opt([30, 60, 120, 180], I['ih-s'] || 60, secL)}</select><button type="button" data-i3="hot">발동</button><p class="hint" id="ih-st"></p></div>
 <div class="it3"><b>고배율 타임</b><select id="il-c" aria-label="고배율 코인">${opt(co, I['il-c'] || co[0])}</select><select id="il-l" aria-label="고배율 배수">${opt([200, 300, 500, 1000], I['il-l'] || 500, (v) => '최대 ' + v + '배')}</select><select id="il-s" aria-label="고배율 시간">${opt([30, 60, 120], I['il-s'] || 60, secL)}</select><button type="button" data-i3="lev">발동</button><p class="hint" id="il-st"></p></div>
@@ -1839,6 +1861,7 @@ function renderAdmin3() {
   const key = [G.round, s.status, s.round, G.flow ? G.flow.breakSec + ':' + G.flow.auto : '', pl.map((p) => p.id + p.name + (p.out == null ? 1 : 0)).join(','), CO().join(','), (G.presets || []).map((x) => x.name).join(','), G.seatCodes ? Object.values(G.seatCodes).join('') : '', JSON.stringify(G.seatShow || {}), (G.coinsAll || []).join(',')].join('|');
   if (G.keys.a3 !== key || !$('#ih-st')) { buildAdmin3(); G.keys.a3 = key; }
   const run = s.status === 'running';
+  for (const b of $$('#ag3 [data-skn]')) { const on = String(b.dataset.skn === (G.skin || 'auto')); if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on); }
   for (const b of $$('#ag3 [data-i3],#ag3 [data-i3t]')) b.disabled = !run;
   const ih = s.x2.state === 'on' ? `진행 중 · ${s.x2.coin} 손익 ×${s.x2.mult} · ${left(s.x2.endT - s.t)} 남음` : s.x2.state === 'done' ? `끝남 · ${s.x2.coin}` : '대기 · 한 번에 하나만 진행돼요';
   const bo = s.boost;
@@ -1865,6 +1888,7 @@ function spEdit(t) {
   return false;
 }
 $('#ag3').addEventListener('input', (e) => { spEdit(e.target); });
+$('#ag3').addEventListener('click', (e) => { const b = e.target.closest('[data-skn]'); if (!b) return; const id = b.dataset.skn; const k = skinsU().find((x) => x.id === id); act({ type: 'skin', kind: id }, id === 'auto' ? '선수 화면을 경기 거래소 색으로 돌렸어요' : `선수 화면을 ${k ? k.name : id} 스킨으로 바꿨어요`); });
 $('#ag3').addEventListener('change', (e) => { const t = e.target; if (t.id === 'fl-brk') { act({ type: 'flow', kind: 'brk', sec: +t.value }, +t.value ? '라운드 사이 쉬는 시간을 바꿨어요' : '라운드 사이 자동 시작을 껐어요'); return; } if (t.id === 'fl-auto') { act({ type: 'flow', kind: 'auto', on: t.checked }, t.checked ? '모두 준비되면 자동으로 시작해요' : '준비 자동 시작을 껐어요'); return; } if (spEdit(t)) return; if (t.id && /^i[hlb]-/.test(t.id)) G.i3[t.id] = t.value; });
 $('#ag3').addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -2028,8 +2052,9 @@ function startLive() {
   const hm = /(?:^#|[#&])c=([A-Za-z0-9]{4,32})/.exec(location.hash);
   if (hm && (LIVE.role === 'player' || LIVE.role === 'admin')) { sessionStorage.setItem('clash-code-' + LIVE.role + (LIVE.seat || ''), hm[1]); history.replaceState(null, '', location.pathname + location.search); }
   const es = new EventSource('/api/stream' + (LIVE.role === 'player' && LIVE.seat ? '?seat=' + LIVE.seat : ''));
-  es.addEventListener('hello', (m) => { const d = JSON.parse(m.data); loadLive(d); if (d.flow) setFlowU(d.flow); G.keys = {}; route(); });
+  es.addEventListener('hello', (m) => { const d = JSON.parse(m.data); loadLive(d); if (d.flow) setFlowU(d.flow); if (d.skin) G.skin = d.skin; G.keys = {}; route(); });
   es.addEventListener('flow', (m) => setFlowU(JSON.parse(m.data)));
+  es.addEventListener('skin', (m) => { G.skin = JSON.parse(m.data).id; G.keys = {}; route(); });
   es.addEventListener('evs', (m) => { if (G.s) for (const ev of JSON.parse(m.data)) applyLive(ev); });
   es.addEventListener('book', (m) => { G.books = JSON.parse(m.data); G.lastBook = Date.now(); });
   es.addEventListener('presence', (m) => { G.pres = JSON.parse(m.data); });

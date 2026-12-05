@@ -183,9 +183,9 @@ function matchOpts(type, capital) {
   const prices = {};
   for (const c of coins) { const m = feed.mark(c); if (m > 0) prices[c] = m; }
   const fee = vv.feeRate != null ? vv.feeRate : 0.0002;
-  const o = { type, players, prices, coins, startCapital: capital || CFG.match.capital || 100000, feeRate: fee, makerRate: vv.makerRate != null ? vv.makerRate : fee / 2, x2Coin: CFG.match.x2Coin, x500Coin: CFG.match.x500Coin, venue: vv.label, feedId: fid, ft0: Date.now() };
+  const o = { type, players, prices, coins, startCapital: capital || CFG.match.capital || 100000, feeRate: fee, makerRate: vv.makerRate != null ? vv.makerRate : fee / 2, x2Coin: CFG.match.x2Coin, x500Coin: CFG.match.x500Coin, venue: vv.label, venueEn: vv.labelEn || vv.label, feedId: fid, ft0: Date.now() };
   if (sv) {
-    Object.assign(o, sv.opts, { players, prices, feeRate: o.feeRate, makerRate: o.makerRate, venue: o.venue, feedId: fid, ft0: o.ft0 });
+    Object.assign(o, sv.opts, { players, prices, feeRate: o.feeRate, makerRate: o.makerRate, venue: o.venue, venueEn: o.venueEn, feedId: fid, ft0: o.ft0 });
     o.coins = sv.opts.coins.filter((c) => coins.includes(c));
     o.exec = tn ? 'testnet' : 'paper';
     o.execVenue = tn ? exec.label : null;
@@ -449,7 +449,7 @@ function sendPicked(event, o) {
 }
 function flush() { if (!pending.length) return; const evs = pending; pending = []; for (const c of clients) sse(c, 'evs', evs); }
 function hello(res) {
-  const d = { id: M.id, opts: M.opts, log: M.s.log, venue: M.opts.venue || V.label, exec: M.exec ? { label: exec ? exec.label : 'Aster 테스트넷', scale: exec ? exec.scale : 1 } : null, server: E.VERSION, flow: flowPub(), theme: themeOf(M.feedId) };
+  const d = { id: M.id, opts: M.opts, log: M.s.log, venue: M.opts.venue || V.label, exec: M.exec ? { label: exec ? exec.label : 'Aster 테스트넷', scale: exec ? exec.scale : 1 } : null, server: E.VERSION, flow: flowPub(), theme: themeOf(M.feedId), skin: SKIN.id };
   if (res) sse(res, 'hello', d); else for (const c of clients) sse(c, 'hello', d);
 }
 const coinsNow = () => (M ? M.s.cfg.coins : COINS);
@@ -507,11 +507,12 @@ const bucket = {};
 function tooFast(key) { const t = Date.now(); const b = (bucket[key] = (bucket[key] || []).filter((x) => t - x < 1000)); b.push(t); return b.length > 8; }
 
 async function act(body, ip) {
-  if (!M) return { ok: false, reason: 'status' };
   const w = who(body.code, body.seat, ip);
   if (!w) return { ok: false, reason: 'code' };
   if (w.role === 'locked') return { ok: false, reason: 'locked' };
   const ev = clean(body.ev || {});
+  if (ev.type === 'skin') { if (tooFast(w.pid || 'admin')) return { ok: false, reason: 'slow' }; return skinEv(w, ev); }
+  if (!M) return { ok: false, reason: 'status' };
   if (ev.type === 'ready' || ev.type === 'flow') { if (tooFast(w.pid || 'admin')) return { ok: false, reason: 'slow' }; return flowEv(w, ev); }
   if (w.role === 'player') { if (!PLAYER_EV.has(ev.type)) return { ok: false, reason: 'role' }; ev.pid = w.pid; if (M.bots && M.bots.b[w.pid]) M.bots.b[w.pid].human = true; }
   else if (!ADMIN_EV.has(ev.type)) return { ok: false, reason: 'role' };
@@ -633,6 +634,57 @@ function flowEv(w, ev) {
   return { ok: true };
 }
 
+// ---------- 선수 화면 스킨(거래소 이름표) ----------
+// 이름표를 누르면 선수 화면이 그 거래소 느낌의 색으로 바뀐다. 진짜 로고는 넣지 않고 이름과 색만 쓴다.
+// 색은 각 회사에 보낸 제안서의 색을 따랐다. 스폰서가 준 로고 파일과 색은 config.json의 skins가 먼저다.
+// 운영자가 고른 스킨이 모든 선수 화면의 기본값('auto'면 경기 거래소 색). 선수는 자기 화면에서 따로 바꿀 수 있다
+const SKIN_BASE = [
+  { id: 'nouns', name: 'Nouns Korea', bg: '#ffc110', fg: '#141414', dark: false },
+  { id: 'hyperliquid', name: 'Hyperliquid', bg: '#061a1f', fg: '#97fce4', dark: true },
+  { id: 'aster', name: 'Aster', bg: '#0d0b09', fg: '#ff9f43', dark: true },
+  { id: 'variational', name: 'Variational', bg: '#0e1016', fg: '#6fc3ff', dark: true },
+  { id: 'bullet', name: 'Bullet', bg: '#10191e', fg: '#ff5a4f', dark: true },
+  { id: 'gmgn', name: 'GMGN', bg: '#0c0e0d', fg: '#3fd68f', dark: true },
+  { id: 'risex', name: 'RISEx', bg: '#e4eef9', fg: '#1d5fae', dark: false }
+];
+const LOGO_DIR = path.resolve(typeof ARGS.logos === 'string' ? ARGS.logos : path.join(__dirname, 'public', 'logos')); // --logos 폴더로 바꿀 수 있어요
+const LOGO_RE = /^\/logos\/([a-z0-9][a-z0-9._-]{0,60})\.(png|svg|webp|jpe?g)$/i;
+const LOGO_TYPES = { png: 'image/png', svg: 'image/svg+xml', webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg' };
+const HEXC = /^#[0-9a-fA-F]{3,8}$/;
+const cssVars = (o) => { const vars = {}; for (const [k, x] of Object.entries(o && typeof o === 'object' ? o : {})) if (/^--[a-z0-9-]{1,24}$/.test(k) && /^[#a-zA-Z0-9(),.% -]{1,40}$/.test(String(x))) vars[k] = String(x); return vars; };
+function skinsAll() {
+  const X = CFG.skins && typeof CFG.skins === 'object' ? CFG.skins : {};
+  const out = SKIN_BASE.map((k) => Object.assign({}, k));
+  for (const [id, v] of Object.entries(X)) {
+    if (!/^[a-z0-9]{1,20}$/.test(id) || !v || typeof v !== 'object') continue;
+    let k = out.find((x) => x.id === id);
+    if (!k) { k = { id, name: id, bg: '#141414', fg: '#ffffff', dark: true, custom: true }; out.push(k); }
+    if (typeof v.name === 'string' && v.name.trim()) k.name = v.name.trim().slice(0, 30);
+    if (HEXC.test(v.bg || '')) k.bg = v.bg;
+    if (HEXC.test(v.fg || '')) k.fg = v.fg;
+    if (typeof v.dark === 'boolean') k.dark = v.dark;
+    const lm = typeof v.logo === 'string' ? LOGO_RE.exec(v.logo) : null;
+    if (lm && fs.existsSync(path.join(LOGO_DIR, lm[1] + '.' + lm[2]))) k.logo = v.logo;
+    const vars = cssVars(v.vars); if (Object.keys(vars).length) k.vars = vars;
+    if (v.hide === true) k.hide = true;
+  }
+  return out.filter((k) => !k.hide);
+}
+const SKIN_FILE = path.join(DATA, 'skin.json');
+const SKIN = { id: 'auto' };
+const skinOk = (id) => id === 'auto' || skinsAll().some((k) => k.id === id);
+try { const f = JSON.parse(fs.readFileSync(SKIN_FILE, 'utf8')); if (skinOk(f.id)) SKIN.id = f.id; } catch (e) {}
+function skinEv(w, ev) {
+  if (w.role !== 'admin') return { ok: false, reason: 'role' };
+  const id = String(ev.kind || '');
+  if (!skinOk(id)) return { ok: false, reason: 'skin' };
+  SKIN.id = id;
+  try { fs.writeFileSync(SKIN_FILE, JSON.stringify({ id })); } catch (e) {}
+  for (const c of clients) sse(c, 'skin', { id });
+  log(`[화면] 선수 화면 스킨 · ${id === 'auto' ? '자동(경기 거래소 색)' : id}`);
+  return { ok: true };
+}
+
 // ---------- 페이지 ----------
 const APP = fs.readFileSync(path.join(__dirname, 'public', 'app.html'), 'utf8');
 const TERM_FILE = path.join(__dirname, 'public', 'terminal.html');
@@ -699,7 +751,7 @@ async function serverCheck() {
 }
 const ALL = ['admin', 'player', 'broadcast-ko', 'broadcast-en', 'referee', 'rules'];
 function inject(html, live) {
-  const tag = `<script>window.CLASH_LIVE=${JSON.stringify(Object.assign({ venue: M ? M.opts.venue : V.label, bots: !!ARGS.bots, theme: themeOf(M ? M.feedId : VENUE_ID) }, live)).replace(/</g, '\\u003c')}</script>`;
+  const tag = `<script>window.CLASH_LIVE=${JSON.stringify(Object.assign({ venue: M ? M.opts.venue : V.label, bots: !!ARGS.bots, theme: themeOf(M ? M.feedId : VENUE_ID), skins: skinsAll(), skin: SKIN.id }, live)).replace(/</g, '\\u003c')}</script>`;
   const i = html.indexOf('<script>');
   return html.slice(0, i) + tag + html.slice(i);
 }
@@ -769,6 +821,14 @@ const server = http.createServer(async (req, res) => {
     const fp = m2 ? path.join(FONT_DIR, m2[1] + '.' + m2[2]) : null;
     if (!fp || !fp.startsWith(FONT_DIR + path.sep) || !fs.existsSync(fp)) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'content-type': FONT_TYPES[m2[2].toLowerCase()], 'cache-control': m2[2] === 'woff2' ? 'public, max-age=604800' : 'no-cache', 'access-control-allow-origin': '*' });
+    return fs.createReadStream(fp).pipe(res);
+  }
+  if (p.startsWith('/logos/')) {
+    // 스폰서가 준 로고 파일(public/logos). 그림으로만 쓰고, SVG 안의 스크립트는 돌지 않게 막는다
+    const lm = LOGO_RE.exec(p);
+    const fp = lm ? path.join(LOGO_DIR, lm[1] + '.' + lm[2]) : null;
+    if (!fp || !fp.startsWith(LOGO_DIR + path.sep) || !fs.existsSync(fp)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'content-type': LOGO_TYPES[lm[2].toLowerCase()], 'cache-control': 'public, max-age=3600', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-content-type-options': 'nosniff' });
     return fs.createReadStream(fp).pipe(res);
   }
   if (p === '/') return html(index(req));
