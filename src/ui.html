@@ -166,6 +166,14 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .s-feed time{font:500 17px var(--ft);font-variant-numeric:tabular-nums;color:var(--s-mut);margin-right:10px}
 .s-tm{display:grid;grid-template-columns:26px minmax(0,1fr) auto 96px;gap:10px;align-items:baseline;font-size:22px;line-height:1.55}
 .s-foot,.s-demo{position:absolute;bottom:16px;font-size:18px;color:var(--s-mut)}
+/* 방송 아래 알림: 규칙이 바뀌는 일을 7초 동안 크게(핫마켓·고배율·막판·밴·취소권·시간 추가·라운드 시작) */
+.s-lt{position:absolute;left:50%;transform:translateX(-50%);bottom:58px;z-index:5;display:flex;align-items:center;gap:22px;padding:14px 30px 14px 14px;border-radius:20px;background:var(--s-panel);color:var(--s-ink);border:4px solid #141414;box-shadow:0 24px 64px rgba(0,0,0,.28);white-space:nowrap;max-width:1840px}
+.s-lt .lt-k{padding:12px 18px;border-radius:12px;background:var(--s-yel);color:#141414;font:400 34px/1 var(--fk)}
+.s-lt.k-lev .lt-k{background:#141414;color:#fff;box-shadow:inset 0 0 0 3px var(--s-yel)}
+.s-lt.k-ban .lt-k{background:var(--s-red);color:#fff}
+.s-lt.k-info .lt-k{background:var(--s-panel2);color:var(--s-ink)}
+.s-lt b{font:400 52px/1.05 var(--fk)}
+.s-lt .lt-s{font-size:26px;color:var(--s-mut)}
 .s-foot{left:36px}
 .s-demo{right:36px}
 .s-duel{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto minmax(0,1fr);gap:16px}
@@ -843,6 +851,31 @@ function evInfo(lang) {
   return null;
 }
 
+// 방송 아래 알림
+const LT = new Set(['x2', 'x2end', 'boost', 'boostend', 'x500', 'aban', 'ban', 'undo', 'time', 'rstart']);
+function ltNote() {
+  const now = performance.now(), ns = G.s.notes;
+  for (let i = ns.length - 1; i >= 0; i--) { const n = ns[i]; if (!LT.has(n.kind)) continue; const at = G.seen.get(n.n); return at != null && now - at < 7000 ? n : null; }
+  return null;
+}
+function ltHtml(n, lang) {
+  const s = G.s, c = s.cfg, x = n.x || {}, en = lang === 'en';
+  const nm = (id) => (s.players[id] ? (en ? s.players[id].en : s.players[id].name) : '');
+  const sec = (v) => (en ? (v >= 60 && v % 60 === 0 ? v / 60 + ' min' : v + 's') : secL(v));
+  let k = 'hot', tag = '', title = '', sub = '';
+  if (n.kind === 'x2') { const coin = x.coin || s.x2.coin, m = x.mult || s.x2.mult; tag = en ? 'Hot market' : '핫마켓'; title = en ? `${coin} PnL ×${m}` : `${coin} 손익 ×${m}`; sub = en ? `${coin} gains and losses count ${m}×` : `${coin} 포지션 손익이 ${m}배로 계산돼요`; }
+  else if (n.kind === 'x2end') { k = 'info'; tag = en ? 'Hot market over' : '핫마켓 끝'; title = `${s.x2.coin} ×1`; sub = en ? 'PnL back to normal' : '손익이 원래대로 돌아왔어요'; }
+  else if (n.kind === 'boost') { k = 'lev'; tag = en ? 'Leverage window' : '고배율 타임'; title = `${x.coin} ${c.baseLev}× → ${x.lev}×`; sub = en ? `only ${x.coin} · ${sec(x.sec)}` : `${sec(x.sec)} 동안 ${x.coin}만`; }
+  else if (n.kind === 'boostend') { k = 'info'; tag = en ? 'Window closed' : '고배율 끝'; title = `${s.boost ? s.boost.coin : ''} → ${c.baseLev}×`; sub = en ? 'New entries back to the base cap' : '새 진입은 다시 기본 배율까지'; }
+  else if (n.kind === 'x500') { k = 'lev'; tag = en ? 'Final push' : '막판 고배율'; title = `${c.x500.coin} ${c.baseLev}× → ${c.eventLev}×`; sub = en ? `last ${Math.round(c.x500.windowMs / 60000)} min · only ${c.x500.coin}` : `마지막 ${Math.round(c.x500.windowMs / 60000)}분 · ${c.x500.coin}만`; }
+  else if (n.kind === 'aban') { k = 'ban'; tag = en ? 'MC ban' : '운영 밴'; title = `${nm(x.target)} · ${x.coin}`; sub = en ? 'no new entries this round' : '라운드 끝까지 새 진입 금지'; }
+  else if (n.kind === 'ban') { k = 'ban'; tag = en ? 'Coin ban' : '코인 밴'; title = `${nm(n.pid)} → ${nm(x.target)} · ${x.coin}`; sub = en ? 'no new entries this round' : '라운드 끝까지 새 진입 금지'; }
+  else if (n.kind === 'undo') { k = 'info'; tag = en ? 'Trade undo' : '거래 취소권'; title = `${nm(n.pid)} · ${x.coin}`; sub = en ? `last ${x.k === 'open' ? 'entry' : 'exit'} erased` : `마지막 ${x.k === 'open' ? '진입' : '청산'}을 되돌렸어요`; }
+  else if (n.kind === 'time') { k = 'info'; tag = en ? 'Time added' : '시간 추가'; title = '+' + sec(x.sec); sub = en ? 'round clock extended' : '이번 라운드 시간이 늘었어요'; }
+  else if (n.kind === 'rstart') { const i = n.r != null ? n.r : s.round, R = c.rounds[i], P = c.rounds[i - 1]; k = P && P.lev !== R.lev ? 'lev' : 'info'; tag = (en ? R.en : R.ko).split(' · ')[0]; title = P && P.lev !== R.lev ? (en ? `Max leverage ${P.lev}× → ${R.lev}×` : `최대 배율 ${P.lev}× → ${R.lev}×`) : (en ? R.en : R.ko).split(' · ').slice(1).join(' · ') || (en ? R.en : R.ko); sub = en ? `${R.min} min · top ${R.keep} survive` : `${R.min}분 · ${R.keep}명 생존`; }
+  return `<div class="s-lt k-${k}"><span class="lt-k">${esc(tag)}</span><b>${esc(title)}</b><span class="lt-s">${esc(sub)}</span></div>`;
+}
+
 function freshNote() {
   const now = performance.now(), ns = G.s.notes;
   for (const n of ns) if (!G.seen.has(n.n)) G.seen.set(n.n, now);
@@ -1194,7 +1227,7 @@ function renderStage() {
     const a = s.players[it.pid], x = it.x;
     if (it.kind === 'ban' && s.players[x.target]) {
       const tg = s.players[x.target];
-      return `<div class="s-main itm"><div class="it-ban k-ban"><span>${l.banN}</span><b>${esc(nm(a))} → ${esc(nm(tg))} · ${x.coin}</b><small>${l.banT}</small></div><div class="dv-g">${screen(a.id, 560, 250, { badge: l.by, cls: 'a', n: 40, rows: 2 })}${screen(tg.id, 560, 250, { badge: l.target, cls: 'b', coin: x.coin, n: 40, rows: 2, lock: lang === 'en' ? `${x.coin} banned` : `${x.coin} 막힘` })}</div></div>`;
+      return `<div class="s-main itm"><div class="it-ban k-ban"><span>${l.banN}</span><b>${esc(nm(a))} → ${esc(nm(tg))} · ${x.coin}</b><small>${c.rounds ? (lang === 'en' ? 'No new entries until the round ends · close only' : '라운드 끝까지 새 진입 불가 · 닫기만 가능') : l.banT}</small></div><div class="dv-g">${screen(a.id, 560, 250, { badge: l.by, cls: 'a', n: 40, rows: 2 })}${screen(tg.id, 560, 250, { badge: l.target, cls: 'b', coin: x.coin, n: 40, rows: 2, lock: lang === 'en' ? `${x.coin} banned` : `${x.coin} 막힘` })}</div></div>`;
     }
     return `<div class="s-main itm"><div class="it-ban k-undo"><span>${l.undoN}</span><b>${esc(nm(a))} · ${x.coin} ${x.side === 'long' ? l.long : l.short} ${x.lev}× ${x.k === 'open' ? l.openW : l.closeW}</b><small>${l.undoT2}</small></div><div class="it-u">${screen(a.id, 728, 250, { badge: l.pov, coin: x.coin, n: 48, rows: 2 })}<div class="s-card it-ba"><h4>${l.before}</h4><b>${usd(x.e0)}</b><h4>${l.after}</h4><b>${usd(x.e1)}</b><span class="n ${tone(x.e1 - x.e0)}">${usdS(x.e1 - x.e0)}</span><p>${l.undoT}</p></div></div></div>`;
   };
@@ -1250,6 +1283,9 @@ function renderStage() {
     ov += `<div class="s-cd"><div><small>${esc(lab)}${n ? (lang === 'en' ? ' starts in' : ' 시작까지') : ''}</small><b class="tn${n ? '' : ' go'}">${n ? tnh(String(n)) : lang === 'en' ? 'GO!' : '시작!'}</b>${nr ? `<span>${lang === 'en' ? `${nr.min} min · top ${nr.keep} survive · up to ${nr.lev}x` : `${nr.min}분 · ${nr.keep}명 생존 · 최대 ${nr.lev}배`}</span>` : ''}</div></div>`;
   }
   const tagR = LIVE ? `${l.live} · ${esc(LIVE.venue || '')}${G.conn ? '' : ' · ⚠'}` : l.demo;
+  let ltn = s.status === 'running' || s.status === 'paused' ? ltNote() : null;
+  if (ltn && scene === 'item' && ['ban', 'undo', 'aban'].includes(ltn.kind)) ltn = null;
+  if (ltn && !ov) ov = ltHtml(ltn, lang);
   $('#stage').innerHTML = `${top}${body}<div class="s-foot">${esc(foot)}</div><div class="s-demo">${tagR}</div>${ov}`;
 }
 
