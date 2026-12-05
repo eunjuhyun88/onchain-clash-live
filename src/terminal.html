@@ -734,7 +734,8 @@ function wsBinance() {
   const sym = ((CHART_CFG.binance && CHART_CFG.binance[G.coin]) || G.coin + 'USDT').toLowerCase();
   const key = CH.key;
   try {
-    const ws = new WebSocket(`wss://fstream.binance.com/ws/${sym}@kline_${IV[G.tf] || '1m'}`);
+    // Binance 선물은 2026년 3월부터 스트림을 경로로 나눠요: 봉(kline)은 /market. 경로 없는 /ws/…는 연결만 되고 봉이 안 와요
+    const ws = new WebSocket(`wss://fstream.binance.com/market/ws/${sym}@kline_${IV[G.tf] || '1m'}`);
     CH.ws = ws;
     ws.onmessage = (m) => { if (CH.key !== key) return; try { const k = JSON.parse(m.data).k; if (k) upBar(Math.floor(k.t / 1000), +k.o, +k.h, +k.l, +k.c, +k.v, true); } catch (e) {} };
   } catch (e) {}

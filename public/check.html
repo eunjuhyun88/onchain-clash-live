@@ -215,7 +215,7 @@ async function run() {
   $('#again').disabled = true;
   await Promise.all([
     server(), fonts(), lwc(rid), tv(rid), sseCheck(),
-    wsCheck('bn', 'Binance 실시간 봉', 'wss://fstream.binance.com/ws/btcusdt@kline_1m', null, (d) => d && d.k, 8000),
+    wsCheck('bn', 'Binance 실시간 봉', 'wss://fstream.binance.com/market/ws/btcusdt@kline_1m', null, (d) => d && d.k, 8000),
     wsCheck('hl', 'Hyperliquid 실시간 봉', 'wss://api.hyperliquid.xyz/ws', (ws) => ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'candle', coin: 'BTC', interval: '1m' } })), (d) => d && d.channel === 'candle', 10000)
   ]);
   if (rid === runId) $('#again').disabled = false;
