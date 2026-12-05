@@ -1003,6 +1003,8 @@ function index(req) {
     + sec('운영·심판', row('/admin', '운영 화면', '<small>관리자 로그인 필요</small>') + row('/referee', '심판석'))
     + sec('방송 (OBS 브라우저 소스 1920×1080)', row('/broadcast/ko?obs=1', '방송 KO', '<small>어두운 판은 주소 끝에 &amp;theme=dark</small>') + row('/broadcast/en?obs=1', '방송 EN', '<small>상승 초록·하락 빨강</small>'))
     + sec('선수 거래 화면', Array.from({ length: 8 }, (_, i) => row('/player/' + (i + 1), (i + 1) + '번 좌석', '<small>좌석 코드 필요</small>')).join(''))
+    // 리그 사이트(참가·리더보드·규칙). 결승 생중계 페이지가 이 서버의 방송 KO/EN 화면을 넣어 보여 줘요
+    + sec('리그 사이트', [['/league', '리더보드', ''], ['/live', '결승 생중계 페이지', '<small>이 서버의 방송 화면을 넣어 보여 줘요</small>']].map(([h, t, n]) => `<li><a href="https://onchain-clash-league.vercel.app${h}">${t}</a> <code>https://onchain-clash-league.vercel.app${h}</code>${n}</li>`).join(''))
     + `</main></html>`;
 }
 
