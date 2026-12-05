@@ -60,6 +60,17 @@ test('모의 체결: 지정가가 닿으면 서버가 체결, 익절이 닿으�
   for (const pg of ['/', '/admin', '/broadcast/ko', '/player/1']) assert.match(await fetch(base + pg).then((r) => r.text()), /\/fonts\/fonts\.css/, pg + ' uses bundled fonts');
   const es = stream(base + '/api/stream');
   await waitFor(() => es.hello[0], 8000, 'hello');
+  // 화면마다 보는 코인만: ?book=ETH로 열면 ETH 호가만, /api/watch로 BTC로 바꾸면 BTC만. 보는 코인 없는 화면은 모든 코인
+  const ew = stream(base + '/api/stream?book=ETH');
+  await waitFor(() => ew.sid && ew.book && ew.book.ETH, 5000, 'watch stream');
+  assert.deepEqual(Object.keys(ew.book), ['ETH']);
+  assert.equal((await post(base, '/api/watch', { sid: 'nope', coin: 'BTC' })).reason, 'sid');
+  assert.equal((await post(base, '/api/watch', { sid: ew.sid.sid, coin: 'NOPE' })).reason, 'coin');
+  assert.ok((await post(base, '/api/watch', { sid: ew.sid.sid, coin: 'BTC' })).ok);
+  await sleep(400);
+  assert.deepEqual(Object.keys(ew.book), ['BTC']);
+  await waitFor(() => es.book && Object.keys(es.book).length >= 4, 3000, 'all coins for unwatched screens');
+  ew.close();
   await waitFor(() => es.trades.length && es.mkt && es.book, 5000, 'trades, mkt, book');
   assert.ok(es.mkt.BTC.mark > 0 && es.mkt.BTC.fund && es.mkt.BTC.d24, 'market info');
   assert.ok(es.book.BTC.asks.length >= 10, 'book depth');

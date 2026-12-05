@@ -72,3 +72,24 @@ test('녹화 재생: 녹화한 원본 메시지를 같은 간격으로 다시 �
   assert.equal(f.levels('BTC', 'asks')[0][0], 100014, '마지막 녹화 메시지까지 반영');
   assert.equal(f.info().at, 5);
 });
+
+test('Hyperliquid: 호가(l2Book)·체결·마크·오라클·펀딩(1시간)·24시간을 읽고, 조용한 호가도 연결이 살아 있으면 살아 있는 것으로 본다', () => {
+  const v = { label: 'Hyperliquid', type: 'hyperliquid', symbols: { BTC: 'BTC', kPEPE: 'kPEPE' } };
+  const f = makeFeed(v, {});
+  // 문서의 메시지 모양(WsBook, WsTrade, WsActiveAssetCtx)
+  f.handle({ channel: 'l2Book', data: { coin: 'BTC', time: 1, levels: [[{ px: '44500', sz: '1.2', n: 3 }, { px: '44499', sz: '0.5', n: 1 }], [{ px: '44501', sz: '0.7', n: 2 }, { px: '44502', sz: '2', n: 4 }]] } });
+  assert.deepEqual(f.levels('BTC', 'bids'), [[44500, 1.2], [44499, 0.5]]);
+  assert.deepEqual(f.levels('BTC', 'asks'), [[44501, 0.7], [44502, 2]]);
+  f.handle({ channel: 'trades', data: [{ coin: 'BTC', side: 'B', px: '44501', sz: '0.1', time: 5, hash: '0x', tid: 1 }, { coin: 'BTC', side: 'A', px: '44500', sz: '0.2', time: 6, hash: '0x', tid: 2 }] });
+  const tr = f.trades('BTC');
+  assert.equal(tr.length, 2); assert.equal(tr[0].m, false, 'B: 매수가 체결시킴 → 매수자는 테이커'); assert.equal(tr[1].m, true);
+  f.handle({ channel: 'activeAssetCtx', data: { coin: 'BTC', ctx: { markPx: '44500.5', oraclePx: '44490', funding: '0.0000125', prevDayPx: '44000', midPx: '44500.5', dayNtlVlm: '1000000000', dayBaseVlm: '22500', openInterest: '1' } } });
+  assert.equal(f.mark('BTC'), 44500.5);
+  const mk = f.market('BTC');
+  assert.equal(mk.idx, 44490); near(mk.fund.r, 0.0000125, 1e-12); assert.equal(mk.fund.h, 1);
+  assert.ok(mk.fund.T > Date.now() && mk.fund.T - Date.now() <= 3600e3, '다음 정각');
+  near(mk.d24.pct, (44500.5 / 44000 - 1) * 100, 1e-9); assert.equal(mk.d24.qv, 1e9); assert.equal(mk.d24.vol, 22500);
+  assert.ok(f.age('BTC') < 3000); assert.equal(f.age('kPEPE'), Infinity, '아직 소식 없는 코인');
+  f.handle({ channel: 'pong' });
+  f.handle({ channel: 'l2Book', data: { coin: 'NOPE', levels: [[], []] } });
+});

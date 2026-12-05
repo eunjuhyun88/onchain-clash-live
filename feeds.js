@@ -129,6 +129,105 @@ function binanceFeed(v, opt) {
   });
 }
 
+// ---- Hyperliquid(wss://api.hyperliquid.xyz/ws): 코인마다 호가(l2Book, 20단계)·체결(trades)·마크·오라클·펀딩·24시간(activeAssetCtx)
+// 호가는 바뀔 때만 오므로, 연결이 살아 있고 그 코인 소식이 1분 안에 있었으면 조용한 호가도 살아 있는 것으로 본다.
+// 24시간 고가·저가는 공개 정보 주소(1시간 봉 24개)를 5분마다 읽는다. 펀딩은 1시간마다.
+function hyperliquidFeed(v, opt) {
+  const coins = Object.keys(v.symbols);
+  const F = base(coins);
+  const byName = {};
+  for (const c of coins) byName[v.symbols[c]] = c;
+  const wsUrl = v.ws || 'wss://api.hyperliquid.xyz/ws';
+  const rest = String(v.rest || 'https://api.hyperliquid.xyz').replace(/\/+$/, '');
+  const rec = opt.record ? fs.createWriteStream(opt.record, { flags: 'a' }) : null;
+  const lastRec = {};
+  let ws = null; let back = 1000; let stopped = false; let open = false; let lastMsg = 0; let msgs = 0;
+  const timers = [];
+  const nextHour = (t) => Math.floor(t / 3600e3) * 3600e3 + 3600e3;
+  function handle(m) {
+    if (!m || !m.channel || m.data == null) return;
+    const ch = m.channel; const d = m.data; const t = now();
+    if (ch === 'l2Book') {
+      const c = byName[d.coin]; if (!c || !Array.isArray(d.levels)) return;
+      const b = F.st[c];
+      b.bids = toLevels((d.levels[0] || []).map((x) => [x.px, x.sz]), 'bids', 20);
+      b.asks = toLevels((d.levels[1] || []).map((x) => [x.px, x.sz]), 'asks', 20);
+      b.tBook = t;
+    } else if (ch === 'trades') {
+      for (const x of Array.isArray(d) ? d : []) {
+        const c = byName[x.coin]; if (!c) continue;
+        // side: 'B' 매수 쪽이 체결시킴, 'A' 매도 쪽이 체결시킴 → m(매수자가 메이커) = 'A'
+        F.pushTrade(c, num(x.px), num(x.sz), x.side === 'A', +x.time || t);
+        F.st[c].tTouch = t;
+      }
+    } else if (ch === 'activeAssetCtx') {
+      const c = byName[d.coin]; const x = d.ctx; if (!c || !x) return;
+      const b = F.st[c]; const mk = num(x.markPx);
+      if (mk > 0) { b.mark = mk; b.tMark = t; }
+      const o = num(x.oraclePx); if (o > 0) b.idx = o;
+      if (x.funding != null && isFinite(num(x.funding))) b.fund = { r: num(x.funding), T: nextHour(t), h: 1 };
+      const pd = num(x.prevDayPx); const last = num(x.midPx) || mk;
+      if (pd > 0 && last > 0) b.d24 = Object.assign({}, b.d24, { pct: (last / pd - 1) * 100, chg: last - pd, qv: num(x.dayNtlVlm) || 0, vol: num(x.dayBaseVlm) || (mk > 0 ? (num(x.dayNtlVlm) || 0) / mk : 0), last });
+      b.tTouch = t;
+    } else return;
+    msgs++;
+    if (rec) { const k = ch + (d.coin || ''); if (ch !== 'l2Book' || !lastRec[k] || t - lastRec[k] >= 250) { lastRec[k] = t; rec.write(JSON.stringify({ ts: t, m }) + '\n'); } }
+  }
+  F.age = (c) => {
+    const b = F.st[c]; if (!b || !b.tBook) return Infinity;
+    const a = now() - b.tBook; if (a < 3000) return a;
+    const touched = Math.max(b.tBook, b.tTouch || 0);
+    return open && now() - lastMsg < 2000 && now() - touched < 60000 ? 1000 : a;
+  };
+  function connect() {
+    if (stopped) return;
+    if (typeof WebSocket !== 'function') throw new Error('이 Node에는 WebSocket이 없어요. Node 22 이상으로 실행해 주세요');
+    const w = new WebSocket(wsUrl);
+    ws = w;
+    w.onopen = () => {
+      open = true; back = 1000; lastMsg = now();
+      for (const c of coins) for (const type of ['l2Book', 'trades', 'activeAssetCtx']) w.send(JSON.stringify({ method: 'subscribe', subscription: { type, coin: v.symbols[c] } }));
+      opt.log && opt.log(`[시세] ${v.label} 연결됨 · 코인 ${coins.length}개`);
+    };
+    w.onmessage = (e) => { lastMsg = now(); try { handle(JSON.parse(typeof e.data === 'string' ? e.data : Buffer.from(e.data).toString())); } catch (err) { /* 모르는 메시지 */ } };
+    w.onclose = () => {
+      if (w !== ws) return;
+      open = false;
+      if (stopped) return;
+      opt.log && opt.log(`[시세] ${v.label} 끊김 · ${back / 1000}초 뒤 다시 연결`);
+      setTimeout(connect, back); back = Math.min(back * 2, 10000);
+    };
+    w.onerror = () => {};
+  }
+  async function refresh24() {
+    if (typeof fetch !== 'function') return;
+    for (const c of coins) {
+      if (stopped) return;
+      try {
+        const end = now();
+        const r = await fetch(rest + '/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'candleSnapshot', req: { coin: v.symbols[c], interval: '1h', startTime: end - 24 * 3600e3, endTime: end } }) });
+        const rows = await r.json();
+        if (Array.isArray(rows) && rows.length) {
+          let hi = 0; let lo = Infinity;
+          for (const k of rows) { hi = Math.max(hi, num(k.h)); lo = Math.min(lo, num(k.l)); }
+          if (hi > 0 && lo < Infinity) F.st[c].d24 = Object.assign({}, F.st[c].d24, { hi, lo });
+        }
+      } catch (e) { /* 다음 차례에 */ }
+      await new Promise((res) => setTimeout(res, 150));
+    }
+  }
+  return Object.assign(F, {
+    label: v.label, coins, handle,
+    start() {
+      connect();
+      timers.push(setInterval(() => { try { if (ws && ws.readyState === 1) ws.send('{"method":"ping"}'); } catch (e) { /* 다음 차례에 */ } }, 30000));
+      timers.push(setTimeout(refresh24, 2000), setInterval(refresh24, 5 * 60e3));
+    },
+    stop() { stopped = true; for (const x of timers) { clearInterval(x); clearTimeout(x); } try { ws && ws.close(); } catch (e) { /* 이미 닫힘 */ } if (rec) rec.end(); },
+    info: () => ({ venue: v.label, url: wsUrl, msgs, open })
+  });
+}
+
 // ---- Variational: 공개 통계 주소를 몇 초마다 읽어 크기별 견적을 호가 단계로 바꾼다(IP당 10초에 10번 제한)
 function variationalFeed(v, opt) {
   const coins = Object.keys(v.symbols);
@@ -243,7 +342,7 @@ function simFeed(v, opt) {
 function replayFeed(v, opt) {
   const lines = fs.readFileSync(opt.replay, 'utf8').split('\n').filter(Boolean).map((x) => JSON.parse(x));
   if (!lines.length) throw new Error('녹화 파일이 비어 있어요: ' + opt.replay);
-  const inner = binanceFeed(v, { log: opt.log });
+  const inner = v.type === 'hyperliquid' ? hyperliquidFeed(v, { log: opt.log }) : binanceFeed(v, { log: opt.log });
   let i = 0; let timer = null; let t0 = 0; const r0 = lines[0].ts;
   return Object.assign(inner, {
     start() {
@@ -263,6 +362,7 @@ function makeFeed(v, opt) {
   opt = opt || {};
   if (opt.replay) return replayFeed(v, opt);
   if (v.type === 'binance') return binanceFeed(v, opt);
+  if (v.type === 'hyperliquid') return hyperliquidFeed(v, opt);
   if (v.type === 'variational') return variationalFeed(v, opt);
   if (v.type === 'ccxt') return ccxtFeed(v, opt);
   if (v.type === 'sim') return simFeed(v, opt);

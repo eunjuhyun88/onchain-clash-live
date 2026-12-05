@@ -1698,7 +1698,8 @@ tr.undone td{text-decoration:line-through;color:var(--t-mut)}
   const START = { BTC: 100000, ETH: 3500, SOL: 200, ASTER: 1.2 };
   const VOL = { BTC: 0.00028, ETH: 0.00038, SOL: 0.00055, ASTER: 0.0009 };
   const DEC = { BTC: 1, ETH: 2, SOL: 3, ASTER: 5 };
-  const round = (c, x) => { const f = Math.pow(10, DEC[c] != null ? DEC[c] : 4); return Math.round(x * f) / f; };
+  // 표에 없는 코인은 유효 숫자 5자리(Hyperliquid와 같은 방식)
+  const round = (c, x) => { const d = DEC[c] != null ? DEC[c] : Math.max(0, Math.min(8, 4 - Math.floor(Math.log10(Math.abs(x) || 1)))); const f = Math.pow(10, d); return Math.round(x * f) / f; };
 
   // 가짜 호가: 호가 단위, 스프레드(bp), 단계 간격(bp), 단계당 평균 금액($), 수량 소수 자리
   const TICK = { BTC: 0.1, ETH: 0.01, SOL: 0.001, ASTER: 0.00001 };
@@ -1870,6 +1871,18 @@ tr.undone td{text-decoration:line-through;color:var(--t-mut)}
 {
 const E = window.ClashEngine, S = window.ClashSim, COINS = E.COINS, LIVE = window.CLASH_LIVE || null;
 const CO = () => G.s.cfg.coins;
+// 방송판에 보일 코인: 코인이 많으면 지금 경기에서 중요한 것만(핫마켓·고배율 코인, 열린 포지션이 큰 순, BTC·ETH). must는 꼭 넣을 코인
+function stageCoins(max, must) {
+  const all = CO(); if (all.length <= max) return all;
+  const s = G.s; const w = {};
+  for (const id in s.players) { const p = s.players[id]; for (const k in p.pos) w[k] = (w[k] || 0) + p.pos[k].qty * (s.prices[k] || 0); }
+  const pri = [].concat(must || []);
+  if (s.x2 && s.x2.state === 'on') pri.push(s.x2.coin);
+  if (s.x500on) pri.push(s.cfg.x500.coin);
+  const out = [];
+  for (const k of pri.concat(Object.keys(w).sort((a, b) => w[b] - w[a]), ['BTC', 'ETH'], all)) if (all.includes(k) && !out.includes(k)) out.push(k);
+  return out.slice(0, max);
+}
 const $ = (q, el = document) => el.querySelector(q);
 const $$ = (q, el = document) => [...el.querySelectorAll(q)];
 const NAMES = [['불개미', 'FireAnt'], ['숏장인', 'ShortSmith'], ['존버킹', 'HodlKing'], ['익절요정', 'ProfitFairy'], ['풀레버', 'FullSend'], ['단타왕', 'ScalpKing'], ['물타기', 'Averager'], ['새벽코인', 'NightOwl']];
@@ -2399,7 +2412,7 @@ function renderStage() {
   const screen = (pid, W, H, o) => {
     const p = s.players[pid], r = rows.find((x) => x.id === pid), coin = o.coin || focusCoin(p), ps = Object.values(p.pos);
     const head = `<div class="pov-h">${o.badge ? `<span class="pov-live">${esc(o.badge)}</span>` : ''}<b>${esc(nm(p))}</b><small>${rk(r)}${tag(p) ? ' · ' + esc(tag(p)) : ''}</small>${o.why ? `<span class="pov-why k-${o.whyK}">${esc(o.why)}</span>` : ''}</div>`;
-    const mk = o.mk ? `<div class="pov-mk">${CO().map((k) => { const ch = G.p0[k] ? s.prices[k] / G.p0[k] - 1 : 0; return `<span class="${k === coin ? 'on' : ''}${p.banned[k] ? ' bn' : ''}"><b>${k}</b> <i class="n">${pxc(k, s.prices[k])}</i> <em class="n ${tone(ch)}">${pct(ch)}</em></span>`; }).join('')}</div>` : '';
+    const mk = o.mk ? `<div class="pov-mk">${stageCoins(4, [coin].concat(Object.keys(p.pos))).map((k) => { const ch = G.p0[k] ? s.prices[k] / G.p0[k] - 1 : 0; return `<span class="${k === coin ? 'on' : ''}${p.banned[k] ? ' bn' : ''}"><b>${k}</b> <i class="n">${pxc(k, s.prices[k])}</i> <em class="n ${tone(ch)}">${pct(ch)}</em></span>`; }).join('')}</div>` : '';
     const pr = ps.length ? ps.slice(0, o.rows || 3).map((x) => { const u = E.upnl(x, s.prices[x.coin]); return `<div class="pr"><b class="${x.side === 'long' ? 'up' : 'dn'}">${x.coin} ${sd(x)} ${x.lev}×</b><span class="n">${l.entry} ${pxf(x.coin, x.entry)}</span><span class="n lqx">${l.liq} ${pxf(x.coin, E.liqPrice(x))}</span><span class="n ${tone(u)}">${usdS(u)} · ${pct(u / x.margin)}</span></div>`; }).join('') : `<div class="pr q">${l.none}</div>`;
     const ch = chart(coin, pid, W, H, { n: o.n || 48, axis: true, marks: true, labels: true, big: true, L: l, title: o.mk ? '' : coin });
     return `<div class="pov${o.cls ? ' ' + o.cls : ''}">${head}${mk}<div class="pov-ch tv" style="height:${H}px">${ch}${o.lock ? `<div class="lock">${esc(o.lock)}</div>` : ''}${stampH(pid)}</div><div class="pov-ps">${pr}</div><div class="pov-ac"><span>${l.eq} <b class="n">${usd(r.equity)}</b> <em class="n ${tone(r.roi)}">${pct(r.roi)}</em></span><span>${l.cash} <b class="n">${usd(p.cash)}</b></span>${items(p)}${bans(p)}</div>${o.bar || ''}</div>`;
@@ -2470,7 +2483,7 @@ function renderStage() {
       main = `<ol class="s-lb${rows.length > 6 ? ' t8' : ''}"${rows.length > 6 ? ' style="gap:5px"' : ''}>${rows.map((r, i) => { const p = s.players[r.id]; return `<li class="s-row${i === 0 ? ' first' : ''}${r.out != null ? ' outp' : ''}${keepN && i === keepN - 1 && alive.length > keepN ? ' cut' : ''}"${rows.length > 6 ? ' style="height:54px"' : ''}><span class="s-rk">${r.rank}</span><div><div class="s-l1"><span class="s-nm">${esc(nm(p))}</span>${tag(p) ? `<span class="s-tg">${esc(tag(p))}</span>` : ''}${outTag(r)}${items(p)}${bans(p)}</div><div class="s-l2">${posc(p) || `<span class="ch q">${l.none}</span>`}</div></div><div class="s-eq"><b class="tn">${tnh(usd(r.equity))}</b><span class="${tone(r.roi)}">${pct(r.roi)}</span></div>${spark(r.id, r.start)}</li>`; }).join('')}</ol>`;
     }
     const gapC = rows.length > 1 ? `<div class="s-card"><h4>${l.gap}</h4><div class="s-gap"><b class="tn">${tnh(usd(rows[0].equity - rows[1].equity))}</b><span>${esc(nm(s.players[rows[0].id]))} · ${esc(nm(s.players[rows[1].id]))}</span></div></div>` : '';
-    const pxC = `<div class="s-card"><h4>${l.px}</h4>${CO().map((k) => { const ch = G.p0[k] ? s.prices[k] / G.p0[k] - 1 : 0; const tg = (s.x2.state === 'on' && k === s.x2.coin ? `<i>${s.x2.mult}×</i>` : '') + (s.x500on && k === c.x500.coin ? '<i>500×</i>' : ''); return `<div class="s-px"><b>${k}</b><span>${tg}</span><span class="n">${pxf(k, s.prices[k])}</span><em class="n ${tone(ch)}">${pct(ch)}</em></div>`; }).join('')}</div>`;
+    const pxC = `<div class="s-card"><h4>${l.px}</h4>${stageCoins(6).map((k) => { const ch = G.p0[k] ? s.prices[k] / G.p0[k] - 1 : 0; const tg = (s.x2.state === 'on' && k === s.x2.coin ? `<i>${s.x2.mult}×</i>` : '') + (s.x500on && k === c.x500.coin ? '<i>500×</i>' : ''); return `<div class="s-px"><b>${k}</b><span>${tg}</span><span class="n">${pxf(k, s.prices[k])}</span><em class="n ${tone(ch)}">${pct(ch)}</em></div>`; }).join('')}</div>`;
     const first = T ? `<div class="s-card"><h4>${l.teams}</h4>${teamRows}</div>` : alertC || gapC;
     const last = T && alertC ? alertC : feedC;
     return `<div class="s-main">${main}<div class="s-side">${first}${pxC}${last}</div></div>`;

@@ -422,7 +422,7 @@ function loop() {
   }
   reconcile();
   flush();
-  if (Object.keys(tradeBuf).length) { const b = tradeBuf; tradeBuf = {}; for (const c of clients) sse(c, 'trades', b); }
+  if (Object.keys(tradeBuf).length) { const b = tradeBuf; tradeBuf = {}; sendPicked('trades', b); }
 }
 
 // ---------- 화면으로 흘려 보내기(SSE) ----------
@@ -431,6 +431,19 @@ const seatConns = {}; // 좌석별 열린 화면 수(접속 표시용, 코드 �
 const lastAct = {}; // 좌석별 마지막 입력 시각
 function presence() { const o = {}; for (let i = 1; i <= 8; i++) { const k = 'p' + i; o[k] = { n: seatConns[k] || 0, ago: lastAct[k] ? Math.round((Date.now() - lastAct[k]) / 1000) : null }; } return o; }
 function sse(res, event, data) { try { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); } catch (e) {} }
+function sseRaw(res, event, str) { try { res.write(`event: ${event}\ndata: ${str}\n\n`); } catch (e) {} }
+// 화면마다 보는 코인만 보낸다: 선수 거래 화면은 ?book=코인으로 열고 코인을 바꾸면 /api/watch. 보는 코인이 없는 화면(운영·방송·예전 화면)은 모든 코인.
+// 같은 내용은 한 번만 글로 바꿔 여러 화면에 보낸다.
+function pick(o, w) { if (!w) return o; const r = {}; if (o[w] !== undefined) r[w] = o[w]; return r; }
+function sendPicked(event, o) {
+  const cache = new Map();
+  for (const c of clients) {
+    const k = c.watch || '*'; let str = cache.get(k);
+    if (str === undefined) { str = JSON.stringify(pick(o, c.watch)); cache.set(k, str); }
+    if (c.watch && str === '{}') continue;
+    sseRaw(c, event, str);
+  }
+}
 function flush() { if (!pending.length) return; const evs = pending; pending = []; for (const c of clients) sse(c, 'evs', evs); }
 function hello(res) {
   const d = { id: M.id, opts: M.opts, log: M.s.log, venue: M.opts.venue || V.label, exec: M.exec ? { label: exec ? exec.label : 'Aster 테스트넷', scale: exec ? exec.scale : 1 } : null, server: E.VERSION };
@@ -445,7 +458,7 @@ function mktSnap() {
 }
 function recentTrades() { const o = {}; const f = F(); if (!f.trades) return o; for (const c of coinsNow()) o[c] = f.trades(c).slice(-40).map((x) => [x.p, +x.q.toPrecision(6), x.m ? 1 : 0, x.t]); return o; }
 setInterval(() => { if (clients.size) { const pr = presence(); for (const c of clients) sse(c, 'presence', pr); } }, 2000);
-setInterval(() => { if (clients.size) { const b = bookSnap(); for (const c of clients) sse(c, 'book', b); } }, 250);
+setInterval(() => { if (clients.size) sendPicked('book', bookSnap()); }, 250);
 setInterval(() => { if (clients.size) { const m = mktSnap(); for (const c of clients) sse(c, 'mkt', m); } }, 1000);
 setInterval(() => { const f = F(); const d = { age: f.ages(), venue: M ? M.opts.venue : V.label, info: f.info ? f.info() : null }; for (const c of clients) sse(c, 'feed', d); }, 1000);
 
@@ -565,8 +578,16 @@ async function serverCheck() {
   const f = F(); const ages = f.ages(); const late = coinsNow().filter((c) => !(ages[c] <= 3000));
   rows.push({ name: '경기 시세 받기 · ' + (M ? M.opts.venue : V.label), state: late.length ? 'bad' : 'ok', ms: 0, note: late.length ? '3초 넘게 안 온 코인 ' + late.join(', ') : `코인 ${coinsNow().length}개 모두 3초 안에 들어와요` });
   const jobs = [t('차트 봉 · 경기 거래소', () => kl('venue')), t('차트 봉 · Binance 선물', () => kl('binance')), t('차트 봉 · Hyperliquid', () => kl('hyperliquid'))];
-  const am = CFG.venues.aster && CFG.venues.aster.rest;
-  if (am) jobs.push(t('Aster 메인넷 연결', async () => { const j = await getJ(am + '/fapi/v3/time'); return '서버 시각 차이 ' + Math.round(j.serverTime - Date.now()) + 'ms'; }));
+  const vv = CFG.venues[id] || {};
+  if (vv.type === 'hyperliquid') jobs.push(t(vv.label + ' 연결', async () => {
+    const r = await fetch(String(vv.rest).replace(/\/+$/, '') + '/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'meta' }) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json(); const live = new Set((j.universe || []).filter((x) => !x.isDelisted).map((x) => x.name));
+    const want = Object.keys(vv.symbols); const miss = want.filter((c) => !live.has(vv.symbols[c]));
+    if (miss.length) throw warn('거래소에 없는 코인 ' + miss.join(', '));
+    return `경기 코인 ${want.length}개 모두 거래 중`;
+  }));
+  else if (vv.type === 'binance' && vv.rest) jobs.push(t(vv.label + ' 연결', async () => { const j = await getJ(vv.rest + '/fapi/v3/time'); return '서버 시각 차이 ' + Math.round(j.serverTime - Date.now()) + 'ms'; }));
   if (exec) jobs.push(t('Aster 테스트넷 연결', async () => {
     const off = await exec.syncTime(); const fl = await exec.loadFilters(true);
     const ok = Object.values(fl).filter((x) => x.status === 'TRADING').map((x) => x.symbol);
@@ -677,9 +698,23 @@ const server = http.createServer(async (req, res) => {
     clients.add(res);
     const seat = /^p[1-8]$/.test(u.searchParams.get('seat') || '') ? u.searchParams.get('seat') : null;
     if (seat) seatConns[seat] = (seatConns[seat] || 0) + 1;
-    if (M) { hello(res); sse(res, 'book', bookSnap()); sse(res, 'mkt', mktSnap()); sse(res, 'trades', recentTrades()); sse(res, 'presence', presence()); }
+    const bk = u.searchParams.get('book'); res.watch = bk && coinsNow().includes(bk) ? bk : null;
+    res.sid = crypto.randomBytes(9).toString('base64url');
+    sse(res, 'sid', { sid: res.sid });
+    if (M) { hello(res); sse(res, 'book', pick(bookSnap(), res.watch)); sse(res, 'mkt', mktSnap()); sse(res, 'trades', pick(recentTrades(), res.watch)); sse(res, 'presence', presence()); }
     req.on('close', () => { clients.delete(res); if (seat) seatConns[seat] = Math.max(0, (seatConns[seat] || 1) - 1); });
     return;
+  }
+  if (p === '/api/watch' && req.method === 'POST') {
+    // 이 화면이 보는 코인 바꾸기(호가·체결만 그 코인으로). 코드 없음: 자기 연결에만 영향
+    let b;
+    try { b = await readBody(req, 2000); } catch (e) { return json({ ok: false, reason: 'json' }, 400); }
+    let c = null; for (const x of clients) if (x.sid && x.sid === String(b.sid || '')) { c = x; break; }
+    if (!c) return json({ ok: false, reason: 'sid' });
+    const coin = String(b.coin || '');
+    if (!coinsNow().includes(coin)) return json({ ok: false, reason: 'coin' });
+    c.watch = coin; sse(c, 'book', pick(bookSnap(), coin)); sse(c, 'trades', pick(recentTrades(), coin));
+    return json({ ok: true });
   }
   if (p === '/api/klines' && req.method === 'GET') {
     // 차트 봉: src = venue(경기 거래소) | binance | hyperliquid, tf = 초(1·5·15·60·300·900·3600·14400)

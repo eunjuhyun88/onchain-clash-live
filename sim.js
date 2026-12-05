@@ -21,7 +21,8 @@
   const START = { BTC: 100000, ETH: 3500, SOL: 200, ASTER: 1.2 };
   const VOL = { BTC: 0.00028, ETH: 0.00038, SOL: 0.00055, ASTER: 0.0009 };
   const DEC = { BTC: 1, ETH: 2, SOL: 3, ASTER: 5 };
-  const round = (c, x) => { const f = Math.pow(10, DEC[c] != null ? DEC[c] : 4); return Math.round(x * f) / f; };
+  // 표에 없는 코인은 유효 숫자 5자리(Hyperliquid와 같은 방식)
+  const round = (c, x) => { const d = DEC[c] != null ? DEC[c] : Math.max(0, Math.min(8, 4 - Math.floor(Math.log10(Math.abs(x) || 1)))); const f = Math.pow(10, d); return Math.round(x * f) / f; };
 
   // 가짜 호가: 호가 단위, 스프레드(bp), 단계 간격(bp), 단계당 평균 금액($), 수량 소수 자리
   const TICK = { BTC: 0.1, ETH: 0.01, SOL: 0.001, ASTER: 0.00001 };

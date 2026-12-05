@@ -113,6 +113,31 @@ body.dragging.grow,body.dragging.grow *{cursor:row-resize!important}
 .ctab[aria-pressed=true]{background:var(--ink);color:var(--inv)}
 .ctab[aria-pressed=true] span{color:var(--inv)!important;opacity:.9}
 .ctab.ban b::after{content:" 밴";font:700 11px var(--ft);color:var(--red)}
+.ctab.call{min-width:0;background:var(--soft)}
+@media (max-width:1240px){#m-coins .ctab[data-c]:nth-child(n+5):not([aria-pressed=true]){display:none}}
+.ctab.call b{font:400 17px/1.05 var(--fd)}
+/* 코인 고르기: 검색·즐겨찾기·내 포지션·핫마켓 표시. 휴대폰에서는 화면 전체 */
+.cpick{position:fixed;z-index:60;width:min(460px,calc(100vw - 16px));max-height:min(72vh,680px);display:flex;flex-direction:column;background:var(--panel);border:2px solid var(--ink);border-radius:var(--r);box-shadow:0 14px 36px rgba(0,0,0,.18)}
+.cp-h{display:flex;gap:6px;padding:10px;border-bottom:1px solid var(--line);flex:none}
+.cp-h input{flex:1;height:42px;border:1px solid var(--line);border-radius:var(--rs);padding:0 12px;font-size:16px;background:var(--soft);color:var(--text)}
+.cp-x{padding:0 14px;border-radius:var(--rs);border:1px solid var(--line);font-size:13px;min-height:42px}
+.cp-l{overflow-y:auto;padding:2px 0 10px;overscroll-behavior:contain}
+.cp-g{padding:10px 14px 4px;font-size:12px;color:var(--muted)}
+.cp-r{display:grid;grid-template-columns:34px minmax(0,1fr) auto 70px;align-items:center;column-gap:8px;padding:6px 12px 6px 6px;cursor:pointer;min-height:48px}
+.cp-r:hover,.cp-r.act{background:var(--hover)}
+.cp-r.on{box-shadow:inset 3px 0 0 var(--ink);background:var(--soft)}
+.cp-s{width:34px;height:34px;border-radius:8px;color:var(--line2);font-size:18px;line-height:1}
+.cp-s[aria-pressed=true]{color:var(--liq)}
+.cp-n{display:flex;flex-direction:column;min-width:0}
+.cp-n b{font:400 18px/1.1 var(--fd)}
+.cp-n small{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cp-n small i{font-style:normal;font-size:11px;font-weight:700;padding:0 5px;border-radius:5px;margin-left:4px;background:var(--yelsoft);color:var(--yelink)}
+.cp-n small i.ps{background:var(--ink);color:var(--inv)}
+.cp-n small i.bn{background:transparent;color:var(--red);padding:0}
+.cp-p{font-variant-numeric:tabular-nums;font-size:13.5px;text-align:right;white-space:nowrap}
+.cp-c{font-size:13px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cp-e{padding:18px 14px;color:var(--muted);font-size:14px;margin:0}
+@media (max-width:860px){.cpick{inset:0;width:auto;max-height:none;border-radius:0;border:0;top:0!important;left:0!important}.cp-r{min-height:54px}}
 .mstat{display:flex;align-items:center;gap:22px;white-space:nowrap;padding-right:8px}
 .mstat .last{font:400 30px/1 var(--fd)}
 .mstat div{display:flex;flex-direction:column}
@@ -1731,8 +1756,10 @@ function announce() {
 
 // ---------- 접속 ----------
 function connect() {
-  const es = new EventSource('/api/stream?seat=' + encodeURIComponent(LIVE.seat || ''));
-  es.addEventListener('hello', (m) => load(JSON.parse(m.data)));
+  // 호가·체결은 보고 있는 코인 것만 받는다(코인 20개라 전부 받으면 무거움)
+  const es = new EventSource('/api/stream?seat=' + encodeURIComponent(LIVE.seat || '') + '&book=' + encodeURIComponent(G.coin || LS.get('coin', '') || ''));
+  es.addEventListener('sid', (m) => { G.sid = JSON.parse(m.data).sid; G.watchSent = ''; });
+  es.addEventListener('hello', (m) => { load(JSON.parse(m.data)); watchCoin(); });
   es.addEventListener('evs', (m) => onEvs(JSON.parse(m.data)));
   es.addEventListener('book', (m) => { G.books = JSON.parse(m.data); G.lastBook = Date.now(); G.bookDirty = true; });
   es.addEventListener('mkt', (m) => { G.mkt = JSON.parse(m.data); for (const c in G.mkt) if (G.mkt[c].mark > 0 && PD[c] == null) PD[c] = pdec(G.mkt[c].mark); });
@@ -1765,13 +1792,73 @@ function askCode(again) {
 }
 
 // ---------- 코인 탭 ----------
+// 코인이 많으면 즐겨찾기 넷(+지금 코인)만 탭으로, 나머지는 '전체'에서 검색해 고른다
+const FAV_DEF = ['BTC', 'ETH', 'SOL', 'HYPE'];
+const KO = { BTC: '비트코인', ETH: '이더리움', ZEC: '지캐시', HYPE: '하이퍼리퀴드', SOL: '솔라나', NEAR: '니어', XRP: '리플', BNB: '비앤비', DOGE: '도지코인', AAVE: '에이브', TRUMP: '트럼프', kPEPE: '페페 1000개', ADA: '에이다', ENA: '에테나', SUI: '수이', UNI: '유니스왑', STRK: '스타크넷', LINK: '체인링크', FARTCOIN: '파트코인', ZRO: '레이어제로', ASTER: '애스터', AVAX: '아발란체', LTC: '라이트코인', TAO: '비텐서', XAG: '은' };
+function favs() { const cs = G.s ? G.s.cfg.coins : []; const f = (LS.get('fav', null) || FAV_DEF).filter((c) => cs.includes(c)); return f.length ? f : cs.slice(0, 4); }
 function buildCoins() {
-  const s = G.s;
-  $('#m-coins').innerHTML = s.cfg.coins.map((c) => `<button class="ctab" role="tab" data-c="${c}" aria-pressed="${c === G.coin}"><b>${c}</b><span data-px>—</span><span data-ch class="mu">—</span></button>`).join('');
+  const s = G.s; const cs = s.cfg.coins; const many = cs.length > 5;
+  let tabs = many ? favs().slice(0, 6) : cs.slice();
+  if (!tabs.includes(G.coin)) tabs = [G.coin].concat(tabs.slice(0, many ? 5 : 3));
+  $('#m-coins').innerHTML = tabs.map((c) => `<button class="ctab" role="tab" data-c="${c}" aria-pressed="${c === G.coin}"><b>${c}</b><span data-px>—</span><span data-ch class="mu">—</span></button>`).join('')
+    + (many ? `<button class="ctab call" id="m-all" type="button" aria-haspopup="dialog" aria-expanded="false" title="코인 검색 (/)"><b>전체</b><span>${cs.length}개</span><span class="mu">검색</span></button>` : '');
+}
+function openPicker() {
+  if ($('#cpick')) { closePicker(); return; }
+  const box = document.createElement('div'); box.id = 'cpick'; box.className = 'cpick';
+  box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', '코인 고르기');
+  box.innerHTML = '<div class="cp-h"><input id="cp-q" type="search" placeholder="코인 검색 (예: SOL, 도지)" autocomplete="off" spellcheck="false" aria-label="코인 검색"><button type="button" class="cp-x" id="cp-x">닫기</button></div><div class="cp-l" id="cp-l" role="listbox" aria-label="코인"></div>';
+  document.body.appendChild(box);
+  const r = $('.mkt').getBoundingClientRect(); box.style.left = Math.max(8, r.left) + 'px'; box.style.top = (r.bottom + 6) + 'px';
+  G.cpAct = -1; renderPicker(); $('#cp-q').focus();
+  const all = $('#m-all'); if (all) all.setAttribute('aria-expanded', 'true');
+  $('#cp-q').addEventListener('input', () => { G.cpAct = 0; renderPicker(); });
+  $('#cp-q').addEventListener('keydown', (e) => {
+    const rows = $$('#cp-l .cp-r');
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); G.cpAct = Math.max(0, Math.min(rows.length - 1, (G.cpAct < 0 ? -1 : G.cpAct) + (e.key === 'ArrowDown' ? 1 : -1))); rows.forEach((x, i) => x.classList.toggle('act', i === G.cpAct)); if (rows[G.cpAct]) rows[G.cpAct].scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Enter') { e.preventDefault(); const x = rows[Math.max(0, G.cpAct)]; if (x) { pickCoin(x.dataset.c); closePicker(); } }
+  });
+  box.addEventListener('click', (e) => {
+    if (e.target.id === 'cp-x') { closePicker(); return; }
+    const st = e.target.closest('[data-fav]');
+    if (st) { const c = st.dataset.fav; let f = favs().slice(); f = f.includes(c) ? f.filter((x) => x !== c) : f.concat(c); LS.set('fav', f); buildCoins(); renderMarket(); renderPicker(); return; }
+    const row = e.target.closest('.cp-r'); if (row) { pickCoin(row.dataset.c); closePicker(); }
+  });
+  setTimeout(() => document.addEventListener('pointerdown', pickerOutside), 0);
+}
+function pickerOutside(e) { if (!e.target.closest('#cpick') && !e.target.closest('#m-all')) closePicker(); }
+function closePicker() {
+  const b = $('#cpick'); if (b) b.remove();
+  document.removeEventListener('pointerdown', pickerOutside);
+  const all = $('#m-all'); if (all) { all.setAttribute('aria-expanded', 'false'); }
+}
+function renderPicker() {
+  const box = $('#cpick'); if (!box || !G.s) return;
+  const s = G.s; const p = me(); const q = ($('#cp-q').value || '').trim().toLowerCase();
+  const fav = favs();
+  const match = (c) => !q || c.toLowerCase().includes(q) || (KO[c] || '').includes(q);
+  const row = (c) => {
+    const m = G.mkt[c] || {}; const pc = m.d24 && isFinite(m.d24.pct) ? m.d24.pct / 100 : null;
+    const tags = [p && p.pos[c] ? `<i class="ps">포지션 ${p.pos[c].side === 'long' ? '롱' : '숏'}</i>` : '', s.x2 && s.x2.state === 'on' && s.x2.coin === c ? `<i>핫 ×${s.x2.mult}</i>` : '', E.maxLev(s, c) > s.cfg.baseLev ? `<i>${E.maxLev(s, c)}배</i>` : '', p && p.banned[c] ? '<i class="bn">밴</i>' : ''].join('');
+    return `<div class="cp-r${c === G.coin ? ' on' : ''}" role="option" aria-selected="${c === G.coin}" data-c="${c}"><button type="button" class="cp-s" data-fav="${c}" aria-pressed="${fav.includes(c)}" aria-label="${c} 즐겨찾기">★</button><span class="cp-n"><b>${c}</b><small>${esc(KO[c] || '')}${tags}</small></span><span class="cp-p">${fp(c, lastOf(c))}</span><span class="cp-c ${tone(pc || 0)}">${pc == null ? '—' : pct(pc)}</span></div>`;
+  };
+  const qv = (c) => { const d = (G.mkt[c] || {}).d24; return d && isFinite(d.qv) ? d.qv : -1; };
+  const byVol = s.cfg.coins.some((c) => qv(c) > 0);
+  const all = s.cfg.coins.filter(match).map((c, i) => [c, i]).sort((a, b) => (byVol ? qv(b[0]) - qv(a[0]) : 0) || a[1] - b[1]).map((x) => x[0]);
+  const fr = s.cfg.coins.filter((c) => match(c) && fav.includes(c));
+  const html = (!q && fr.length ? '<div class="cp-g">즐겨찾기</div>' + fr.map(row).join('') : '') + `<div class="cp-g">${q ? '찾은 코인' : byVol ? '전체 · 24시간 거래대금 순' : '전체'}</div>` + (all.length ? all.map(row).join('') : '<p class="cp-e">맞는 코인이 없어요. 영문 기호나 한글 이름으로 찾아보세요.</p>');
+  if (box.dataset.h !== html) { $('#cp-l').innerHTML = html; box.dataset.h = html; const rows = $$('#cp-l .cp-r'); if (G.cpAct >= 0 && rows[G.cpAct]) rows[G.cpAct].classList.add('act'); }
+}
+// 서버에 '이 화면은 이 코인을 본다'고 알린다(연결이 새로 열리거나 코인을 바꿀 때)
+function watchCoin() {
+  if (!G.sid || !G.coin || G.watchSent === G.sid + G.coin) return;
+  G.watchSent = G.sid + G.coin;
+  fetch('/api/watch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sid: G.sid, coin: G.coin }) }).catch(() => { G.watchSent = ''; });
 }
 function pickCoin(c) {
   if (!G.s.cfg.coins.includes(c) || c === G.coin) return;
-  G.coin = c; LS.set('coin', c); G.lpx = ''; $('#o-px').value = '';
+  G.coin = c; LS.set('coin', c); G.lpx = ''; $('#o-px').value = ''; G.books = {}; watchCoin();
+  if (!$(`#m-coins .ctab[data-c="${c}"]`)) buildCoins();
   $$('#m-coins .ctab').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.c === c)));
   chartReload(); if (G.view === 'tv') tvLoad();
   G.dirty = true; G.bookDirty = true; G.tapeDirty = true;
@@ -2244,7 +2331,8 @@ function renderHead() {
 }
 function renderMarket() {
   const s = G.s; const p = me(); if (!s) return;
-  for (const b of $$('#m-coins .ctab')) {
+  if ($('#cpick')) renderPicker();
+  for (const b of $$('#m-coins .ctab[data-c]')) {
     const c = b.dataset.c; const m = G.mkt[c] || {}; const pct24 = m.d24 && isFinite(m.d24.pct) ? m.d24.pct / 100 : null;
     const last = lastOf(c);
     b.querySelector('[data-px]').textContent = fp(c, last);
@@ -2426,7 +2514,8 @@ function frame(now) {
 
 // ---------- 입력 ----------
 function bind() {
-  $('#m-coins').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (b) pickCoin(b.dataset.c); });
+  $('#m-coins').addEventListener('click', (e) => { if (e.target.closest('#m-all')) { openPicker(); return; } const b = e.target.closest('[data-c]'); if (b) pickCoin(b.dataset.c); });
+  document.addEventListener('keydown', (e) => { if (e.key === '/' && !/input|textarea|select/i.test((e.target.tagName || '')) && G.s && G.s.cfg.coins.length > 5) { e.preventDefault(); openPicker(); } else if (e.key === 'Escape' && $('#cpick')) closePicker(); });
   $('#c-view').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) setView(b.dataset.v); });
   $('#c-tf').addEventListener('click', (e) => { const b = e.target.closest('[data-tf]'); if (!b) return; G.tf = +b.dataset.tf; LS.set('tf', G.tf); $$('#c-tf button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); chartReload(); if (G.view === 'tv') tvLoad(); });
   $('#c-src').addEventListener('change', (e) => { G.src = e.target.value; LS.set('src', G.src); buildTf(); chartReload(); });

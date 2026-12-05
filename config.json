@@ -1,6 +1,6 @@
 {
   "port": 8080,
-  "venue": "aster",
+  "venue": "hyperliquid",
   "venues": {
     "aster": {
       "label": "Aster",
@@ -51,15 +51,34 @@
     },
     "hyperliquid": {
       "label": "Hyperliquid",
-      "type": "ccxt",
-      "id": "hyperliquid",
+      "type": "hyperliquid",
+      "ws": "wss://api.hyperliquid.xyz/ws",
+      "rest": "https://api.hyperliquid.xyz",
       "symbols": {
-        "BTC": "BTC/USDC:USDC",
-        "ETH": "ETH/USDC:USDC",
-        "SOL": "SOL/USDC:USDC"
+        "BTC": "BTC",
+        "ETH": "ETH",
+        "ZEC": "ZEC",
+        "HYPE": "HYPE",
+        "SOL": "SOL",
+        "NEAR": "NEAR",
+        "XRP": "XRP",
+        "BNB": "BNB",
+        "DOGE": "DOGE",
+        "AAVE": "AAVE",
+        "TRUMP": "TRUMP",
+        "kPEPE": "kPEPE",
+        "ADA": "ADA",
+        "ENA": "ENA",
+        "SUI": "SUI",
+        "UNI": "UNI",
+        "STRK": "STRK",
+        "LINK": "LINK",
+        "FARTCOIN": "FARTCOIN",
+        "ZRO": "ZRO"
       },
       "feeRate": 0.00045,
-      "memo": "npm i ccxt 필요. 다른 CCXT 거래소도 id와 symbols만 바꾸면 됨"
+      "makerRate": 0.00015,
+      "memo": "코인은 12/5 Hyperliquid 24시간 거래대금 상위 20개(모두 Binance 무기한에도 있음). 수수료는 Hyperliquid 기본 단계(테이커 0.045%, 메이커 0.015%)"
     },
     "sim": {
       "label": "연습용 가짜 시세",
@@ -72,12 +91,89 @@
         "ASTER": "ASTER"
       },
       "feeRate": 0.0002
+    },
+    "hyperliquidTestnet": {
+      "label": "Hyperliquid 테스트넷",
+      "type": "hyperliquid",
+      "ws": "wss://api.hyperliquid-testnet.xyz/ws",
+      "rest": "https://api.hyperliquid-testnet.xyz",
+      "symbols": {
+        "BTC": "BTC",
+        "ETH": "ETH",
+        "HYPE": "HYPE",
+        "SOL": "SOL",
+        "NEAR": "NEAR",
+        "BNB": "BNB",
+        "DOGE": "DOGE",
+        "AAVE": "AAVE",
+        "TRUMP": "TRUMP",
+        "kPEPE": "kPEPE",
+        "ADA": "ADA",
+        "SUI": "SUI",
+        "FARTCOIN": "FARTCOIN",
+        "ZRO": "ZRO"
+      },
+      "feeRate": 0.00045,
+      "makerRate": 0.00015,
+      "memo": "메인넷 상위 20개 가운데 12/5 테스트넷에 있는 14개(ZEC·XRP·ENA·UNI·STRK·LINK는 테스트넷에 없음)"
+    },
+    "sim20": {
+      "label": "연습용 가짜 시세 (20개)",
+      "type": "sim",
+      "seed": 20270129,
+      "symbols": {
+        "BTC": "BTC",
+        "ETH": "ETH",
+        "ZEC": "ZEC",
+        "HYPE": "HYPE",
+        "SOL": "SOL",
+        "NEAR": "NEAR",
+        "XRP": "XRP",
+        "BNB": "BNB",
+        "DOGE": "DOGE",
+        "AAVE": "AAVE",
+        "TRUMP": "TRUMP",
+        "kPEPE": "kPEPE",
+        "ADA": "ADA",
+        "ENA": "ENA",
+        "SUI": "SUI",
+        "UNI": "UNI",
+        "STRK": "STRK",
+        "LINK": "LINK",
+        "FARTCOIN": "FARTCOIN",
+        "ZRO": "ZRO"
+      },
+      "start": {
+        "BTC": 44506,
+        "ETH": 1395,
+        "ZEC": 847.59,
+        "HYPE": 59.118,
+        "SOL": 56.99,
+        "NEAR": 2.7907,
+        "XRP": 0.72896,
+        "BNB": 430.49,
+        "DOGE": 0.045832,
+        "AAVE": 75.805,
+        "TRUMP": 0.72133,
+        "kPEPE": 0.002746,
+        "ADA": 0.12023,
+        "ENA": 0.086032,
+        "SUI": 0.55597,
+        "UNI": 3.7725,
+        "STRK": 0.03572,
+        "LINK": 7.3867,
+        "FARTCOIN": 0.0591,
+        "ZRO": 0.70375
+      },
+      "feeRate": 0.00045,
+      "makerRate": 0.00015,
+      "memo": "Hyperliquid 20개 코인을 12/5 가격에서 출발시키는 연습용 가짜 시세"
     }
   },
   "match": {
     "type": "survival",
     "capital": 100000,
-    "x2Coin": "ASTER",
+    "x2Coin": "HYPE",
     "x500Coin": "BTC",
     "players": [
       [
@@ -136,7 +232,7 @@
             "keep": 2,
             "lev": 50,
             "hot": 2,
-            "hotCoin": "ASTER"
+            "hotCoin": "HYPE"
           },
           {
             "min": 6,
@@ -193,7 +289,7 @@
             "keep": 2,
             "lev": 50,
             "hot": 3,
-            "hotCoin": "ASTER"
+            "hotCoin": "HYPE"
           },
           {
             "min": 8,
@@ -229,19 +325,70 @@
       "BTC": "BTCUSDT",
       "ETH": "ETHUSDT",
       "SOL": "SOLUSDT",
-      "ASTER": "ASTERUSDT"
+      "ASTER": "ASTERUSDT",
+      "ZEC": "ZECUSDT",
+      "HYPE": "HYPEUSDT",
+      "NEAR": "NEARUSDT",
+      "XRP": "XRPUSDT",
+      "BNB": "BNBUSDT",
+      "DOGE": "DOGEUSDT",
+      "AAVE": "AAVEUSDT",
+      "TRUMP": "TRUMPUSDT",
+      "kPEPE": "1000PEPEUSDT",
+      "ADA": "ADAUSDT",
+      "ENA": "ENAUSDT",
+      "SUI": "SUIUSDT",
+      "UNI": "UNIUSDT",
+      "STRK": "STRKUSDT",
+      "LINK": "LINKUSDT",
+      "FARTCOIN": "FARTCOINUSDT",
+      "ZRO": "ZROUSDT"
     },
     "hyperliquid": {
       "BTC": "BTC",
       "ETH": "ETH",
       "SOL": "SOL",
-      "ASTER": "ASTER"
+      "ASTER": "ASTER",
+      "ZEC": "ZEC",
+      "HYPE": "HYPE",
+      "NEAR": "NEAR",
+      "XRP": "XRP",
+      "BNB": "BNB",
+      "DOGE": "DOGE",
+      "AAVE": "AAVE",
+      "TRUMP": "TRUMP",
+      "kPEPE": "kPEPE",
+      "ADA": "ADA",
+      "ENA": "ENA",
+      "SUI": "SUI",
+      "UNI": "UNI",
+      "STRK": "STRK",
+      "LINK": "LINK",
+      "FARTCOIN": "FARTCOIN",
+      "ZRO": "ZRO"
     },
     "tradingview": {
       "BTC": "BINANCE:BTCUSDT.P",
       "ETH": "BINANCE:ETHUSDT.P",
       "SOL": "BINANCE:SOLUSDT.P",
-      "ASTER": "BINANCE:ASTERUSDT.P"
+      "ASTER": "BINANCE:ASTERUSDT.P",
+      "ZEC": "BINANCE:ZECUSDT.P",
+      "HYPE": "BINANCE:HYPEUSDT.P",
+      "NEAR": "BINANCE:NEARUSDT.P",
+      "XRP": "BINANCE:XRPUSDT.P",
+      "BNB": "BINANCE:BNBUSDT.P",
+      "DOGE": "BINANCE:DOGEUSDT.P",
+      "AAVE": "BINANCE:AAVEUSDT.P",
+      "TRUMP": "BINANCE:TRUMPUSDT.P",
+      "kPEPE": "BINANCE:1000PEPEUSDT.P",
+      "ADA": "BINANCE:ADAUSDT.P",
+      "ENA": "BINANCE:ENAUSDT.P",
+      "SUI": "BINANCE:SUIUSDT.P",
+      "UNI": "BINANCE:UNIUSDT.P",
+      "STRK": "BINANCE:STRKUSDT.P",
+      "LINK": "BINANCE:LINKUSDT.P",
+      "FARTCOIN": "BINANCE:FARTCOINUSDT.P",
+      "ZRO": "BINANCE:ZROUSDT.P"
     }
   }
 }

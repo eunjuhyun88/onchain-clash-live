@@ -30,15 +30,15 @@ node server.js          # Aster 실시간 시세로 켜기
 
 같은 와이파이나 LAN에 있는 선수 PC에서는 `http://운영노트북IP:8080/player/3`처럼 열어요. IP는 첫 화면에 나와요.
 
-### 처음 할 시험: 실제 Aster 시세에 붙는지
+### 처음 할 시험: 실제 Hyperliquid 시세에 붙는지
 
 ```bash
-node server.js --venue aster --bots
+node server.js --venue hyperliquid --bots
 ```
 
 `--bots`를 붙이면 빈 좌석은 봇이 거래해요. 사람이 그 좌석에서 주문하면 그 좌석은 바로 사람으로 바뀌어요.
 `/admin`에서 시작을 누르고 `/broadcast/ko`를 보면 돼요.
-터미널에 `[시세] Aster 연결됨`이 나오고, 선수 화면 호가창이 움직이면 성공이에요.
+터미널에 `[시세] Hyperliquid 연결됨`이 나오고, 선수 화면 호가창이 움직이면 성공이에요. 기본 거래소가 `hyperliquid`라서 `--venue`를 빼도 같아요.
 
 ## 2. 거래소 바꾸기
 
@@ -46,16 +46,27 @@ node server.js --venue aster --bots
 
 | 이름 | 받는 방법 | 비고 |
 |---|---|---|
-| `aster` | 공개 웹소켓 `wss://fstream.asterdex.com`. 호가 20단계(0.1초)와 마크 가격(1초) | 기본값. Bullet처럼 같은 형식인 거래소는 `ws` 주소와 `symbols`만 바꾸면 돼요 |
+| `hyperliquid` | 공개 웹소켓 `wss://api.hyperliquid.xyz/ws`. 보고 있는 코인마다 호가(`l2Book`), 체결(`trades`), 마크·인덱스·펀딩·24시간 값(`activeAssetCtx`) | **기본값.** 코인 20개(거래대금 상위, 12/5 기준). 펀딩은 1시간마다. 수수료 0.045%(테이커) |
+| `hyperliquidTestnet` | 같은 형식, 테스트넷 주소 | 테스트넷에 있는 14개만 |
+| `aster` | 공개 웹소켓 `wss://fstream.asterdex.com`. 호가 20단계(0.1초)와 마크 가격(1초) | Bullet처럼 같은 형식인 거래소는 `ws` 주소와 `symbols`만 바꾸면 돼요 |
 | `variational` | 공개 통계 주소를 3초마다 읽어요. $1K·$100K·$1M 크기별 견적을 호가 단계로 바꿔요 | 수수료 0(스프레드만). TradFi 종목 가능. 종목 이름은 `--list`로 확인 |
-| `hyperliquid` 등 | CCXT(무료, MIT)의 `watchOrderBook` | `npm i ccxt`가 필요해요. CCXT가 지원하는 다른 거래소도 `id`와 `symbols`만 바꾸면 돼요 |
-| `sim` | 연습용 가짜 시세 | 인터넷 없이 리허설할 때 써요 |
+| `sim` | 연습용 가짜 시세(코인 5개) | 인터넷 없이 리허설할 때 써요 |
+| `sim20` | 연습용 가짜 시세(Hyperliquid와 같은 코인 20개, 12/5 가격에서 출발) | 인터넷 없이 20개 화면을 볼 때 |
 
 ```bash
 node server.js --venue variational --list   # 그 거래소 종목 이름 보기
 ```
 
 `feeRate`(수수료율)는 경기 전에 그 거래소의 실제 테이커 요율로 맞춰 주세요.
+
+**코인을 바꾸려면** `venues.hyperliquid.symbols`에 Hyperliquid 이름 그대로 넣어요(PEPE는 `kPEPE`처럼 1000개 단위 이름). 차트용 Binance 이름이 다르면 `chart.binance`에 짝을 적어요(`kPEPE` → `1000PEPEUSDT`). 서버는 선수마다 **보고 있는 코인의 호가와 체결만** 보내서, 코인이 20개여도 화면이 무거워지지 않아요.
+
+### 코인 고르기(선수 화면)
+
+- 위쪽 탭에는 즐겨찾기(처음에는 BTC·ETH·SOL·HYPE)와 지금 코인만 나와요. 좁은 화면에서는 4개까지.
+- **전체**를 누르거나 `/` 키를 누르면 검색 창이 떠요. `sol`, `도지`처럼 영문 기호나 한글 이름으로 찾고, 위아래 화살표와 Enter로 골라요. Esc나 바깥을 누르면 닫혀요. 휴대폰에서는 화면 전체로 떠요.
+- ★을 누르면 즐겨찾기에 넣고 빼요(그 기기에 저장). 목록에는 가격, 24시간 변동, 내 포지션, 핫마켓·고배율, 밴 표시가 같이 나와요. 순서는 24시간 거래대금 순이에요.
+- 방송 화면 가격 칸과 선수 화면(POV) 시세 줄은 코인이 많으면 지금 중요한 것만 보여 줘요: 핫마켓·고배율 코인, 선수들이 크게 잡은 코인, BTC·ETH 순으로 6개(POV는 그 선수 코인 포함 4개).
 
 ## 3. 경기 운영
 
@@ -154,7 +165,7 @@ node server.js --venue variational --list   # 그 거래소 종목 이름 보기
 - **유료로 안정적으로:** Lightsail 4GB(월 $24) 같은 서버에 같은 스크립트를 써요.
 
 ```bash
-node server.js --online --venue aster      # --online: 코드가 길어져요(영문·숫자)
+node server.js --online --venue hyperliquid      # --online: 코드가 길어져요(영문·숫자)
 ```
 
 앞에 Caddy를 두면 HTTPS가 자동으로 붙어요(`Caddyfile`: `clash.도메인 { reverse_proxy localhost:8080 }`).
@@ -164,7 +175,7 @@ node server.js --online --venue aster      # --online: 코드가 길어져요(�
 
 ```bash
 npx sandbox@latest exec --scope eunjuhyun88s-projects --project onchain-clash clash-live -- bash -lc 'cd ~/app && git pull -q && pkill -f "[s]erver.js --online"; sleep 1; git log -1 --oneline'
-npx sandbox@latest exec --detach --scope eunjuhyun88s-projects --project onchain-clash clash-live -- bash -lc 'cd ~/app && exec node server.js --online --venue aster --fresh --port 8080 >> data/server.log 2>&1'
+npx sandbox@latest exec --detach --scope eunjuhyun88s-projects --project onchain-clash clash-live -- bash -lc 'cd ~/app && exec node server.js --online --venue hyperliquid --fresh --port 8080 >> data/server.log 2>&1'
 npx sandbox@latest domain --scope eunjuhyun88s-projects --project onchain-clash clash-live 8080
 ```
 
