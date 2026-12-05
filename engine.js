@@ -4,6 +4,7 @@
    같은 설정과 같은 log를 다시 넣으면 언제나 같은 결과가 나온다(replay).
    0.2: 생존전(8명 → 3라운드 → 1명), 라운드별 레버리지·핫마켓 배율,
         호가 기준 체결(주문 이벤트에 그 순간 호가를 함께 기록해 다시 계산해도 같은 값).
+   0.4: 부분 청산(close frac), 익절·손절(tpsl: 포지션에 걸어 두고 서버가 시세를 보고 close를 넣는다).
    0.3: 운영자가 정하는 경기 설정(normalizeOpts: 라운드·탈락 기준·최소 거래·투표·아이템),
         경기 중 운영자 아이템(item: 핫마켓·고배율 타임·코인 밴·시간 추가)도 기록에 남는 이벤트.
    브라우저(window.ClashEngine)와 Node(require) 양쪽에서 쓴다. */
@@ -208,7 +209,7 @@
       if (!ps) return ev;
       const sell = ps.side === 'long';
       const lv = levels(ev.coin, sell ? 'bids' : 'asks');
-      if (lv && lv.length) ev.ob = trim(lv, sell ? 'sell' : 'buy', { qty: ps.qty }, s.prices[ev.coin]);
+      if (lv && lv.length) ev.ob = trim(lv, sell ? 'sell' : 'buy', { qty: ps.qty * (ev.frac > 0 && ev.frac < 1 ? ev.frac : 1) }, s.prices[ev.coin]);
     }
     return ev;
   }
@@ -558,29 +559,57 @@
       if (p.out != null) return fail('out');
       const cur = p.pos[e.coin];
       if (!cur) return fail('nopos');
+      const frac = e.frac == null ? 1 : +e.frac;
+      if (!(frac > 0 && frac <= 1)) return fail('frac');
+      const full = frac >= 0.999;
+      const qc = full ? cur.qty : cur.qty * frac; // 이번에 닫는 수량
       const dir = dirOf(cur.side);
       const px = s.prices[e.coin];
       let fill; let info = null;
       if (e.ob != null) {
-        const w = walk(e.ob, dir > 0 ? 'sell' : 'buy', { qty: cur.qty }, px);
+        const w = walk(e.ob, dir > 0 ? 'sell' : 'buy', { qty: qc }, px);
         if (!w) return fail('book');
         let n = w.n; let q = w.q;
-        if (q < cur.qty) { n += (cur.qty - q) * (w.last || w.best || px); q = cur.qty; }
+        if (q < qc) { n += (qc - q) * (w.last || w.best || px); q = qc; }
         fill = n / q;
         info = { best: w.best, lv: w.used, part: w.part };
-      } else fill = px * (1 - dir * slip(cur.qty * px));
-      const pnl = (fill - cur.entry) * cur.qty * dir;
-      const fee = fill * cur.qty * s.cfg.feeRate;
-      const pay = Math.max(0, cur.margin + pnl) - fee;
-      p.snaps.push({ coin: e.coin, pos: clone(cur), li: p.ledger.length, fi: p.fills.length, kind: 'close', qty: cur.qty });
+      } else fill = px * (1 - dir * slip(qc * px));
+      const mc = full ? cur.margin : cur.margin * frac; // 닫는 몫의 증거금
+      const pnl = (fill - cur.entry) * qc * dir;
+      const fee = fill * qc * s.cfg.feeRate;
+      const pay = Math.max(0, mc + pnl) - fee;
+      p.snaps.push({ coin: e.coin, pos: clone(cur), li: p.ledger.length, fi: p.fills.length, kind: 'close', qty: qc });
       if (p.snaps.length > 20) p.snaps.shift();
       p.cash += pay;
       p.ledger.push({ coin: e.coin, amt: pay, k: 'close', t: s.t });
-      delete p.pos[e.coin];
-      const f = { id: ++s.seq, t: s.t, ft: s.ft, r: s.round, coin: e.coin, side: cur.side, k: 'close', price: fill, qty: cur.qty, pnl: pnl - fee, fee, lev: cur.lev };
+      if (full) delete p.pos[e.coin];
+      else { cur.qty -= qc; cur.margin -= mc; }
+      const f = { id: ++s.seq, t: s.t, ft: s.ft, r: s.round, coin: e.coin, side: cur.side, k: 'close', price: fill, qty: qc, pnl: pnl - fee, fee, lev: cur.lev };
+      if (!full) f.frac = frac;
+      if (e.why === 'tp' || e.why === 'sl') f.why = e.why;
       if (info) Object.assign(f, info);
       p.fills.push(f);
       p.trades++;
+      if (f.why) {
+        const pl = pnl - fee; const sg = pl >= 0 ? '+' : '−';
+        note(s, 'tpsl', p.name + ' ' + e.coin + ' ' + (f.why === 'tp' ? '익절' : '손절') + ' 체결 · ' + sg + money(Math.abs(pl)), p.en + ' ' + (f.why === 'tp' ? 'take-profit' : 'stop-loss') + ' on ' + e.coin + ' · ' + sg + money(Math.abs(pl)), p.id, { coin: e.coin, why: f.why, pnl: pl, side: cur.side, lev: cur.lev });
+      }
+      return OK;
+    },
+    // 익절·손절 걸기: 익절은 지금 가격보다 이익 쪽, 손절은 손해 쪽이어야 한다. 0이나 빈 값은 지운다.
+    tpsl(s, e) {
+      if (s.status !== 'running') return fail('status');
+      const p = s.players[e.pid];
+      if (!p) return fail('player');
+      if (p.out != null) return fail('out');
+      const ps = p.pos[e.coin];
+      if (!ps) return fail('nopos');
+      const px = s.prices[e.coin]; const d = dirOf(ps.side);
+      const tp = e.tp == null || +e.tp === 0 ? null : +e.tp;
+      const sl = e.sl == null || +e.sl === 0 ? null : +e.sl;
+      if (tp != null && !(tp > 0 && (tp - px) * d > 0)) return fail('tp');
+      if (sl != null && !(sl > 0 && (px - sl) * d > 0)) return fail('sl');
+      ps.tp = tp; ps.sl = sl;
       return OK;
     },
     undo(s, e) {
@@ -710,6 +739,23 @@
     return s;
   }
 
+  // 지금 시세에서 실행할 익절·손절 목록(서버가 close 이벤트로 넣는다)
+  function tpslDue(s) {
+    const out = [];
+    if (s.status !== 'running') return out;
+    for (const id of s.order) {
+      const p = s.players[id];
+      if (p.out != null) continue;
+      for (const k of Object.keys(p.pos)) {
+        const ps = p.pos[k]; const px = s.prices[k]; const d = dirOf(ps.side);
+        if (!(px > 0)) continue;
+        if (ps.tp != null && (px - ps.tp) * d >= 0) out.push({ pid: id, coin: k, why: 'tp' });
+        else if (ps.sl != null && (ps.sl - px) * d >= 0) out.push({ pid: id, coin: k, why: 'sl' });
+      }
+    }
+    return out;
+  }
+
   // 지금 라운드 정보(화면용): 라운드 번호, 이름, 남길 인원, 살아 있는 인원
   function roundInfo(s) {
     const c = s.cfg;
@@ -806,5 +852,5 @@
     return out;
   }
 
-  return { COINS, PRESETS, RULES, RULES2, MIN, DEFAULTS, createMatch, apply, replay, equity, standings, teamStandings, maxLev, liqPrice, upnl, pnlSplit, walk, trim, attachBook, roundInfo, normalizeOpts, roundName, rulesText };
+  return { COINS, PRESETS, RULES, RULES2, MIN, DEFAULTS, createMatch, apply, replay, equity, standings, teamStandings, maxLev, liqPrice, upnl, pnlSplit, walk, trim, attachBook, roundInfo, normalizeOpts, roundName, rulesText, tpslDue };
 });
