@@ -26,7 +26,7 @@ function stream(url) {
           const blk = buf.slice(0, i); buf = buf.slice(i + 2);
           const ev = /^event: (.+)$/m.exec(blk); const da = /^data: (.*)$/m.exec(blk);
           if (!ev || !da) continue;
-          if (ev[1] === 'hello') o.hello.push(JSON.parse(da[1])); else if (ev[1] === 'evs') o.evs.push(...JSON.parse(da[1])); else o[ev[1]]++;
+          if (ev[1] === 'hello') o.hello.push(JSON.parse(da[1])); else if (ev[1] === 'evs' || ev[1] === 'resume') { const d = JSON.parse(da[1]); o.evs.push(...(Array.isArray(d) ? d : d.evs)); } else o[ev[1]]++;
         }
       }
     } catch (e) {}

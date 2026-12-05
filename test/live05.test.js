@@ -30,7 +30,7 @@ function stream(url) {
           const ev = /^event: (.+)$/m.exec(blk); const da = /^data: (.*)$/m.exec(blk);
           if (!ev || !da) continue;
           const d = JSON.parse(da[1]);
-          if (ev[1] === 'hello') o.hello.push(d); else if (ev[1] === 'evs') o.evs.push(...d); else if (ev[1] === 'trades') o.trades.push(d); else o[ev[1]] = d;
+          if (ev[1] === 'hello') o.hello.push(d); else if (ev[1] === 'evs' || ev[1] === 'resume') o.evs.push(...(Array.isArray(d) ? d : d.evs)); else if (ev[1] === 'trades') o.trades.push(d); else o[ev[1]] = d;
         }
       }
     } catch (e) {}

@@ -5,7 +5,8 @@ const d = __dirname;
 const ui = fs.readFileSync(path.join(d, 'src', 'ui.html'), 'utf8');
 const out = ui
   .replace('/*@ENGINE@*/', () => fs.readFileSync(path.join(d, 'engine.js'), 'utf8'))
-  .replace('/*@SIM@*/', () => fs.readFileSync(path.join(d, 'sim.js'), 'utf8'));
+  .replace('/*@SIM@*/', () => fs.readFileSync(path.join(d, 'sim.js'), 'utf8'))
+  .replace('/*@DIRECTOR@*/', () => fs.readFileSync(path.join(d, 'director.js'), 'utf8'));
 if (out.includes('/*@')) throw new Error('placeholder left');
 fs.mkdirSync(path.join(d, 'public'), { recursive: true });
 fs.writeFileSync(path.join(d, 'public', 'app.html'), out);

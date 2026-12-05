@@ -20,12 +20,16 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
+const { monitorEventLoopDelay } = require('perf_hooks');
 const os = require('os');
 const E = require('./engine.js');
 const S = require('./sim.js');
+const D = require('./director.js');
 const { makeFeed } = require('./feeds.js');
 const { makeStore, makeKlines } = require('./candles.js');
 const { makeExec } = require('./exec.js');
+const { makeHlExec } = require('./exec-hl.js');
 
 // ---------- 설정 ----------
 const ARGS = {};
@@ -48,7 +52,11 @@ const log = (...a) => console.log(new Date(Date.now() + 9 * 3600e3).toISOString(
 try { fs.writeFileSync(path.join(DATA, 'server.pid'), String(process.pid)); } catch (e) {}
 
 // 테스트넷 체결 설정(config.json의 exec). 시세는 exec.feed 이름의 venues 항목을 쓴다.
-const XC = CFG.exec ? Object.assign({}, CFG.exec) : null;
+// --exec 이름: config.json execs 안의 다른 체결 설정(예: hyperliquid). 없으면 exec
+const XSEL = typeof ARGS.exec === 'string' ? ARGS.exec : null;
+const XBASE = XSEL ? (CFG.execs || {})[XSEL] : CFG.exec;
+if (XSEL && !XBASE) { console.error('config.json execs에 없는 체결 설정이에요: ' + XSEL); process.exit(1); }
+const XC = XBASE ? Object.assign({}, XBASE) : null;
 if (XC && ARGS['exec-rest']) XC.rest = String(ARGS['exec-rest']);
 if (XC && ARGS['exec-feed']) XC.feed = String(ARGS['exec-feed']);
 if (XC && ARGS['exec-scale']) XC.scale = +ARGS['exec-scale'];
@@ -75,11 +83,35 @@ function loadCodes() {
 }
 
 // ---------- 예비 노트북: 주서버 기록을 따라 받기만 ----------
+// 기록 묶음에는 번호(from)가 붙어 있다. 빠진 번호는 /api/log로 메우고, 다시 붙을 때는 마지막 번호부터 이어 받는다(Last-Event-ID)
 if (ARGS.follow) {
-  const url = new URL('/api/stream', ARGS.follow);
-  let file = null;
+  const base = new URL(ARGS.follow);
+  const mod = base.protocol === 'https:' ? require('https') : http;
+  let file = null; let mid = null; let have = 0; let busy = false; let cur = null; const queue = [];
+  const getJson = (p) => new Promise((resolve, reject) => {
+    mod.get(new URL(p, base), (r) => { let b = ''; r.setEncoding('utf8'); r.on('data', (c) => { b += c; }); r.on('end', () => { try { resolve(JSON.parse(b)); } catch (e) { reject(e); } }); }).on('error', reject);
+  });
+  async function fetchLog(id, from, to) { const out = []; for (let a = from; a < to; a += 2000) { const j = await getJson(`/api/log?id=${id}&from=${a}&to=${Math.min(to, a + 2000)}`); if (!j.ok) throw new Error(j.reason || 'log'); out.push(...j.evs); } return out; }
+  const append = (evs) => { if (evs.length) fs.appendFileSync(file, evs.map((x) => JSON.stringify(x)).join('\n') + '\n'); have += evs.length; };
+  async function take(d) {
+    if (!file || String(d.id) !== String(mid)) return;
+    if (d.from > have) append(await fetchLog(mid, have, d.from));
+    const skip = have - d.from; if (skip < d.evs.length) append(d.evs.slice(Math.max(0, skip)));
+  }
+  async function onHello(d) {
+    const lg = d.log || await fetchLog(d.id, 0, d.seq);
+    mid = d.id; file = path.join(DATA, `mirror-${d.id}.jsonl`);
+    fs.writeFileSync(file, JSON.stringify({ opts: d.opts, id: d.id }) + '\n' + lg.map((x) => JSON.stringify(x)).join('\n') + (lg.length ? '\n' : ''));
+    have = lg.length;
+    log(`[예비] 경기 ${d.id} 기록 ${have}건 받음 → ${file}`);
+  }
+  async function drain() {
+    if (busy) return; busy = true;
+    try { while (queue.length) { const [k, d] = queue.shift(); try { if (k === 'hello') await onHello(d); else await take(Array.isArray(d) ? { id: mid, from: have, evs: d } : d); } catch (e) { log('[예비] 기록 받기 실패 · ' + e.message + ' · 처음부터 다시 받아요'); file = null; if (cur) cur.destroy(); } } } finally { busy = false; }
+  }
   const connect = () => {
-    (url.protocol === 'https:' ? require('https') : http).get(url, (res) => {
+    const headers = file && mid ? { 'last-event-id': `${mid}.${have}` } : {};
+    cur = mod.get(new URL('/api/stream?lite=1', base), { headers }, (res) => {
       log('[예비] 주서버에 붙었어요 · ' + ARGS.follow);
       let buf = '';
       res.setEncoding('utf8');
@@ -90,15 +122,7 @@ if (ARGS.follow) {
           const block = buf.slice(0, i); buf = buf.slice(i + 2);
           const ev = /^event: (.+)$/m.exec(block); const da = /^data: (.*)$/m.exec(block);
           if (!ev || !da) continue;
-          if (ev[1] === 'hello') {
-            const d = JSON.parse(da[1]);
-            file = path.join(DATA, `mirror-${d.id}.jsonl`);
-            fs.writeFileSync(file, JSON.stringify({ opts: d.opts, id: d.id }) + '\n' + d.log.map((x) => JSON.stringify(x)).join('\n') + (d.log.length ? '\n' : ''));
-            log(`[예비] 경기 ${d.id} 기록 ${d.log.length}건 받음 → ${file}`);
-          } else if (ev[1] === 'evs' && file) {
-            const evs = JSON.parse(da[1]);
-            if (evs.length) fs.appendFileSync(file, evs.map((x) => JSON.stringify(x)).join('\n') + '\n');
-          }
+          if (ev[1] === 'hello' || ev[1] === 'evs' || ev[1] === 'resume') { queue.push([ev[1], JSON.parse(da[1])]); drain(); }
         }
       });
       res.on('end', () => { log('[예비] 주서버 연결이 끊겼어요 · 2초 뒤 다시 붙어요. 주서버가 죽었으면 이 노트북에서 --resume ' + (file || '기록파일') + ' 로 이어서 켜요'); setTimeout(connect, 2000); });
@@ -143,7 +167,9 @@ function feedFor(id) {
   return f;
 }
 const mainFeed = feedFor(VENUE_ID);
-const exec = XC ? makeExec(XC, { log, dataDir: DATA, allowMainnet: !!ARGS['allow-mainnet-exec'] }) : null;
+const exec = XC ? (XC.type === 'hyperliquid' ? makeHlExec : makeExec)(XC, { log, dataDir: DATA, allowMainnet: !!ARGS['allow-mainnet-exec'] }) : null;
+// 테스트넷 경기 중에는 거래소 연결을 데워 둔다(첫 주문이 TLS 손잡기로 늦지 않게)
+setInterval(() => { if (exec && exec.warm && M && M.exec) exec.warm().catch(() => {}); }, 5000).unref();
 
 // 경기 설정(생존전): 운영 화면에서 정한 값은 data/settings.json, 저장한 프리셋은 data/presets.json
 const ENV = { coins: COINS, x2Coin: CFG.match.x2Coin, x500Coin: CFG.match.x500Coin, execOk: !!exec };
@@ -196,6 +222,7 @@ function matchOpts(type, capital) {
 
 function newMatch(type, capital) {
   if (M && (M.s.status === 'running' || M.s.status === 'paused' || M.s.status === 'break')) { apply({ type: 'abort' }); flush(); }
+  pending = [];
   const id = Date.now();
   const opts = matchOpts(type, capital);
   const file = path.join(DATA, `match-${id}.jsonl`);
@@ -207,6 +234,7 @@ function newMatch(type, capital) {
   lastFt = Math.max(lastFt, opts.ft0);
   log(`[경기] 새 경기 ${E.PRESETS[type] ? E.PRESETS[type].ko : type} · ${opts.players.length}명 · ${opts.venue}${M.exec ? ' · 테스트넷 체결' : ' · 모의 체결'}`);
   flowAttach();
+  CAM = D.create(Date.now()); D.quiet(CAM, M.s, Date.now());
   hello();
 }
 
@@ -228,6 +256,7 @@ function resume(file) {
   if (s.status === 'running') { if (E.apply(s, { type: 'pause', why: 'feed' }).ok) fs.appendFileSync(out, JSON.stringify({ type: 'pause', why: 'feed' }) + '\n'); }
   log(`[복구] 경기 ${head.id} 기록 ${n}건으로 이어 가요 · 상태 ${s.status}${s.status === 'paused' ? ' (운영 화면에서 재개를 눌러요)' : ''}`);
   flowAttach();
+  CAM = D.create(Date.now()); D.quiet(CAM, M.s, Date.now());
 }
 
 // ---------- 테스트넷 체결 ----------
@@ -249,7 +278,9 @@ function venueOrder(ev) {
     // 명목금액이 넘지 않게 0.3% 여유를 두고 수량을 정한다
     const qty = (pre2.margin * pre2.lev) / (ref * 1.003);
     let r;
-    try { r = await exec.market(ev.pid, ev.coin, ev.side, qty, false); } catch (e) { log(`[테스트넷] ${ev.pid} ${ev.coin} 진입 실패 · ${e.message}`); return venueFail(e); }
+    const x0 = performance.now();
+    try { r = await exec.market(ev.pid, ev.coin, ev.side, qty, false, ref); } catch (e) { ring(MET.exec, performance.now() - x0); log(`[테스트넷] ${ev.pid} ${ev.coin} 진입 실패 · ${e.message}`); return venueFail(e); }
+    ring(MET.exec, performance.now() - x0);
     const full = { type: 'order', pid: ev.pid, coin: ev.coin, side: ev.side, margin: pre2.margin, lev: pre2.lev, t: M.s.t, x: { px: r.px, qty: r.qty, id: r.id } };
     const a = apply(full);
     if (!a.ok) { log(`[테스트넷] 거래소는 체결됐지만 경기 기록이 거절했어요(${a.reason}) · 맞추기로 되돌려요`); return a; }
@@ -274,7 +305,9 @@ function venueClose(pid, coin, frac, why) {
     let qty = fullClose ? ps.qty : ps.qty * frac;
     if (fullClose) { const xp = Math.abs(exec.pos(pid)[coin] || 0) / exec.scale; if (xp > 0 && Math.abs(xp - ps.qty) / ps.qty < 0.01) qty = xp; }
     let r;
-    try { r = await exec.market(pid, coin, ps.side === 'long' ? 'short' : 'long', qty, true); } catch (e) { failed = true; log(`[테스트넷] ${pid} ${coin} ${why ? (why === 'tp' ? '익절' : '손절') : '닫기'} 실패 · ${e.message}`); return venueFail(e); }
+    const x0 = performance.now();
+    const lvc = M.feed.levels(coin, ps.side === 'long' ? 'bids' : 'asks'); const refc = lvc && lvc[0] ? lvc[0][0] : M.feed.mark(coin);
+    try { r = await exec.market(pid, coin, ps.side === 'long' ? 'short' : 'long', qty, true, refc); ring(MET.exec, performance.now() - x0); } catch (e) { ring(MET.exec, performance.now() - x0); failed = true; log(`[테스트넷] ${pid} ${coin} ${why ? (why === 'tp' ? '익절' : '손절') : '닫기'} 실패 · ${e.message}`); return venueFail(e); }
     const ev = { type: 'close', pid, coin, t: M.s.t, x: { px: r.px, qty: r.qty, id: r.id } };
     if (!fullClose) ev.frac = frac;
     if (why) ev.why = why;
@@ -298,7 +331,7 @@ function venueLimitFill(d) {
     const qty = o.reduce ? Math.min(o.qty, ps ? ps.qty : 0) : o.qty;
     if (!(qty > 0)) return;
     let r;
-    try { r = await exec.market(d.pid, o.coin, o.side, qty, !!o.reduce); } catch (e) { failed = true; log(`[테스트넷] ${d.pid} 지정가 ${o.coin} 체결 실패 · ${e.message}`); return; }
+    try { r = await exec.market(d.pid, o.coin, o.side, qty, !!o.reduce, M.feed.mark(o.coin)); } catch (e) { failed = true; log(`[테스트넷] ${d.pid} 지정가 ${o.coin} 체결 실패 · ${e.message}`); return; }
     const a = apply({ type: 'lfill', pid: d.pid, oid: o.oid, t: M.s.t, x: { px: r.px, qty: r.qty, id: r.id } });
     if (!a.ok) log(`[테스트넷] 지정가 체결 기록 거절(${a.reason}) · 맞추기로 맞춰요`);
     flush();
@@ -425,32 +458,65 @@ function loop() {
   flowTick();
   reconcile();
   flush();
-  if (Object.keys(tradeBuf).length) { const b = tradeBuf; tradeBuf = {}; sendPicked('trades', b); }
+  if (D.tick(E, M.s, CAM, Date.now())) camSend();
 }
 
 // ---------- 화면으로 흘려 보내기(SSE) ----------
 const clients = new Set();
 const seatConns = {}; // 좌석별 열린 화면 수(접속 표시용, 코드 없음)
 const lastAct = {}; // 좌석별 마지막 입력 시각
-function presence() { const o = {}; for (let i = 1; i <= 8; i++) { const k = 'p' + i; o[k] = { n: seatConns[k] || 0, ago: lastAct[k] ? Math.round((Date.now() - lastAct[k]) / 1000) : null }; } return o; }
-function sse(res, event, data) { try { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); } catch (e) {} }
-function sseRaw(res, event, str) { try { res.write(`event: ${event}\ndata: ${str}\n\n`); } catch (e) {} }
+// 좌석별 접속 수·마지막 입력·왕복(핑)·실시간 줄 지연(화면이 /api/ping으로 알려 준 값)
+function presence() {
+  const o = {}; const now = Date.now();
+  for (let i = 1; i <= 8; i++) { const k = 'p' + i; o[k] = { n: seatConns[k] || 0, ago: lastAct[k] ? Math.round((now - lastAct[k]) / 1000) : null }; }
+  const at = {};
+  for (const c of clients) if (c.seat && o[c.seat] && c.pingAt && now - c.pingAt < 20000 && (!at[c.seat] || c.pingAt > at[c.seat])) { at[c.seat] = c.pingAt; o[c.seat].rtt = c.rtt; o[c.seat].lag = c.lag; }
+  return o;
+}
+// 받아 가지 못해 쌓이는 화면은 끊는다(다시 붙으면 마지막 번호부터 이어 받는다). 한 화면이 서버 메모리를 다 먹지 않게
+const SSE_MAX_BUF = 4 * 1024 * 1024;
+const NET = { drops: 0, resumes: 0, hellos: 0, logReqs: 0, dups: 0 };
+function sseRaw(res, event, str, id) {
+  if (res.destroyed) return;
+  if (res.writableLength > SSE_MAX_BUF) { NET.drops++; log(`[연결] 받지 못하고 쌓인 화면 하나를 끊었어요(${Math.round(res.writableLength / 1e6)}MB) · 다시 붙으면 이어 받아요`); try { res.destroy(); } catch (e) {} return; }
+  try { res.write((id ? 'id: ' + id + '\n' : '') + 'event: ' + event + '\ndata: ' + str + '\n\n'); } catch (e) {}
+}
+function sse(res, event, data, id) { sseRaw(res, event, JSON.stringify(data), id); }
 // 화면마다 보는 코인만 보낸다: 선수 거래 화면은 ?book=코인으로 열고 코인을 바꾸면 /api/watch. 보는 코인이 없는 화면(운영·방송·예전 화면)은 모든 코인.
 // 같은 내용은 한 번만 글로 바꿔 여러 화면에 보낸다.
 function pick(o, w) { if (!w) return o; const r = {}; if (o[w] !== undefined) r[w] = o[w]; return r; }
 function sendPicked(event, o) {
   const cache = new Map();
   for (const c of clients) {
+    if (c.lite) continue;
     const k = c.watch || '*'; let str = cache.get(k);
     if (str === undefined) { str = JSON.stringify(pick(o, c.watch)); cache.set(k, str); }
     if (c.watch && str === '{}') continue;
     sseRaw(c, event, str);
   }
 }
-function flush() { if (!pending.length) return; const evs = pending; pending = []; for (const c of clients) sse(c, 'evs', evs); }
+// 기록 묶음에는 경기 번호(id)와 첫 기록의 번호(from)를 붙인다. 화면은 번호로 겹친 것을 거르고 빠진 것을 메운다.
+// SSE id(경기.다음 번호)를 같이 보내서, 끊겼다 다시 붙는 화면은 Last-Event-ID로 빠진 것만 받는다
+function flush() {
+  if (!pending.length) return;
+  const evs = pending; pending = [];
+  if (!M) return;
+  const n = M.s.log.length;
+  const str = JSON.stringify({ id: M.id, from: n - evs.length, w: Date.now(), evs });
+  const eid = M.id + '.' + n;
+  for (const c of clients) sseRaw(c, 'evs', str, eid);
+}
+// 처음 붙는 화면: 기록이 길면 싣지 않고, 화면이 /api/log로 나눠(압축해서) 받는다
+const HELLO_INLINE = +ARGS['hello-inline'] > 0 ? +ARGS['hello-inline'] : 1500; // 시험용으로 --hello-inline 숫자
+function helloData() {
+  const n = M.s.log.length;
+  const d = { id: M.id, seq: n, opts: M.opts, venue: M.opts.venue || V.label, exec: M.exec ? { label: exec ? exec.label : 'Aster 테스트넷', scale: exec ? exec.scale : 1 } : null, server: E.VERSION, flow: flowPub(), theme: themeOf(M.feedId), skin: SKIN.id, skinAt: SKIN.at, cam: camPub() };
+  if (n <= HELLO_INLINE) d.log = M.s.log;
+  return d;
+}
 function hello(res) {
-  const d = { id: M.id, opts: M.opts, log: M.s.log, venue: M.opts.venue || V.label, exec: M.exec ? { label: exec ? exec.label : 'Aster 테스트넷', scale: exec ? exec.scale : 1 } : null, server: E.VERSION, flow: flowPub(), theme: themeOf(M.feedId), skin: SKIN.id };
-  if (res) sse(res, 'hello', d); else for (const c of clients) sse(c, 'hello', d);
+  const str = JSON.stringify(helloData()); const eid = M.id + '.' + M.s.log.length;
+  if (res) { NET.hellos++; sseRaw(res, 'hello', str, eid); } else for (const c of clients) { NET.hellos++; sseRaw(c, 'hello', str, eid); }
 }
 const coinsNow = () => (M ? M.s.cfg.coins : COINS);
 // 선수 화면 색: 경기 거래소 분위기(로고 없이 색만). config venues.X.theme / themeVars
@@ -463,9 +529,57 @@ function mktSnap() {
 }
 function recentTrades() { const o = {}; const f = F(); if (!f.trades) return o; for (const c of coinsNow()) o[c] = f.trades(c).slice(-40).map((x) => [x.p, +x.q.toPrecision(6), x.m ? 1 : 0, x.t]); return o; }
 setInterval(() => { if (clients.size) { const pr = presence(); for (const c of clients) sse(c, 'presence', pr); } }, 2000);
-setInterval(() => { if (clients.size) sendPicked('book', bookSnap()); }, 250);
-setInterval(() => { if (clients.size) { const m = mktSnap(); for (const c of clients) sse(c, 'mkt', m); } }, 1000);
+// 호가: 0.1초마다, 바뀐 화면에만 보낸다. 코인 하나를 보는 선수 화면은 그 코인만, 전부 보는 예전 화면은 0.3초마다.
+// 체결 줄도 같이 0.1초마다(예전에는 0.25초)
+let bookTick = 0;
+setInterval(() => {
+  if (!clients.size) return;
+  bookTick++;
+  feedTrades();
+  const f = F(); const one = new Map(); let all = null;
+  const strOf = (coin) => { let x = one.get(coin); if (x === undefined) { x = JSON.stringify({ [coin]: { asks: (f.levels(coin, 'asks') || []).slice(0, 15), bids: (f.levels(coin, 'bids') || []).slice(0, 15) } }); one.set(coin, x); } return x; };
+  for (const c of clients) {
+    if (c.lite) continue;
+    let x;
+    if (c.watch) x = strOf(c.watch);
+    else { if (bookTick % 3) continue; if (all === null) all = JSON.stringify(bookSnap()); x = all; }
+    if (x === c.lastBook) continue;
+    c.lastBook = x; sseRaw(c, 'book', x);
+  }
+  if (Object.keys(tradeBuf).length) { const tb = tradeBuf; tradeBuf = {}; sendPicked('trades', tb); }
+}, 100);
+setInterval(() => { if (clients.size) { const m = JSON.stringify(mktSnap()); for (const c of clients) if (!c.lite) sseRaw(c, 'mkt', m); } }, 1000);
 setInterval(() => { const f = F(); const d = { age: f.ages(), venue: M ? M.opts.venue : V.label, info: f.info ? f.info() : null }; for (const c of clients) sse(c, 'feed', d); }, 1000);
+
+// ---------- 방송 연출: 서버가 장면을 정하고 모든 방송 화면이 따라간다 ----------
+let CAM = D.create(Date.now());
+const camPub = () => Object.assign(D.pub(CAM), { now: Date.now() });
+function camSend() { const x = JSON.stringify(camPub()); for (const c of clients) sseRaw(c, 'cam', x); }
+const CAM_KINDS = new Set(['auto', 'step', ...D.SCENES]);
+function camEv(w, ev) {
+  if (w.role !== 'admin') return { ok: false, reason: 'role' };
+  const kind = String(ev.kind || '');
+  if (!CAM_KINDS.has(kind)) return { ok: false, reason: 'cam' };
+  if (ev.target && !M.s.players[ev.target]) return { ok: false, reason: 'target' };
+  D.pick(E, M.s, CAM, { scene: kind, pid: ev.target || null, step: +ev.n || 0 }, Date.now());
+  camSend();
+  log(`[방송] 장면 · ${kind}${ev.target ? ' ' + ev.target : ''}`);
+  return { ok: true };
+}
+
+// ---------- 지표: 주문 처리 시간, 거래소 왕복, 서버가 밀린 정도(이벤트 루프 지연) ----------
+const MET = { act: [], exec: [] };
+function ring(a, v) { a.push(v); if (a.length > 2000) a.splice(0, a.length - 2000); }
+function pstat(a) {
+  if (!a.length) return null;
+  const x = [...a].sort((p, q) => p - q); const at = (k) => +x[Math.min(x.length - 1, Math.floor(k * x.length))].toFixed(2);
+  return { n: a.length, p50: at(0.5), p95: at(0.95), p99: at(0.99), max: +x[x.length - 1].toFixed(2) };
+}
+const LOOP = monitorEventLoopDelay({ resolution: 10 }); LOOP.enable();
+let loopLast = null; // 지난 30초
+// 재는 간격(10ms)이 값에 같이 들어 있어서 뺀다 → 실제로 밀린 시간
+const loopNow = () => { const x = (v) => Math.max(0, +(v / 1e6 - 10).toFixed(1)); return { p50: x(LOOP.percentile(50)), p99: x(LOOP.percentile(99)), max: x(LOOP.max) }; };
+setInterval(() => { loopLast = loopNow(); LOOP.reset(); }, 30000).unref();
 
 // ---------- 누가 무엇을 할 수 있나 ----------
 const PLAYER_EV = new Set(['order', 'close', 'limit', 'cancel', 'tpsl', 'undo', 'ban']);
@@ -506,14 +620,41 @@ function who(code, seat, ip) {
 const bucket = {};
 function tooFast(key) { const t = Date.now(); const b = (bucket[key] = (bucket[key] || []).filter((x) => t - x < 1000)); b.push(t); return b.length > 8; }
 
+// 같은 주문을 두 번 넣지 않게: 화면이 누를 때마다 만든 번호(cid). 답을 못 받아 다시 보내도 처음 결과를 돌려준다(2분 기억)
+const CIDS = new Map();
+setInterval(() => { const t = Date.now(); for (const [k, v] of CIDS) if (t - v.at > 120000) CIDS.delete(k); }, 30000).unref();
 async function act(body, ip) {
   const w = who(body.code, body.seat, ip);
   if (!w) return { ok: false, reason: 'code' };
   if (w.role === 'locked') return { ok: false, reason: 'locked' };
+  const cid = typeof body.cid === 'string' && /^[A-Za-z0-9_-]{6,40}$/.test(body.cid) ? body.cid : null;
+  if (!cid) return actAs(w, body);
+  const k = (w.pid || w.role) + '|' + cid;
+  const hit = CIDS.get(k);
+  if (hit) { NET.dups++; return Object.assign({}, await hit.p, { dup: true }); }
+  const pr = actAs(w, body);
+  CIDS.set(k, { at: Date.now(), p: pr });
+  if (CIDS.size > 5000) CIDS.delete(CIDS.keys().next().value);
+  return pr;
+}
+// 답에 그 사이 생긴 기록을 같이 싣는다: 실시간 줄이 앞단 프록시에서 늦게 와도 화면이 바로 바뀌게(겹친 것은 화면이 번호로 거른다)
+function withDelta(r, b) {
+  const o = Object.assign({}, r);
+  if (!M) return o;
+  const n = M.s.log.length; const have = Math.floor(+b.have);
+  if (String(b.mid) === String(M.id) && have >= 0 && have <= n) {
+    if (n - have <= 400) o.d = { id: M.id, from: have, w: Date.now(), evs: M.s.log.slice(have) };
+    else o.behind = true;
+  }
+  o.seq = n;
+  return o;
+}
+async function actAs(w, body) {
   const ev = clean(body.ev || {});
   if (ev.type === 'skin') { if (tooFast(w.pid || 'admin')) return { ok: false, reason: 'slow' }; return skinEv(w, ev); }
   if (!M) return { ok: false, reason: 'status' };
   if (ev.type === 'ready' || ev.type === 'flow') { if (tooFast(w.pid || 'admin')) return { ok: false, reason: 'slow' }; return flowEv(w, ev); }
+  if (ev.type === 'cam') { if (tooFast(w.pid || 'admin')) return { ok: false, reason: 'slow' }; return camEv(w, ev); }
   if (w.role === 'player') { if (!PLAYER_EV.has(ev.type)) return { ok: false, reason: 'role' }; ev.pid = w.pid; if (M.bots && M.bots.b[w.pid]) M.bots.b[w.pid].human = true; }
   else if (!ADMIN_EV.has(ev.type)) return { ok: false, reason: 'role' };
   if (tooFast(w.pid || 'admin')) return { ok: false, reason: 'slow' };
@@ -652,8 +793,13 @@ const LOGO_RE = /^\/logos\/([a-z0-9][a-z0-9._-]{0,60})\.(png|svg|webp|jpe?g)$/i;
 const LOGO_TYPES = { png: 'image/png', svg: 'image/svg+xml', webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg' };
 const HEXC = /^#[0-9a-fA-F]{3,8}$/;
 const cssVars = (o) => { const vars = {}; for (const [k, x] of Object.entries(o && typeof o === 'object' ? o : {})) if (/^--[a-z0-9-]{1,24}$/.test(k) && /^[#a-zA-Z0-9(),.% -]{1,40}$/.test(String(x))) vars[k] = String(x); return vars; };
+const BRAND_DIR = path.join(DATA, 'logos');
+const BRAND_FILE = path.join(DATA, 'brand.json');
+let BRAND = {}; try { BRAND = JSON.parse(fs.readFileSync(BRAND_FILE, 'utf8')) || {}; } catch (e) { BRAND = {}; }
+const logoPath = (name) => { for (const dir of [BRAND_DIR, LOGO_DIR]) { const f = path.join(dir, name); if (f.startsWith(dir + path.sep) && fs.existsSync(f)) return f; } return null; };
 function skinsAll() {
-  const X = CFG.skins && typeof CFG.skins === 'object' ? CFG.skins : {};
+  const X = {}; const C = CFG.skins && typeof CFG.skins === 'object' ? CFG.skins : {};
+  for (const id of new Set([...Object.keys(C), ...Object.keys(BRAND)])) X[id] = Object.assign({}, C[id] || {}, BRAND[id] || {});
   const out = SKIN_BASE.map((k) => Object.assign({}, k));
   for (const [id, v] of Object.entries(X)) {
     if (!/^[a-z0-9]{1,20}$/.test(id) || !v || typeof v !== 'object') continue;
@@ -663,26 +809,74 @@ function skinsAll() {
     if (HEXC.test(v.bg || '')) k.bg = v.bg;
     if (HEXC.test(v.fg || '')) k.fg = v.fg;
     if (typeof v.dark === 'boolean') k.dark = v.dark;
-    const lm = typeof v.logo === 'string' ? LOGO_RE.exec(v.logo) : null;
-    if (lm && fs.existsSync(path.join(LOGO_DIR, lm[1] + '.' + lm[2]))) k.logo = v.logo;
+    for (const f of ['logo', 'icon']) { const lm = typeof v[f] === 'string' ? LOGO_RE.exec(v[f]) : null; if (lm && logoPath(lm[1] + '.' + lm[2])) k[f] = v[f]; }
     const vars = cssVars(v.vars); if (Object.keys(vars).length) k.vars = vars;
     if (v.hide === true) k.hide = true;
   }
   return out.filter((k) => !k.hide);
 }
 const SKIN_FILE = path.join(DATA, 'skin.json');
-const SKIN = { id: 'auto' };
+const SKIN = { id: 'auto', at: 0 };
 const skinOk = (id) => id === 'auto' || skinsAll().some((k) => k.id === id);
-try { const f = JSON.parse(fs.readFileSync(SKIN_FILE, 'utf8')); if (skinOk(f.id)) SKIN.id = f.id; } catch (e) {}
+try { const f = JSON.parse(fs.readFileSync(SKIN_FILE, 'utf8')); if (skinOk(f.id)) { SKIN.id = f.id; SKIN.at = +f.at || 0; } } catch (e) {}
 function skinEv(w, ev) {
   if (w.role !== 'admin') return { ok: false, reason: 'role' };
   const id = String(ev.kind || '');
   if (!skinOk(id)) return { ok: false, reason: 'skin' };
-  SKIN.id = id;
-  try { fs.writeFileSync(SKIN_FILE, JSON.stringify({ id })); } catch (e) {}
-  for (const c of clients) sse(c, 'skin', { id });
+  SKIN.id = id; SKIN.at = Date.now();
+  try { fs.writeFileSync(SKIN_FILE, JSON.stringify({ id, at: SKIN.at })); } catch (e) {}
+  for (const c of clients) sse(c, 'skin', { id, at: SKIN.at });
   log(`[화면] 선수 화면 스킨 · ${id === 'auto' ? '자동(경기 거래소 색)' : id}`);
   return { ok: true };
+}
+
+// 운영 화면에서 로고 올리기: 그림 파일만(SVG는 스크립트·바깥 주소가 없는 것만), 600KB까지
+function sniffImage(buf) {
+  if (buf.length > 8 && buf[0] === 0x89 && buf.toString('latin1', 1, 4) === 'PNG') return 'png';
+  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
+  if (buf.length > 12 && buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') return 'webp';
+  const head = buf.toString('utf8', 0, Math.min(buf.length, 2048)).replace(/^\uFEFF/, '').trimStart();
+  if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(head)) return 'svg';
+  return null;
+}
+function svgUnsafe(txt) {
+  if (/<script|<foreignObject|<iframe|<embed|<object|<!ENTITY|javascript:|data:text\/html/i.test(txt)) return true;
+  if (/\son[a-z]+\s*=/i.test(txt)) return true;
+  if (/(?:xlink:)?href\s*=\s*["']\s*(?!#|data:image\/)/i.test(txt)) return true;
+  if (/url\(\s*["']?\s*(?!#|data:image\/)/i.test(txt)) return true;
+  return false;
+}
+function brandEv(b) {
+  const id = String(b.id || '');
+  if (!skinsAll().some((k) => k.id === id) && !SKIN_BASE.some((k) => k.id === id)) return { ok: false, reason: 'skin' };
+  const cur = Object.assign({}, BRAND[id] || {});
+  if (b.remove) {
+    const rm = b.remove === 'all' ? ['logo', 'icon', 'bg', 'fg', 'name'] : b.remove === 'files' ? ['logo', 'icon'] : [String(b.remove)];
+    for (const f of rm) { const om = typeof cur[f] === 'string' ? LOGO_RE.exec(cur[f]) : null; const of = om ? path.join(BRAND_DIR, om[1] + '.' + om[2]) : null; if (of && fs.existsSync(of)) try { fs.unlinkSync(of); } catch (e) {} delete cur[f]; }
+  }
+  if (b.colors && typeof b.colors === 'object') { for (const f of ['bg', 'fg']) if (b.colors[f] != null) { if (!HEXC.test(String(b.colors[f]))) return { ok: false, reason: 'color' }; cur[f] = String(b.colors[f]); } }
+  if (typeof b.name === 'string' && b.name.trim()) cur.name = b.name.trim().slice(0, 30);
+  if (b.file) {
+    const kind = b.kind === 'icon' ? 'icon' : 'logo';
+    const m = /^data:([a-z/+.-]{3,40});base64,([A-Za-z0-9+/=]+)$/.exec(String(b.file));
+    if (!m) return { ok: false, reason: 'file' };
+    const buf = Buffer.from(m[2], 'base64');
+    if (buf.length > 600 * 1024) return { ok: false, reason: 'big' };
+    const ext = sniffImage(buf);
+    if (!ext) return { ok: false, reason: 'type' };
+    if (ext === 'svg' && svgUnsafe(buf.toString('utf8'))) return { ok: false, reason: 'svg' };
+    fs.mkdirSync(BRAND_DIR, { recursive: true });
+    const name = `${id}-${kind}-${crypto.createHash('sha256').update(buf).digest('hex').slice(0, 10)}.${ext}`;
+    fs.writeFileSync(path.join(BRAND_DIR, name), buf, { mode: 0o644 });
+    const old = cur[kind]; cur[kind] = '/logos/' + name;
+    if (old && old !== cur[kind]) { const om = LOGO_RE.exec(old); const of = om ? path.join(BRAND_DIR, om[1] + '.' + om[2]) : null; if (of && fs.existsSync(of)) try { fs.unlinkSync(of); } catch (e) {} }
+  }
+  if (Object.keys(cur).length) BRAND[id] = cur; else delete BRAND[id];
+  fs.writeFileSync(BRAND_FILE, JSON.stringify(BRAND, null, 2));
+  const list = skinsAll();
+  for (const c of clients) sse(c, 'skins', { skins: list });
+  log(`[화면] ${id} 로고·색 바꿈`);
+  return { ok: true, skins: list };
 }
 
 // ---------- 페이지 ----------
@@ -751,7 +945,7 @@ async function serverCheck() {
 }
 const ALL = ['admin', 'player', 'broadcast-ko', 'broadcast-en', 'referee', 'rules'];
 function inject(html, live) {
-  const tag = `<script>window.CLASH_LIVE=${JSON.stringify(Object.assign({ venue: M ? M.opts.venue : V.label, bots: !!ARGS.bots, theme: themeOf(M ? M.feedId : VENUE_ID), skins: skinsAll(), skin: SKIN.id }, live)).replace(/</g, '\\u003c')}</script>`;
+  const tag = `<script>window.CLASH_LIVE=${JSON.stringify(Object.assign({ venue: M ? M.opts.venue : V.label, bots: !!ARGS.bots, theme: themeOf(M ? M.feedId : VENUE_ID), skins: skinsAll(), skin: SKIN.id, skinAt: SKIN.at, wallet: exec && exec.agentStart && exec.testnet ? { label: exec.label } : null }, live)).replace(/</g, '\\u003c')}</script>`;
   const i = html.indexOf('<script>');
   return html.slice(0, i) + tag + html.slice(i);
 }
@@ -810,6 +1004,7 @@ function venueStatus() {
   return st;
 }
 
+const LOGC = new Map(); // 압축해 둔 꽉 찬 기록 묶음: `${경기}.${from}` → gzip
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   const html = (s) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(s); };
@@ -826,8 +1021,8 @@ const server = http.createServer(async (req, res) => {
   if (p.startsWith('/logos/')) {
     // 스폰서가 준 로고 파일(public/logos). 그림으로만 쓰고, SVG 안의 스크립트는 돌지 않게 막는다
     const lm = LOGO_RE.exec(p);
-    const fp = lm ? path.join(LOGO_DIR, lm[1] + '.' + lm[2]) : null;
-    if (!fp || !fp.startsWith(LOGO_DIR + path.sep) || !fs.existsSync(fp)) { res.writeHead(404); return res.end(); }
+    const fp = lm ? logoPath(lm[1] + '.' + lm[2]) : null;
+    if (!fp) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'content-type': LOGO_TYPES[lm[2].toLowerCase()], 'cache-control': 'public, max-age=3600', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-content-type-options': 'nosniff' });
     return fs.createReadStream(fp).pipe(res);
   }
@@ -844,17 +1039,63 @@ const server = http.createServer(async (req, res) => {
     return html(page({ role: 'player', seat: 'p' + m[1], views: ['player', 'rules'] }));
   }
   if (p === '/api/stream') {
-    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
-    res.write('retry: 1500\n\n');
+    // 앞단 프록시가 모아 보내지 않게(no-transform, x-accel-buffering), 처음 2KB를 채워 바로 열리게
+    req.socket.setNoDelay(true); req.socket.setKeepAlive(true, 30000); req.socket.setTimeout(0);
+    res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', connection: 'keep-alive', 'x-accel-buffering': 'no' });
+    res.write(':' + ' '.repeat(2048) + '\nretry: 1500\n\n');
     clients.add(res);
     const seat = /^p[1-8]$/.test(u.searchParams.get('seat') || '') ? u.searchParams.get('seat') : null;
     if (seat) seatConns[seat] = (seatConns[seat] || 0) + 1;
+    res.seat = seat;
+    // lite=1: 호가·체결·시장 정보 없이(방송·운영·심판·예비 노트북). book=코인: 그 코인만(선수 화면)
+    res.lite = u.searchParams.get('lite') === '1';
     const bk = u.searchParams.get('book'); res.watch = bk && coinsNow().includes(bk) ? bk : null;
     res.sid = crypto.randomBytes(9).toString('base64url');
-    sse(res, 'sid', { sid: res.sid });
-    if (M) { hello(res); sse(res, 'book', pick(bookSnap(), res.watch)); sse(res, 'mkt', mktSnap()); sse(res, 'trades', pick(recentTrades(), res.watch)); sse(res, 'presence', presence()); }
+    sse(res, 'sid', { sid: res.sid, t: Date.now() });
+    if (M) {
+      const lm = /^(\d+)\.(\d+)$/.exec(String(req.headers['last-event-id'] || ''));
+      const n = M.s.log.length;
+      if (lm && lm[1] === String(M.id) && +lm[2] <= n && n - +lm[2] <= 4000) {
+        // 다시 붙은 화면: 마지막으로 받은 번호 뒤부터만
+        NET.resumes++;
+        sse(res, 'resume', { id: M.id, from: +lm[2], w: Date.now(), evs: M.s.log.slice(+lm[2]), flow: flowPub(), skin: SKIN.id, skinAt: SKIN.at, cam: camPub() }, M.id + '.' + n);
+      } else hello(res);
+      if (!res.lite) { const b0 = JSON.stringify(pick(bookSnap(), res.watch)); res.lastBook = b0; sseRaw(res, 'book', b0); sse(res, 'mkt', mktSnap()); sse(res, 'trades', pick(recentTrades(), res.watch)); }
+      sse(res, 'presence', presence());
+    }
     req.on('close', () => { clients.delete(res); if (seat) seatConns[seat] = Math.max(0, (seatConns[seat] || 1) - 1); });
     return;
+  }
+  if (p === '/api/ping') {
+    // 왕복 재기와 시계 맞추기. 화면이 지난 왕복·실시간 줄 지연을 같이 알려 주면 운영 화면 좌석 표에 나온다
+    const sid = String(u.searchParams.get('sid') || '');
+    if (sid) for (const c of clients) if (c.sid === sid) { const rt = parseFloat(u.searchParams.get('rtt')); const lg = parseFloat(u.searchParams.get('lag')); if (rt >= 0 && rt < 60000) c.rtt = Math.round(rt); if (lg >= 0 && lg < 600000) c.lag = Math.round(lg); c.pingAt = Date.now(); break; }
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    return res.end('{"t":' + Date.now() + '}');
+  }
+  if (p === '/api/log' && req.method === 'GET') {
+    // 기록 나눠 받기(한 번에 2,000건): 처음 붙는 화면의 긴 기록, 빠진 번호 메우기. 꽉 찬 묶음은 압축해 기억해 둔다
+    NET.logReqs++;
+    if (!M) return json({ ok: false, reason: 'status' });
+    if (String(u.searchParams.get('id') || '') !== String(M.id)) return json({ ok: false, reason: 'match' });
+    const n = M.s.log.length;
+    const from = Math.max(0, Math.floor(+u.searchParams.get('from') || 0));
+    const to = Math.min(n, from + 2000, u.searchParams.has('to') ? Math.floor(+u.searchParams.get('to')) : n);
+    if (!(to >= from) || from > n) return json({ ok: false, reason: 'range' });
+    const full = from % 2000 === 0 && to === from + 2000; const key = M.id + '.' + from;
+    let buf = full ? LOGC.get(key) : null; let gz = !!buf;
+    if (!buf) {
+      const raw = Buffer.from(JSON.stringify({ ok: true, id: M.id, from, evs: M.s.log.slice(from, to) }));
+      if (full || raw.length > 8192) { buf = zlib.gzipSync(raw, { level: 6 }); gz = true; if (full) { LOGC.set(key, buf); if (LOGC.size > 64) LOGC.delete(LOGC.keys().next().value); } } else buf = raw;
+    }
+    if (gz && !/\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) { buf = zlib.gunzipSync(buf); gz = false; }
+    res.writeHead(200, Object.assign({ 'content-type': 'application/json', 'cache-control': 'no-store', vary: 'accept-encoding' }, gz ? { 'content-encoding': 'gzip' } : {}));
+    return res.end(buf);
+  }
+  if (p === '/api/metrics' && req.method === 'GET') {
+    // 지연·부하(코드·비밀값 없음): 주문 처리 시간, 거래소 왕복, 이벤트 루프 지연, 좌석별 왕복·실시간 줄 지연
+    const mu = process.memoryUsage();
+    return json({ ok: true, version: E.VERSION, upSec: Math.round(process.uptime()), act: pstat(MET.act), exec: pstat(MET.exec), loopMs: loopLast || loopNow(), viewers: clients.size, seats: presence(), net: NET, events: M ? M.s.log.length : 0, memMB: { rss: Math.round(mu.rss / 1e6), heap: Math.round(mu.heapUsed / 1e6) } });
   }
   if (p === '/api/watch' && req.method === 'POST') {
     // 이 화면이 보는 코인 바꾸기(호가·체결만 그 코인으로). 코드 없음: 자기 연결에만 영향
@@ -864,7 +1105,7 @@ const server = http.createServer(async (req, res) => {
     if (!c) return json({ ok: false, reason: 'sid' });
     const coin = String(b.coin || '');
     if (!coinsNow().includes(coin)) return json({ ok: false, reason: 'coin' });
-    c.watch = coin; sse(c, 'book', pick(bookSnap(), coin)); sse(c, 'trades', pick(recentTrades(), coin));
+    c.watch = coin; const b0 = JSON.stringify(pick(bookSnap(), coin)); c.lastBook = b0; sseRaw(c, 'book', b0); sse(c, 'trades', pick(recentTrades(), coin));
     return json({ ok: true });
   }
   if (p === '/api/klines' && req.method === 'GET') {
@@ -878,7 +1119,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (p === '/api/settings' && req.method === 'GET') {
     // 경기 설정과 프리셋(비밀값 없음)
-    return json({ ok: true, current: CUR, presets: builtinPresets().concat(readPresets()), coins: COINS, defaults: E.normalizeOpts(BASE_SET, ENV).settings, exec: exec ? { label: exec.label, scale: exec.scale } : null });
+    return json({ ok: true, current: CUR, presets: builtinPresets().concat(readPresets()), coins: COINS, defaults: E.normalizeOpts(BASE_SET, ENV).settings, exec: exec ? { label: exec.label, scale: exec.scale, kind: exec.kind || 'aster' } : null });
   }
   if (p === '/api/health') {
     // 상태 확인용(코드·선수 정보 없음): 시세 지연, 경기 상태, 보고 있는 화면 수, 체결 방식
@@ -886,12 +1127,45 @@ const server = http.createServer(async (req, res) => {
     const xs = exec ? exec.status() : null;
     return json({ ok: true, version: E.VERSION, venue: M ? M.opts.venue : V.label, feedOk: coinsNow().every((c) => ages[c] <= 3000), feedAgeMs: ages, match: M ? { id: M.id, status: M.s.status, round: M.s.round, exec: M.exec ? 'testnet' : 'paper' } : null, exec: xs ? { label: xs.label, testnet: xs.testnet, seatsWithKeys: Object.values(xs.seats).filter((x) => x.has).length, sent: xs.sent, fail: xs.fail } : null, viewers: clients.size, upSec: Math.round(process.uptime()) });
   }
+  if (req.method === 'POST' && p.startsWith('/api/hl/')) {
+    // 선수 지갑 연결: 좌석 코드(또는 운영 코드 + 좌석)로. 개인키는 서버에서 만들고 화면으로 나가지 않는다
+    if (!exec || !exec.agentStart) return json({ ok: false, reason: 'noexec', msg: '이 서버는 Hyperliquid 테스트넷 체결로 켜져 있지 않아요' });
+    const ip = clientIp(req);
+    let b; try { b = await readBody(req, 4000); } catch (e) { return json({ ok: false, reason: 'json' }, 400); }
+    const seatK = /^p[1-8]$/.test(String(b.seat || '')) ? String(b.seat) : null;
+    const w = who(b.code, seatK, ip);
+    if (w && w.role === 'locked') return json({ ok: false, reason: 'locked' });
+    if (!w || !seatK || (w.role !== 'admin' && w.pid !== seatK)) return json({ ok: false, reason: 'code' });
+    if (tooFast('hl' + seatK)) return json({ ok: false, reason: 'slow' });
+    if (p === '/api/hl/status') { const x = exec.status().seats[seatK]; return json({ ok: true, has: x.has, via: x.via, user: x.user, signer: x.signer, label: exec.label }); }
+    if (p === '/api/hl/agent') return json(exec.agentStart(seatK, String(b.master || ''), String(b.chainId || '')));
+    if (p === '/api/hl/approve') {
+      const r = await exec.agentFinish(seatK, String(b.signature || ''));
+      if (r.ok) exec.prepare(seatK).catch((e) => log(`[테스트넷] ${seatK.slice(1)}번 좌석 계정 준비 실패 · ${e.message}`));
+      return json(r);
+    }
+    return json({ ok: false, reason: 'path' }, 404);
+  }
+  if (req.method === 'POST' && p === '/api/brand') {
+    const ip = clientIp(req);
+    let b;
+    try { b = await readBody(req, 900000); } catch (e) { return json({ ok: false, reason: 'big' }, 413); }
+    const w = who(b.code, null, ip);
+    if (w && w.role === 'locked') return json({ ok: false, reason: 'locked' });
+    if (!w || w.role !== 'admin') return json({ ok: false, reason: 'code' });
+    try { return json(brandEv(b)); } catch (e) { log('[오류] 로고 저장 · ' + e.message); return json({ ok: false, reason: 'error' }); }
+  }
   const POSTS = ['/api/act', '/api/new', '/api/names', '/api/presets', '/api/seats', '/api/venue', '/api/venue/keys', '/api/venue/prepare', '/api/venue/flatten', '/api/venue/smoke'];
   if (req.method === 'POST' && POSTS.includes(p)) {
     const ip = clientIp(req);
     let b;
     try { b = await readBody(req, 20000); } catch (e) { return json({ ok: false, reason: 'json' }, 400); }
-    if (p === '/api/act') { try { return json(await act(b, ip)); } catch (e) { log('[오류] 주문 처리 · ' + e.message); return json({ ok: false, reason: 'error' }); } }
+    if (p === '/api/act') {
+      const t0 = performance.now(); let r;
+      try { r = await act(b, ip); } catch (e) { log('[오류] 주문 처리 · ' + e.message); r = { ok: false, reason: 'error' }; }
+      ring(MET.act, performance.now() - t0);
+      return json(withDelta(r, b));
+    }
     const w = who(b.code, null, ip);
     if (w && w.role === 'locked') return json({ ok: false, reason: 'locked' });
     if (!w || w.role !== 'admin') return json({ ok: false, reason: 'code' });
@@ -991,6 +1265,8 @@ else {
   if (fs.existsSync(cur) && !ARGS.fresh) { try { resume(JSON.parse(fs.readFileSync(cur, 'utf8')).file); } catch (e) { log('[복구] 지난 경기를 못 읽어 새로 열어요 · ' + e.message); } }
 }
 setInterval(loop, 250);
+// 앞단 프록시(클라우드·Caddy)가 연결을 다시 쓰다가 서버가 먼저 끊어 502가 나지 않게
+server.keepAliveTimeout = 65000; server.headersTimeout = 66000;
 server.listen(PORT, () => {
   log(`Onchain Clash 경기 서버 ${E.VERSION} · http://localhost:${PORT} · 시세 ${V.label}${ARGS.replay ? ' (녹화 재생)' : ''}${exec ? ' · 테스트넷 체결 준비됨(' + exec.label + ')' : ''}`);
   log(`운영 코드 ${CODES.admin} · 좌석 코드는 ${path.join(DATA, 'codes.txt')}`);
@@ -1003,5 +1279,18 @@ server.listen(PORT, () => {
     }, 300);
   }
 });
-process.on('SIGINT', () => { log('끝내요 · 기록은 ' + (M ? M.file : DATA) + ' 에 남아 있어요'); for (const f of Object.values(feeds)) { try { f.stop(); } catch (e) {} } process.exit(0); });
-process.on('SIGTERM', () => process.emit('SIGINT'));
+// 끌 때: 화면들에 알리고(다시 붙기), 기록은 이미 줄마다 저장돼 있다
+let closing = false;
+function shutdown() {
+  if (closing) return; closing = true;
+  log('끝내요 · 기록은 ' + (M ? M.file : DATA) + ' 에 남아 있어요');
+  for (const c of clients) { try { c.write('event: bye\ndata: {}\n\n'); c.end(); } catch (e) {} }
+  try { server.close(); } catch (e) {}
+  for (const f of Object.values(feeds)) { try { f.stop(); } catch (e) {} }
+  setTimeout(() => process.exit(0), 200);
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+// 한 요청의 오류로 경기 서버 전체가 꺼지지 않게(기록하고 계속 돈다)
+process.on('unhandledRejection', (e) => log('[오류] 처리 안 된 작업 · ' + ((e && e.message) || e)));
+process.on('uncaughtException', (e) => log('[오류] ' + ((e && e.stack) || e)));

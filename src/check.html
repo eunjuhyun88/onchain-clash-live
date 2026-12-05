@@ -28,6 +28,8 @@ button:disabled{opacity:.5;cursor:default}
 section{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:6px 16px 12px;margin:12px 0}
 h2{margin:10px 0 2px;font:400 20px/1.3 var(--fk)}
 section>p{margin:0 0 6px;color:var(--mut);font-size:13.5px}
+.lat{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}.lat th,.lat td{text-align:left;padding:6px 8px;border-top:1px solid var(--line)}.lat th{color:var(--mut);font-weight:600}.lat td.n{font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
 .row:first-of-type{border-top:0}
 .row .nm{font-weight:700}
@@ -53,6 +55,9 @@ textarea{position:absolute;left:-9999px}
 <main class="wrap">
   <div class="sum"><b id="sum" aria-live="polite">점검하는 중이에요…</b><span class="sp"></span><button type="button" class="pri" id="again">다시 확인</button><button type="button" id="copy">결과 복사</button></div>
   <section><h2>이 기기</h2><p>선수 자리·방송·운영 기기마다 한 번씩 열어 보세요.</p><div id="g-dev"></div></section>
+  <section><h2>지연·부하</h2><p>이 기기에서 경기 서버까지 왕복, 실시간 줄이 늦게 오는지(앞단 프록시가 모아 보내는지), 서버의 주문 처리 시간과 거래소 왕복이에요. 아래 표는 2초마다 새로 읽어요.</p><div id="g-lat"></div>
+    <div class="scroll"><table class="lat" id="lat-live"><thead><tr><th>항목</th><th>중간값</th><th>95%</th><th>99%</th><th>가장 느림</th><th>건수</th></tr></thead><tbody></tbody></table></div>
+    <div class="scroll"><table class="lat" id="lat-seats"><thead><tr><th>좌석</th><th>접속</th><th>왕복</th><th>실시간 줄 지연</th></tr></thead><tbody></tbody></table></div></section>
   <section><h2>화면 글꼴</h2><p>글꼴은 경기 서버가 직접 줘요. 인터넷이 끊겨도 아래 글자가 모두 같은 모양으로 나와야 해요.</p>
     <div class="samples" aria-hidden="true"><div><small>Londrina Solid</small><span class="s1">Onchain Clash</span><span class="s1b">07:59 $100,000</span></div><div><small>도현체</small><span class="s2">생존전 1라운드 · 1번 선수</span></div><div><small>Noto Sans KR</small><span class="s3">평가자산 $99,479.10 · 롱 20x · 청산가 94,844.1</span></div></div>
     <div id="g-font"></div></section>
@@ -194,6 +199,43 @@ function sseCheck() {
   });
 }
 
+// ---------- 지연·부하 ----------
+// 왕복: 5번 재서 중간값. 시계 차이는 가장 빠른 왕복으로(서버 시각 = 보낸 시각 + 왕복/2)
+let OFF = null;
+async function latency() {
+  set('lat', 'rtt', '이 기기 ↔ 경기 서버 왕복', 'run');
+  const xs = []; let best = Infinity;
+  for (let i = 0; i < 5; i++) {
+    const w0 = Date.now(); const t0 = performance.now();
+    try { const j = await timeout(fetch('/api/ping', { cache: 'no-store' }).then((r) => r.json()), 4000); const rt = performance.now() - t0; xs.push(rt); if (rt < best) { best = rt; OFF = j.t - (w0 + rt / 2); } } catch (e) {}
+  }
+  if (!xs.length) { set('lat', 'rtt', '이 기기 ↔ 경기 서버 왕복', 'bad', '경기 서버에 닿지 않아요'); return; }
+  xs.sort((a, b) => a - b); const md = Math.round(xs[Math.floor(xs.length / 2)]);
+  set('lat', 'rtt', '이 기기 ↔ 경기 서버 왕복', md < 150 ? 'ok' : md < 400 ? 'warn' : 'bad', md < 150 ? '빨라요' : md < 400 ? '조금 느려요(다른 네트워크나 유선 연결을 권해요)' : '느려요. 주문이 늦게 들어갈 수 있어요', md);
+  // 실시간 줄 지연: 서버가 보낸 시각과 받은 시각 차이(6초 동안)
+  set('lat', 'lag', '실시간 줄 지연(프록시가 모아 보내는지)', 'run');
+  await new Promise((res) => {
+    const es = new EventSource('/api/stream?lite=1'); const lags = [];
+    es.addEventListener('evs', (m) => { try { const d = JSON.parse(m.data); if (d.w && OFF != null) lags.push(Math.max(0, Date.now() + OFF - d.w)); } catch (e) {} });
+    setTimeout(() => {
+      es.close();
+      if (!lags.length) { set('lat', 'lag', '실시간 줄 지연(프록시가 모아 보내는지)', 'warn', '6초 동안 경기 기록이 안 왔어요(경기가 아직 안 열렸을 수 있어요)'); return res(); }
+      lags.sort((a, b) => a - b); const p90 = Math.round(lags[Math.floor(lags.length * 0.9)]);
+      set('lat', 'lag', '실시간 줄 지연(프록시가 모아 보내는지)', p90 < 300 ? 'ok' : p90 < 1000 ? 'warn' : 'bad', p90 < 300 ? '바로 와요' : p90 < 1000 ? '조금 늦게 와요' : '모아서 늦게 와요. 앞단 프록시 설정(버퍼링)을 확인해 주세요', p90);
+      res();
+    }, 6000);
+  });
+}
+const f1 = (x) => (x == null ? '—' : x < 10 ? x.toFixed(2) : Math.round(x));
+async function liveMetrics() {
+  let m; try { m = await fetch('/api/metrics', { cache: 'no-store' }).then((r) => r.json()); } catch (e) { return; }
+  if (!m || !m.ok) return;
+  const row = (k, x, unit) => `<tr><td>${esc(k)}</td>${x ? `<td class="n">${f1(x.p50)}${unit}</td><td class="n">${f1(x.p95)}${unit}</td><td class="n">${f1(x.p99)}${unit}</td><td class="n">${f1(x.max)}${unit}</td><td class="n">${x.n}</td>` : '<td colspan="5">아직 없음</td>'}</tr>`;
+  $('#lat-live tbody').innerHTML = row('서버 주문 처리(받고 답하기까지)', m.act, 'ms') + row('거래소 왕복(테스트넷 주문)', m.exec, 'ms') + `<tr><td>서버 밀림(이벤트 루프 지연, 최근 30초)</td><td class="n">${f1(m.loopMs.p50)}ms</td><td class="n">—</td><td class="n">${f1(m.loopMs.p99)}ms</td><td class="n">${f1(m.loopMs.max)}ms</td><td class="n">—</td></tr><tr><td>보고 있는 화면 · 메모리</td><td colspan="5">${m.viewers}개 · ${m.memMB.rss}MB · 다시 붙어 이어 받음 ${m.net.resumes} · 같은 주문 다시 보냄 ${m.net.dups} · 끊은 느린 화면 ${m.net.drops}</td></tr>`;
+  $('#lat-seats tbody').innerHTML = Object.entries(m.seats).map(([k, x]) => `<tr><td>${k.slice(1)}번</td><td>${x.n ? '● ' + x.n : '○'}</td><td class="n">${x.rtt != null ? x.rtt + 'ms' : '—'}</td><td class="n">${x.lag != null ? x.lag + 'ms' : '—'}</td></tr>`).join('');
+}
+setInterval(liveMetrics, 2000);
+
 // ---------- 서버 ----------
 async function server() {
   set('srv', 'srv0', '경기 서버', 'run');
@@ -214,7 +256,7 @@ async function run() {
   for (const g of ['dev', 'font', 'chart', 'live', 'srv']) $('#g-' + g).innerHTML = '';
   $('#again').disabled = true;
   await Promise.all([
-    server(), fonts(), lwc(rid), tv(rid), sseCheck(),
+    server(), fonts(), lwc(rid), tv(rid), sseCheck(), latency(), liveMetrics(),
     wsCheck('bn', 'Binance 실시간 봉', 'wss://fstream.binance.com/market/ws/btcusdt@kline_1m', null, (d) => d && d.k, 8000),
     wsCheck('hl', 'Hyperliquid 실시간 봉', 'wss://api.hyperliquid.xyz/ws', (ws) => ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'candle', coin: 'BTC', interval: '1m' } })), (d) => d && d.channel === 'candle', 10000)
   ]);
@@ -222,7 +264,7 @@ async function run() {
 }
 $('#again').addEventListener('click', run);
 $('#copy').addEventListener('click', () => {
-  const names = { dev: '이 기기', font: '글꼴', chart: '차트', live: '실시간', srv: '서버' };
+  const names = { dev: '이 기기', lat: '지연', font: '글꼴', chart: '차트', live: '실시간', srv: '서버' };
   const txt = `Onchain Clash 현장 점검 · ${new Date().toLocaleString('ko-KR')} · ${location.host}\n${$('#sum').textContent}\n` + Object.values(R).map((x) => `[${names[x.group]}] ${x.name}: ${LABEL[x.state]}${x.note ? ' · ' + x.note : ''}`).join('\n');
   const done = () => { $('#copy').textContent = '복사했어요'; setTimeout(() => { $('#copy').textContent = '결과 복사'; }, 1500); };
   if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(done, () => { const t = $('#clip'); t.value = txt; t.select(); document.execCommand('copy'); done(); });

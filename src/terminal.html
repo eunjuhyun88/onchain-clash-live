@@ -234,6 +234,11 @@ body.dragging.grow,body.dragging.grow *{cursor:row-resize!important}
 .go span{font:400 20px/1 var(--fk)}
 .go small{font:500 11px var(--ft);opacity:.9}
 .go.l{background:var(--up)}.go.s{background:var(--dn)}
+.go.sending{opacity:1!important;cursor:progress}
+.sbtn.wal{width:100%;margin:6px 0 2px}
+.go.sending span::after{content:'';display:inline-block;width:.8em;height:.8em;margin-left:.45em;vertical-align:-.08em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .6s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.go.sending span::after{animation:none;border-right-color:currentColor;opacity:.6}}
 .go:not(:disabled):hover{filter:brightness(1.06)}
 .go:not(:disabled):active{transform:translateY(1px)}
 .fmsg{font-size:12px;color:var(--muted);line-height:1.5}
@@ -599,6 +604,10 @@ body[data-vt=risex] .main>section{box-shadow:0 1px 2px rgba(18,26,36,.06)}
 .skin[aria-pressed=true]{border-color:var(--sk-fg);box-shadow:0 0 0 3px color-mix(in srgb,var(--sk-fg) 35%,transparent)}
 .skin:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .vbadge{cursor:pointer;border:0}
+.vbadge.lg{display:inline-flex;align-items:center;gap:5px;background:var(--sk-bg);color:var(--sk-fg);padding:2px 9px 2px 8px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--sk-fg) 35%,transparent)}
+.vbadge.lg small{font:700 10px/1 var(--ft);opacity:.75}
+.vbadge.lg img{height:14px;max-width:110px;object-fit:contain;display:block}
+.skb.ic img{width:20px;height:20px;object-fit:contain;display:block}
 .skb{display:none}
 @media (max-width:1100px){.surv .s-badges .skb{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--vacc);color:var(--vink);font:400 16px/1 var(--fd);border:0;box-shadow:0 0 0 2px var(--panel),0 0 0 3px var(--vacc)}}
 .skpop .sbtn[aria-pressed=true]{background:var(--vacc);color:var(--vink);border-color:var(--vacc)}
@@ -711,6 +720,7 @@ body.final10 .clock{color:#fff;background:var(--red);border-radius:8px;padding:0
         </div>
         <dl class="est" id="o-est"></dl>
         <div class="fmsg" id="o-msg"></div>
+        <button type="button" class="sbtn pri wal" id="o-wal" hidden data-en="Connect wallet to trade">지갑 연결하고 주문하기</button>
         <div class="gobar"><button type="button" class="go l" id="o-long"><span>매수 · 롱</span><small id="o-ll"></small></button><button type="button" class="go s" id="o-short"><span>매도 · 숏</span><small id="o-sl3"></small></button></div>
       </form>
       <dl class="acct" id="a-box"></dl>
@@ -798,6 +808,8 @@ const G = {
   books: {}, mkt: {}, trades: {}, lastTradeAt: {}, feed: null, conn: false, lastBook: 0, pres: null,
   tab: 'pos', tf: LS.get('tf', 60), src: LS.get('src', 'venue'), view: 'lwc', otype: 'market', levs: LS.get('levs', {}),
   sz: '', szUnit: 'usd', lpx: '', tpsl: false, group: LS.get('group', {}), dirty: true, lastDir: {}, prevLast: {}, busy: false, ftNow: 0,
+  // 실시간: 기록을 받는 중이면 들어온 묶음을 기다리게(q), 내 주문 뒤에는 바로 그리기(urgent), 코인별 마지막 호가(bookCache)
+  q: [], loading: false, urgent: false, es: null, ack: null, bookCache: {}, sending: null,
   // 화면 말: 한국어·영어. 처음엔 브라우저 언어를 따르고, 위쪽 EN·한 단추로 바꿔요(이 기기에 저장)
   lang: LS.get('lang', /^ko/i.test(navigator.language || 'ko') ? 'ko' : 'en')
 };
@@ -824,8 +836,11 @@ const SKINS = [
 // 서버가 config.json skins를 합쳐서 보내 준 목록이 먼저(운영자가 뺀 스킨은 안 보인다)
 const skinList = () => (Array.isArray(LIVE.skins) && LIVE.skins.length ? LIVE.skins : SKINS);
 const skinById = (id) => skinList().find((x) => x.id === id);
+// 선수가 고른 스킨은 운영자가 그 뒤에 바꾸기 전까지만 먼저(운영자가 바꾸면 모든 선수 화면이 같이 바뀐다)
+function setTheme(v) { LS.set('theme', v); LS.set('themeAt', srvNow()); applyLook(); }
 function skinNow() {
-  const pref = LS.get('theme', 'auto');
+  const opAt = G.skinAt != null ? G.skinAt : LIVE.skinAt || 0;
+  const pref = opAt > LS.get('themeAt', 0) ? 'auto' : LS.get('theme', 'auto');
   if (pref === 'light') return { id: 'nouns', dark: false, src: 'me' };
   if (pref === 'dark') return { id: 'nouns', dark: true, src: 'me' };
   const mine = pref !== 'auto' && pref !== 'venue' ? skinById(pref) : null;
@@ -846,9 +861,16 @@ function applyLook() {
   const vars = Object.assign(base, T.id === k.id ? T.vars || {} : {}, sk.vars || {});
   G.themeKeys = Object.keys(vars).filter((x) => /^--[a-z0-9-]{1,24}$/.test(x));
   for (const key of G.themeKeys) document.body.style.setProperty(key, vars[key]);
+  // 머리 줄 이름표: 로고 파일이 있으면 그 거래소 바탕색 위에 로고, 없으면 이름
   const vb = $('#h-vb');
-  if (vb) { vb.textContent = k.id === 'nouns' ? (k.dark ? 'Nouns · dark' : 'Nouns') : 'on ' + sk.name; vb.title = $t('거래소 스킨 바꾸기', 'Change exchange skin'); }
-  const sb = $('#b-skin'); if (sb) sb.textContent = String(sk.name || 'N').trim().charAt(0).toUpperCase();
+  if (vb) {
+    const h = sk.logo ? `<small>on</small><img src="${esc(sk.logo)}" alt="${esc(sk.name)}">` : esc(k.id === 'nouns' ? (k.dark ? 'Nouns · dark' : 'Nouns') : 'on ' + sk.name);
+    if (vb.innerHTML !== h) vb.innerHTML = h;
+    vb.classList.toggle('lg', !!sk.logo); vb.style.setProperty('--sk-bg', sk.bg || ''); vb.style.setProperty('--sk-fg', sk.fg || '');
+    vb.title = $t('거래소 스킨 바꾸기', 'Change exchange skin');
+  }
+  const sb = $('#b-skin');
+  if (sb) { const h = sk.icon ? `<img src="${esc(sk.icon)}" alt="">` : esc(String(sk.name || 'N').trim().charAt(0).toUpperCase()); if (sb.innerHTML !== h) sb.innerHTML = h; sb.classList.toggle('ic', !!sk.icon); }
   if (typeof colors === 'function' && (CH.chart || CH.fb)) colors();
 }
 // 스킨 이름표: 로고 그림이 있으면 그림, 없으면 이름(그 거래소 색)
@@ -868,7 +890,7 @@ function skinPop(anchor) {
   document.body.appendChild(box);
   const r = anchor.getBoundingClientRect(); box.style.left = Math.max(8, Math.min(window.innerWidth - box.offsetWidth - 8, r.left)) + 'px'; box.style.top = (r.bottom + 6) + 'px';
   const first = box.querySelector('.skin[aria-pressed=true]') || box.querySelector('[data-skin][aria-pressed=true]') || box.querySelector('[data-skin]'); if (first) first.focus({ preventScroll: true });
-  box.addEventListener('click', (e) => { const b = e.target.closest('[data-skin]'); if (!b) return; LS.set('theme', b.dataset.skin); applyLook(); box.remove(); toast($t('화면 색', 'Colors'), b.dataset.skin === 'auto' ? $t('운영 설정을 따라가요', 'Following the organizer') : (skinList().find((x) => x.id === b.dataset.skin) || {}).name || ''); });
+  box.addEventListener('click', (e) => { const b = e.target.closest('[data-skin]'); if (!b) return; setTheme(b.dataset.skin); box.remove(); toast($t('화면 색', 'Colors'), b.dataset.skin === 'auto' ? $t('운영 설정을 따라가요', 'Following the organizer') : (skinList().find((x) => x.id === b.dataset.skin) || {}).name || ''); });
   setTimeout(() => document.addEventListener('pointerdown', function off(ev) { if (!ev.target.closest('#skpop') && !ev.target.closest('#h-vb,#b-skin')) { box.remove(); document.removeEventListener('pointerdown', off); } }), 0);
 }
 
@@ -950,13 +972,48 @@ function toast(title, body, kind) {
 const why = (r) => (r.reason === 'venue' && r.msg ? r.msg : (G.lang === 'en' ? WHY_EN : WHY)[r.reason] || $t('처리하지 못했어요', 'Could not process') + ' (' + r.reason + ')');
 
 // ---------- 서버로 보내기 ----------
+// ---------- 테스트넷 지갑 연결(Hyperliquid, 온라인 예선) ----------
+// 지갑이 거래 전용 키를 승인한다. 키는 서버가 만들고 화면으로 나오지 않는다. 지갑의 개인키·자금은 지갑에 그대로
+const postJ = (u, b) => fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then((r) => r.json());
+async function walletStatus() {
+  if (!LIVE.wallet || !code() || !LIVE.seat) return;
+  try { const r = await postJ('/api/hl/status', { code: code(), seat: LIVE.seat }); if (r.ok) { G.wallet = r; G.dirty = true; } } catch (e) {}
+}
+async function walletConnect() {
+  const eth = window.ethereum;
+  if (!eth) { toast($t('브라우저 지갑이 없어요', 'No browser wallet'), $t('MetaMask·Rabby 같은 지갑을 켠 브라우저에서 열어 주세요', 'Open this page in a browser with MetaMask, Rabby or a similar wallet'), 'err'); return; }
+  try {
+    const [addr] = await eth.request({ method: 'eth_requestAccounts' });
+    const chainId = await eth.request({ method: 'eth_chainId' });
+    const a = await postJ('/api/hl/agent', { code: code(), seat: LIVE.seat, master: addr, chainId });
+    if (!a.ok) throw new Error(a.msg || a.reason);
+    toast($t('지갑에서 승인해 주세요', 'Approve in your wallet'), $t('거래 전용 키(onchain-clash)를 승인하는 서명이에요. 출금 권한은 없어요', 'This signature approves a trade-only key (onchain-clash). It cannot withdraw'), '');
+    const sig = await eth.request({ method: 'eth_signTypedData_v4', params: [addr, JSON.stringify(a.typed)] });
+    const f = await postJ('/api/hl/approve', { code: code(), seat: LIVE.seat, signature: sig });
+    if (!f.ok) throw new Error(f.msg || f.reason);
+    toast($t('지갑을 연결했어요', 'Wallet connected'), $t(`본 지갑 ${f.master} · 이제 이 좌석 주문은 그 지갑의 테스트넷 계정으로 들어가요`, `Wallet ${f.master} · this seat now trades on your testnet account`), 'ok');
+    walletStatus();
+  } catch (e) { toast($t('지갑을 연결하지 못했어요', 'Wallet not connected'), String((e && e.message) || e).slice(0, 160), 'err'); }
+}
+
+// 주문마다 새 번호(cid). 답을 못 받아 다시 보내도 서버가 같은 주문으로 알아보고 처음 결과를 돌려준다
+const rid = () => { const a = new Uint8Array(12); crypto.getRandomValues(a); return Array.from(a, (x) => (x & 63).toString(36)).join('').padEnd(12, 'x'); };
+const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 async function send(ev, okTitle) {
   if (!code()) { askCode(); return { ok: false }; }
-  let r;
-  try {
-    r = await fetch('/api/act', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code(), seat: LIVE.seat || null, ev }) }).then((x) => x.json());
-  } catch (e) { toast($t('서버에 닿지 않아요', 'Cannot reach the server'), $t('인터넷 연결을 확인해 주세요', 'Check your connection'), 'err'); return { ok: false }; }
-  if (!r.ok) { toast($t('처리하지 못했어요', 'Not done'), why(r), 'err'); if (r.reason === 'code') askCode(true); }
+  const cid = rid(); const t0 = performance.now();
+  if (ev.type === 'order' || ev.type === 'close' || ev.type === 'limit') G.ack = { t0, used: false };
+  let r = null;
+  for (let tr = 0; tr < 2 && !r; tr++) {
+    const body = JSON.stringify({ code: code(), seat: LIVE.seat || null, ev, cid, have: G.s ? G.s.log.length : 0, mid: G.mid });
+    try { r = await fetch('/api/act', { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(tr ? 8000 : 4000) }).then((x) => x.json()); }
+    catch (e) { if (tr) { toast($t('서버에 닿지 않아요', 'Cannot reach the server'), $t('주문이 들어갔는지 화면에서 확인해 주세요. 인터넷 연결을 확인해 주세요', 'Check your positions before trying again, and check your connection'), 'err'); G.ack = null; return { ok: false }; } await nap(200); }
+  }
+  NETS.act.push(performance.now() - t0); if (NETS.act.length > 30) NETS.act.shift();
+  // 답에 실린 기록(그 사이 생긴 것)을 바로 반영: 실시간 줄보다 먼저 오면 이걸로 그린다
+  if (r.d) evsIn(r.d); else if (r.behind) reconnect();
+  G.urgent = true;
+  if (!r.ok) { G.ack = null; toast($t('처리하지 못했어요', 'Not done'), why(r), 'err'); if (r.reason === 'code') askCode(true); }
   else {
     if (okTitle) toast(okTitle, '', 'ok');
     if (r.warn) toast($t('익절·손절은 걸지 못했어요', 'TP/SL not set'), (G.lang === 'en' ? WHY_EN : WHY)[r.warn] || r.warn, 'warn');
@@ -969,6 +1026,7 @@ function load(d) {
   G.opts = d.opts; G.exec = d.exec || null; G.mid = d.id;
   if (d.theme) G.theme = d.theme;
   if (d.skin) G.skin = d.skin;
+  if (d.skinAt != null) G.skinAt = d.skinAt;
   applyLook();
   G.s = E.createMatch(d.opts);
   for (const ev of d.log) { E.apply(G.s, ev); if (ev.ft) G.ftNow = ev.ft; }
@@ -985,6 +1043,7 @@ function onEvs(evs) {
     if (!r.ok) { console.warn('apply', ev.type, r.reason); continue; }
     if (ev.ft) G.ftNow = ev.ft;
     if (ev.type === 'tick') chartTick();
+    else if (ev.pid === G.me) G.urgent = true;
     if (ev.type === 'start' || ev.type === 'next') { const ri = E.roundInfo(G.s); G.goUntil = performance.now() + 1600; G.goLabel = ri ? rLabel(ri.R) : $t('경기', 'Match'); G.goLine = ri ? roundLine(ri.R, ri.alive) : ''; G.fcHide = null; }
   }
   announce();
@@ -994,7 +1053,9 @@ function onEvs(evs) {
 function announce() {
   const p = me(); if (!p) return;
   for (let i = G.seenFill; i < p.fills.length; i++) {
-    const f = p.fills[i]; const src = f.ex ? $t(' · 거래소 체결', ' · exchange fill') : '';
+    const f = p.fills[i]; let src = f.ex ? $t(' · 거래소 체결', ' · exchange fill') : '';
+    // 내가 방금 누른 주문이면: 누르고 화면에 체결이 뜨기까지 걸린 시간
+    if (G.ack && !G.ack.used && (f.k === 'open' || f.k === 'close') && performance.now() - G.ack.t0 < 15000) { const ms = Math.round(performance.now() - G.ack.t0); G.ack.used = true; NETS.fill.push(ms); if (NETS.fill.length > 30) NETS.fill.shift(); src += ` · ${ms}ms`; }
     if (f.k === 'open') toast($t(`${f.coin} ${sideKo(f.side)} ${f.lim ? '지정가 ' : ''}체결`, `${f.coin} ${sideKo(f.side)} ${f.lim ? 'limit ' : ''}filled`), $t(`${fp(f.coin, f.price)}에 ${fq(f.coin, f.qty)} ${f.coin} · ${f.lev}×${src}`, `${fq(f.coin, f.qty)} ${f.coin} at ${fp(f.coin, f.price)} · ${f.lev}×${src}`), f.side === 'long' ? 'up' : 'dn');
     else if (f.k === 'close') toast(`${f.coin} ${f.why === 'tp' ? $t('익절', 'take-profit') : f.why === 'sl' ? $t('손절', 'stop-loss') : f.lim ? $t('지정가 청산', 'limit close') : f.frac ? Math.round(f.frac * 100) + $t('% 청산', '% closed') : $t('청산', 'closed')}`, `${fp(f.coin, f.price)} · ${$t('실현', 'realized')} ${usdS(f.pnl)}${src}`, f.pnl >= 0 ? 'ok' : 'warn');
     else if (f.k === 'liq') { toast($t(`${f.coin} 강제청산`, `${f.coin} liquidated`), $t(`증거금 ${usd(f.margin)}을 잃었어요`, `Lost ${usd(f.margin)} margin`), 'err'); vfx('red'); vfx('shake'); vfx('stamp', { text: G.lang === 'en' ? 'LIQUIDATED' : '청산' }); sfx('bad'); }
@@ -1013,15 +1074,72 @@ function announce() {
 }
 
 // ---------- 접속 ----------
+// 기록 묶음 {id, from, evs}: 실시간 줄·이어 받기·주문 답이 모두 이 길로. 번호로 겹친 것은 거르고, 빠진 번호는 서버에서 받아 메운다
+function evsIn(d) {
+  if (Array.isArray(d)) { onEvs(d); return; } // 예전 서버
+  if (G.loading) { G.q.push(d); return; }
+  if (!G.s || String(d.id) !== String(G.mid)) return;
+  if (d.w) lagSample(d.w);
+  const have = G.s.log.length;
+  if (d.from > have) { gapFill(have, d); return; }
+  const skip = have - d.from;
+  if (skip < d.evs.length) onEvs(skip ? d.evs.slice(skip) : d.evs);
+}
+async function fetchLog(id, from, to) {
+  const parts = []; for (let a = from; a < to; a += 2000) parts.push([a, Math.min(to, a + 2000)]);
+  const rs = await Promise.all(parts.map(([a, b]) => fetch(`/api/log?id=${encodeURIComponent(id)}&from=${a}&to=${b}`, { cache: 'no-store' }).then((x) => x.json())));
+  const out = []; for (const j of rs) { if (!j.ok) throw new Error(j.reason || 'log'); out.push(...j.evs); }
+  return out;
+}
+async function gapFill(have, d) {
+  G.q.push(d); if (G.loading) return;
+  G.loading = true;
+  try { onEvs(await fetchLog(G.mid, have, d.from)); } catch (e) { G.loading = false; G.q = []; reconnect(); return; }
+  G.loading = false; const q = G.q; G.q = []; for (const x of q) evsIn(x);
+}
+// 처음 붙을 때: 기록이 길면 서버가 싣지 않고 seq만 보낸다 → 나눠(압축해서) 받는다. 받는 동안 들어온 묶음은 기다렸다가 이어 붙인다
+async function helloIn(d) {
+  G.loading = true; G.q = [];
+  let lg = d.log;
+  if (!lg) { try { lg = await fetchLog(d.id, 0, d.seq); } catch (e) { G.loading = false; setTimeout(reconnect, 1000); return; } }
+  load(Object.assign({}, d, { log: lg })); if (d.flow) setFlow(d.flow); watchCoin(); if (G.exec) walletStatus();
+  G.loading = false; const q = G.q; G.q = []; for (const x of q) evsIn(x);
+}
+function reconnect() { try { if (G.es) G.es.close(); } catch (e) {} G.conn = false; connect(); }
+// 핑: 5초마다 서버 왕복을 재고, 시계 차이(가장 빠른 왕복 기준)와 실시간 줄 지연을 같이 구한다. 서버에 알려 주면 운영 화면 좌석 표에 나온다
+const NETS = { rtt: null, rtts: [], offs: [], off: null, lag: null, lags: [], act: [], fill: [] };
+const med = (a) => { if (!a.length) return null; const x = [...a].sort((p, q) => p - q); return x[Math.floor(x.length / 2)]; };
+async function ping() {
+  const w0 = Date.now(); const t0 = performance.now();
+  try {
+    const q = G.sid ? `?sid=${encodeURIComponent(G.sid)}` + (NETS.rtt != null ? `&rtt=${NETS.rtt}` : '') + (NETS.lag != null ? `&lag=${NETS.lag}` : '') : '';
+    const j = await fetch('/api/ping' + q, { cache: 'no-store', signal: AbortSignal.timeout(4000) }).then((x) => x.json());
+    const rtt = performance.now() - t0;
+    NETS.rtts.push(rtt); if (NETS.rtts.length > 12) NETS.rtts.shift(); NETS.rtt = Math.round(med(NETS.rtts));
+    NETS.offs.push({ rtt, off: j.t - (w0 + rtt / 2) }); if (NETS.offs.length > 12) NETS.offs.shift();
+    NETS.off = NETS.offs.reduce((a, b) => (b.rtt < a.rtt ? b : a)).off;
+  } catch (e) { NETS.rtt = null; }
+}
+// 실시간 줄 지연: 서버가 보낸 시각(w)과 받은 시각의 차이(시계 차이를 뺀 값). 프록시가 모아 보내면 여기서 드러난다
+function lagSample(w) {
+  if (NETS.off == null) return;
+  NETS.lags.push(Math.max(0, Date.now() + NETS.off - w)); if (NETS.lags.length > 40) NETS.lags.shift();
+  const x = [...NETS.lags].sort((p, q) => p - q); NETS.lag = Math.round(x[Math.floor(x.length * 0.9)]);
+}
 function connect() {
   // 호가·체결은 보고 있는 코인 것만 받는다(코인 20개라 전부 받으면 무거움)
   const es = new EventSource('/api/stream?seat=' + encodeURIComponent(LIVE.seat || '') + '&book=' + encodeURIComponent(G.coin || LS.get('coin', '') || ''));
-  es.addEventListener('sid', (m) => { G.sid = JSON.parse(m.data).sid; G.watchSent = ''; });
-  es.addEventListener('hello', (m) => { const d = JSON.parse(m.data); load(d); if (d.flow) setFlow(d.flow); watchCoin(); });
+  G.es = es;
+  es.addEventListener('sid', (m) => { G.sid = JSON.parse(m.data).sid; G.watchSent = ''; ping(); });
+  es.addEventListener('hello', (m) => helloIn(JSON.parse(m.data)));
+  // 잠깐 끊겼다 다시 붙으면 서버가 빠진 기록만 보낸다(처음부터 다시 받지 않음)
+  es.addEventListener('resume', (m) => { const d = JSON.parse(m.data); if (d.flow) setFlow(d.flow); if (d.skin) { G.skin = d.skin; if (d.skinAt != null) G.skinAt = d.skinAt; applyLook(); } evsIn(d); watchCoin(); });
+  es.addEventListener('bye', () => { G.conn = false; });
   es.addEventListener('flow', (m) => setFlow(JSON.parse(m.data)));
-  es.addEventListener('skin', (m) => { G.skin = JSON.parse(m.data).id; applyLook(); });
-  es.addEventListener('evs', (m) => onEvs(JSON.parse(m.data)));
-  es.addEventListener('book', (m) => { G.books = JSON.parse(m.data); G.lastBook = Date.now(); G.bookDirty = true; });
+  es.addEventListener('skin', (m) => { const d = JSON.parse(m.data); G.skin = d.id; if (d.at != null) G.skinAt = d.at; applyLook(); });
+  es.addEventListener('skins', (m) => { LIVE.skins = JSON.parse(m.data).skins; applyLook(); const sp = $('#skpop'); if (sp) sp.remove(); });
+  es.addEventListener('evs', (m) => evsIn(JSON.parse(m.data)));
+  es.addEventListener('book', (m) => { const b = JSON.parse(m.data); G.books = b; const t = Date.now(); for (const c in b) G.bookCache[c] = { b: b[c], at: t }; G.lastBook = t; G.bookDirty = true; });
   es.addEventListener('mkt', (m) => { G.mkt = JSON.parse(m.data); for (const c in G.mkt) if (G.mkt[c].mark > 0 && PD[c] == null) PD[c] = pdec(G.mkt[c].mark); });
   es.addEventListener('trades', (m) => {
     const d = JSON.parse(m.data); const now = Date.now();
@@ -1119,7 +1237,8 @@ function watchCoin() {
 }
 function pickCoin(c) {
   if (!G.s.cfg.coins.includes(c) || c === G.coin) return;
-  G.coin = c; LS.set('coin', c); G.lpx = ''; $('#o-px').value = ''; G.books = {}; watchCoin();
+  G.coin = c; LS.set('coin', c); G.lpx = ''; $('#o-px').value = '';
+  const bc = G.bookCache[c]; G.books = bc && Date.now() - bc.at < 60000 ? { [c]: bc.b } : {}; G.bookDirty = true; G.urgent = true; watchCoin();
   if (!$(`#m-coins .ctab[data-c="${c}"]`)) buildCoins();
   $$('#m-coins .ctab').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.c === c)));
   chartReload(); if (G.view === 'tv') tvLoad();
@@ -1129,7 +1248,7 @@ function pickCoin(c) {
 // ---------- 차트 ----------
 const TFS = [[1, '1초', '1s'], [5, '5초', '5s'], [15, '15초', '15s'], [60, '1분', '1m'], [300, '5분', '5m'], [900, '15분', '15m'], [3600, '1시간', '1h'], [14400, '4시간', '4h']];
 const tfName = (tf) => { const x = TFS.find((y) => y[0] === tf) || TFS[3]; return G.lang === 'en' ? x[2] : x[1]; };
-const CH = { lib: false, chart: null, candle: null, vol: null, lines: [], bars: [], last: null, ws: null, key: '', loading: 0, fb: false };
+const CH = { lib: false, chart: null, candle: null, vol: null, lines: [], bars: [], last: null, ws: null, key: '', loading: 0, fb: false, cache: new Map() };
 function buildTf() {
   const short = G.src === 'venue';
   if (!short && G.tf < 60) G.tf = 60;
@@ -1224,8 +1343,11 @@ async function chartReload() {
   $('#c-warn').hidden = true;
   if (CH.ws) { try { CH.ws.close(); } catch (e) {} CH.ws = null; }
   let d;
+  const hit = CH.cache.get(key);
+  if (hit && Date.now() - hit.at < 600000 && CH.lib) { CH.candle.setData(hit.bars.map(candleOf)); CH.vol.setData(hit.bars.map(volBar)); CH.chart.timeScale().scrollToRealTime(); }
   try { d = await fetch(`/api/klines?coin=${encodeURIComponent(G.coin)}&tf=${G.tf}&src=${G.src}&limit=400`).then((r) => r.json()); } catch (e) { d = { ok: false, note: $t('봉을 받지 못했어요', 'Could not load candles') }; }
   if (my !== CH.loading) return;
+  if (d.ok && d.bars) { CH.cache.set(key, { at: Date.now(), bars: d.bars.slice() }); if (CH.cache.size > 40) CH.cache.delete(CH.cache.keys().next().value); }
   if (!d.ok) { $('#c-warn').textContent = d.note || $t('차트 데이터를 받지 못했어요', 'Could not load chart data'); $('#c-warn').hidden = false; d.bars = []; }
   else if (d.note) toast($t('차트', 'Chart'), d.note, 'warn');
   CH.bars = (d.bars || []).slice();
@@ -1498,9 +1620,13 @@ function renderForm() {
   else if (eL && eL.imp > 0.0015) msg = $t(`주문이 커서 평균 체결가가 최우선 호가보다 ${nf(eL.imp * 100, 2)}% 불리해요.`, `Large order: average fill is ${nf(eL.imp * 100, 2)}% worse than the best price.`);
   if (cur && !msg) msg = $t(`${G.coin} ${sideKo(cur.side)} ${cur.lev}× 포지션이 있어요. 같은 방향은 더하고, 반대 방향은 먼저 닫아야 해요.`, `You hold ${G.coin} ${sideKo(cur.side)} ${cur.lev}×. Same side adds to it; close it before going the other way.`);
   if (G.exec && !msg) msg = $t(`${G.exec.label}에 실제 주문이 들어가요. 체결가는 거래소가 정해요.`, `Orders go to ${G.exec.label}. The exchange sets the fill price.`);
+  const needW = !!(G.exec && LIVE.wallet && G.wallet && !G.wallet.has);
+  if (needW) msg = $t('테스트넷 지갑을 연결해야 이 좌석에서 주문할 수 있어요.', 'Connect your testnet wallet to trade from this seat.');
+  const wb = $('#o-wal'); if (wb.hidden === needW) wb.hidden = !needW;
   const om = $('#o-msg'); if (om.textContent !== msg) om.textContent = msg; om.className = 'fmsg' + (p.banned[G.coin] || (eL && eL.w && (eL.w.part || eL.imp > 0.0015)) ? ' bad' : '');
   const lbtn = $('#o-long'); const sbtn = $('#o-short');
   lbtn.disabled = sbtn.disabled = off || G.busy || !(n > 0) || !!p.banned[G.coin] || (G.otype === 'limit' && !(+G.lpx > 0));
+  lbtn.classList.toggle('sending', G.sending === 'long'); sbtn.classList.toggle('sending', G.sending === 'short');
   if (cur && cur.side === 'long') sbtn.disabled = true;
   if (cur && cur.side === 'short') lbtn.disabled = true;
   lbtn.querySelector('span').textContent = G.otype === 'limit' ? $t('지정가 매수 · 롱', 'Limit buy · Long') : $t('매수 · 롱', 'Buy · Long');
@@ -1514,9 +1640,9 @@ async function submit(side) {
   const ev = { type: G.otype === 'limit' ? 'limit' : 'order', coin: G.coin, side, margin, lev: L };
   if (G.otype === 'limit') ev.px = +G.lpx;
   if (G.tpsl) { const tp = +$('#o-tp').value; const sl = +$('#o-sl2').value; if (tp > 0) ev.tp = tp; if (sl > 0) ev.sl = sl; }
-  G.busy = true; renderForm();
+  G.busy = true; G.sending = side; renderForm();
   const r = await send(ev, G.otype === 'limit' ? $t('지정가 주문을 걸었어요', 'Limit order placed') : null);
-  G.busy = false;
+  G.busy = false; G.sending = null;
   if (r.ok && G.otype === 'market') { setSizeUsd(0); }
   G.dirty = true;
 }
@@ -1604,6 +1730,10 @@ function renderHead() {
   if (!G.conn && age > 3000) { cls = 'bad'; t = $t('다시 연결 중', 'Reconnecting'); } else if (age < 1500) { cls = 'ok'; t = $t('실시간', 'Live'); } else if (age < 5000) { cls = 'slow'; t = $t('지연 ', 'Delay ') + Math.round(age / 1000) + $t('초', 's'); } else { cls = 'bad'; t = age === Infinity ? $t('연결 중', 'Connecting') : $t('끊김', 'Offline'); }
   const lateCoins = G.feed ? Object.entries(G.feed.age || {}).filter(([, a]) => a > 3000).map(([k]) => k) : [];
   if (cls === 'ok' && lateCoins.length) { cls = 'slow'; t = $t('시세 늦음 ', 'Late prices ') + lateCoins.join(' '); }
+  // 왕복(핑): 서버까지 갔다 오는 시간. 300ms 넘으면 노랑
+  if (cls === 'ok' && NETS.rtt != null) { t += ' · ' + NETS.rtt + 'ms'; if (NETS.rtt > 300 || (NETS.lag != null && NETS.lag > 1000)) cls = 'slow'; }
+  const tip = NETS.rtt == null ? '' : $t(`서버 왕복 ${NETS.rtt}ms`, `Round trip ${NETS.rtt}ms`) + (NETS.lag != null ? $t(` · 실시간 줄 지연 ${NETS.lag}ms`, ` · stream delay ${NETS.lag}ms`) : '') + (NETS.fill.length ? $t(` · 주문→체결 표시 ${med(NETS.fill)}ms`, ` · order→fill shown ${med(NETS.fill)}ms`) : '');
+  if (cn.title !== tip) cn.title = tip;
   cn.className = 'pill ' + cls; cn.querySelector('span').textContent = t;
 }
 function renderMarket() {
@@ -1878,7 +2008,7 @@ function renderAnns() {
 // ---------- 경기 진행: 준비 · 카운트다운 · 라운드 사이 ----------
 // 서버가 시작·다음 라운드 시각을 정해 보낸다(flow). 시계는 서버 기준으로 맞춘다
 function setFlow(f) { G.flow = f; G.skew = f.now - Date.now(); G.dirty = true; }
-const srvNow = () => Date.now() + (G.skew || 0);
+const srvNow = () => Date.now() + (NETS.off != null ? NETS.off : G.skew || 0);
 function flowLeft() {
   const s = G.s, f = G.flow;
   if (!s || !f || !f.startAt || (G.mid && f.mid !== G.mid) || (s.status !== 'setup' && s.status !== 'break')) return null;
@@ -2006,20 +2136,21 @@ function settingsModal() {
   box.innerHTML = `<div><h3>${$t('화면 설정', 'Display settings')}</h3><p>${$t('이 기기에만 저장돼요.', 'Saved on this device only.')}</p>
 <fieldset><legend>${$t('언어', 'Language')}</legend><label class="chk"><input type="radio" name="lg" value="ko" ${G.lang === 'ko' ? 'checked' : ''}> 한국어</label><label class="chk"><input type="radio" name="lg" value="en" ${G.lang === 'en' ? 'checked' : ''}> English</label></fieldset>
 <fieldset><legend>${$t('화면 색 · 거래소 스킨', 'Colors · exchange skin')}</legend><label class="chk"><input type="radio" name="th" value="auto" ${th === 'auto' || th === 'venue' ? 'checked' : ''}> ${$t('자동 (운영 설정 · 경기 거래소)', 'Auto (organizer · match venue)')}</label><label class="chk"><input type="radio" name="th" value="light" ${th === 'light' ? 'checked' : ''}> ${$t('밝게 (Nouns Korea)', 'Light (Nouns Korea)')}</label><label class="chk"><input type="radio" name="th" value="dark" ${th === 'dark' ? 'checked' : ''}> ${$t('어둡게', 'Dark')}</label>${skinChips(['auto', 'venue', 'light', 'dark'].includes(th) ? '' : th)}</fieldset>
+${LIVE.wallet ? `<fieldset><legend>${$t('테스트넷 지갑', 'Testnet wallet')} · ${esc(LIVE.wallet.label)}</legend><p>${G.wallet && G.wallet.has ? $t(`연결됨 · 본 지갑 ${esc(G.wallet.user || '')} · 거래 전용 키 ${esc(G.wallet.signer || '')}`, `Connected · wallet ${esc(G.wallet.user || '')} · trade-only key ${esc(G.wallet.signer || '')}`) : $t('아직 연결하지 않았어요. 지갑이 거래 전용 키(onchain-clash)를 승인하면 이 좌석 주문이 그 지갑의 테스트넷 계정으로 들어가요. 출금 권한은 없어요.', 'Not connected. Your wallet approves a trade-only key (onchain-clash) and this seat then trades on your testnet account. The key cannot withdraw.')}</p><button type="button" class="sbtn${G.wallet && G.wallet.has ? '' : ' pri'}" data-wal="1">${G.wallet && G.wallet.has ? $t('다시 연결', 'Reconnect') : $t('지갑 연결', 'Connect wallet')}</button></fieldset>` : ''}
 <fieldset><legend>${$t('효과', 'Effects')}</legend><label class="chk"><input type="checkbox" name="vfx" ${vfxOn() ? 'checked' : ''}> ${$t('화면 효과 (불꽃·번쩍임·흔들림·꽃가루)', 'Screen effects (flames, flashes, shake, confetti)')}</label><label class="chk"><input type="checkbox" name="snd" ${sndOn() ? 'checked' : ''}> ${$t('효과음 (카운트다운·시작·청산)', 'Sounds (countdown, start, liquidation)')}</label></fieldset>
 <fieldset><legend>${$t('상승·하락 색', 'Up / down colors')}</legend><label class="chk"><input type="radio" name="cl" value="kr" ${gl ? '' : 'checked'}> ${$t('상승 빨강, 하락 파랑 (국내식)', 'Up red, down blue (Korean style)')}</label><label class="chk"><input type="radio" name="cl" value="gl" ${gl ? 'checked' : ''}> ${$t('상승 초록, 하락 빨강 (해외식)', 'Up green, down red (global style)')}</label></fieldset>
 <fieldset><legend>${$t('칸 크기', 'Panel sizes')}</legend><p>${$t('칸 사이를 끌어서 차트·호가·주문·아래 칸 크기를 바꿀 수 있어요. 막대를 두 번 누르면 그 칸만 처음대로 돌아가요.', 'Drag the bars between panels to resize the chart, book, order and bottom panels. Double-click a bar to reset it.')}</p><button class="sbtn" type="button" id="lay-reset">${$t('모든 칸 처음 크기로', 'Reset all panels')}</button></fieldset>
 <div class="row"><button class="sbtn pri" type="button">${$t('닫기', 'Close')}</button></div></div>`;
   box.addEventListener('change', (e) => {
     if (e.target.name === 'lg') { setLang(e.target.value); box.remove(); settingsModal(); return; }
-    if (e.target.name === 'th') { LS.set('theme', e.target.value); applyLook(); }
+    if (e.target.name === 'th') setTheme(e.target.value);
     if (e.target.name === 'vfx') { LS.set('vfx', e.target.checked); if (!e.target.checked) document.body.classList.remove('final10', 'danger'); }
     if (e.target.name === 'snd') { LS.set('snd', e.target.checked); if (e.target.checked) { audio(); sfx('tick'); } }
     if (e.target.name === 'cl') { document.body.classList.toggle('gl', e.target.value === 'gl'); LS.set('conv', e.target.value); }
     colors(); if (G.view === 'tv') tvLoad(); G.dirty = true; G.bookDirty = true; G.tapeDirty = true;
   });
   box.addEventListener('click', (e) => {
-    const sk = e.target.closest('[data-skin]'); if (sk) { LS.set('theme', sk.dataset.skin); applyLook(); for (const x of box.querySelectorAll('[data-skin]')) x.setAttribute('aria-pressed', String(x === sk)); for (const x of box.querySelectorAll('input[name=th]')) x.checked = false; return; }
+    const sk = e.target.closest('[data-skin]'); if (sk) { setTheme(sk.dataset.skin); for (const x of box.querySelectorAll('[data-skin]')) x.setAttribute('aria-pressed', String(x === sk)); for (const x of box.querySelectorAll('input[name=th]')) x.checked = false; return; }
     if (e.target.id === 'lay-reset') { resetLayout(); toast($t('화면', 'Display'), $t('칸 크기를 처음대로 돌렸어요', 'Panels reset')); }
     if (e.target === box || e.target.closest('button')) box.remove();
   });
@@ -2064,8 +2195,9 @@ function setLang(l) {
 let lastFrame = 0; let lastSlow = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  if (!G.s || now - lastFrame < 120) return;
+  if (!G.s || (now - lastFrame < 120 && !G.urgent)) return;
   lastFrame = now;
+  if (G.urgent) { G.urgent = false; G.dirty = true; }
   if (G.bookDirty) { renderBook(); G.bookDirty = false; }
   if (G.tapeDirty) { renderTape(); G.tapeDirty = false; }
   renderHead(); renderMarket();
@@ -2103,6 +2235,8 @@ function bind() {
   $('.ticks').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (!b) return; setSizeUsd(maxNotional() * (+b.dataset.p) / 100); G.dirty = true; G.bookDirty = true; });
   $('#o-tpsl').addEventListener('change', (e) => { G.tpsl = e.target.checked; $('#o-tpslf').hidden = !G.tpsl; });
   $('#o-long').addEventListener('click', () => submit('long'));
+  $('#o-wal').addEventListener('click', walletConnect);
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-wal]')) walletConnect(); });
   $('#o-short').addEventListener('click', () => submit('short'));
   $('#i-box').addEventListener('click', (e) => {
     const id = e.target.id; if (id !== 'i-undo' && id !== 'i-ban') return;

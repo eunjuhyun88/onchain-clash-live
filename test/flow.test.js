@@ -27,7 +27,7 @@ function stream(url) {
           const ev = /^event: (.+)$/m.exec(blk); const da = /^data: (.*)$/m.exec(blk);
           if (!ev || !da) continue;
           const d = JSON.parse(da[1]);
-          if (ev[1] === 'hello') o.hello.push(d); else if (ev[1] === 'evs') o.evs.push(...d); else if (ev[1] === 'flow') { o.flows.push(d); o.flow = d; } else o[ev[1]] = d;
+          if (ev[1] === 'hello') o.hello.push(d); else if (ev[1] === 'evs' || ev[1] === 'resume') o.evs.push(...(Array.isArray(d) ? d : d.evs)); else if (ev[1] === 'flow') { o.flows.push(d); o.flow = d; } else o[ev[1]] = d;
         }
       }
     } catch (e) {}
@@ -134,6 +134,6 @@ test('경기 진행: 쉬는 시간을 두면 라운드 사이에 자동으로 �
   await waitFor(() => S.hello.length && S.hello[S.hello.length - 1].flow, 8000, 'hello again');
   const f = S.hello[S.hello.length - 1].flow;
   if (at - Date.now() > 5500) assert.equal(f.startAt, at, 'kept schedule');
-  await waitFor(() => S.evs.some((e) => e.type === 'next') || S.hello.some((x) => x.log.some((e) => e.type === 'next')), 20000, 'auto next after break');
+  await waitFor(() => S.evs.some((e) => e.type === 'next') || S.hello.some((x) => (x.log || []).some((e) => e.type === 'next')), 20000, 'auto next after break');
   S.close();
 });

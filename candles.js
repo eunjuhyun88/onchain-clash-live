@@ -93,13 +93,35 @@ function makeKlines(o) {
       : { ok: false, reason: 'remote', note: srcs[src].label + ' 봉을 받지 못했어요' + (msg ? ' (' + msg + ')' : '') });
     const hit = cache.get(key);
     if (hit && hit.err && Date.now() - hit.at < 10000) return fallback(hit.err);
-    if (hit && !hit.err && Date.now() - hit.at < 4000) return hit.p;
-    const p = remote(src, coin, tf, limit).then((bars) => ({ ok: true, src, label: srcs[src].label, tf, bars }), (e) => {
+    // 받아 둔 봉이 있으면 바로 돌려주고(코인을 바꿀 때 기다리지 않게), 4초가 지났으면 뒤에서 새로 받는다.
+    // 경기 거래소 봉은 서버가 만든 최근 봉으로 끝부분을 채워 늘 최신으로
+    if (hit && hit.bars) {
+      if (Date.now() - hit.at >= 4000 && !hit.busy && Date.now() - hit.at < 600000) refresh(key, src, coin, tf, limit, hit);
+      if (Date.now() - hit.at < 600000) return { ok: true, src, label: srcs[src].label, tf, bars: src === 'venue' ? mergeLocal(hit.bars, coin, tf, limit) : hit.bars };
+    }
+    if (hit && hit.p && Date.now() - hit.at < 4000) return hit.p;
+    const p = remote(src, coin, tf, limit).then((bars) => { cache.set(key, { at: Date.now(), bars }); return { ok: true, src, label: srcs[src].label, tf, bars }; }, (e) => {
       cache.set(key, { at: Date.now(), err: e.message || 'error' });
       return fallback(e.message);
     });
     cache.set(key, { at: Date.now(), p });
     return p;
+  }
+  function refresh(key, src, coin, tf, limit, hit) {
+    hit.busy = true;
+    remote(src, coin, tf, limit).then((bars) => cache.set(key, { at: Date.now(), bars }), () => { hit.busy = false; hit.at = Date.now() - 2000; });
+  }
+  // 거래소에서 받은 봉 + 서버가 체결로 만든 최근 봉(같은 시각이면 서버 것으로 끝을 갱신)
+  function mergeLocal(bars, coin, tf, limit) {
+    const loc = o.store.bars(coin, tf, 30) || [];
+    if (!loc.length || !bars.length) return bars;
+    const out = bars.slice(); const lastT = out[out.length - 1].t;
+    for (const b of loc) {
+      if (b.t < lastT) continue;
+      if (b.t === lastT) { const x = out[out.length - 1]; out[out.length - 1] = { t: x.t, o: x.o, h: Math.max(x.h, b.h), l: Math.min(x.l, b.l), c: b.c, v: Math.max(x.v, b.v) }; }
+      else out.push(b);
+    }
+    return out.slice(-limit);
   }
   return { get, sources: () => Object.keys(srcs).filter((k) => srcs[k]) };
 }

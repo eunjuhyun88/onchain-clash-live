@@ -407,5 +407,33 @@
   },
   "themeMemo": "venues.X.theme: 선수 화면 색(nouns·hyperliquid·aster·variational). 색을 정확히 맞추려면 venues.X.themeVars에 {\"--vacc\":\"#97fce4\"}처럼 CSS 변수를 넣어요(로고는 쓰지 않고 색만).",
   "skinsMemo": "skins: 선수 화면 스킨 목록에 덧붙이거나 고쳐요. 예: {\"aster\":{\"logo\":\"/logos/aster.svg\"},\"koto\":{\"name\":\"Koto\",\"bg\":\"#101010\",\"fg\":\"#ff3d7f\"},\"bullet\":{\"hide\":true}}. 로고 파일은 public/logos에. 기본 스킨: nouns·hyperliquid·aster·variational·bullet·gmgn·risex.",
-  "skins": {}
+  "skins": {},
+  "execs": {
+    "hyperliquid": {
+      "label": "Hyperliquid 테스트넷",
+      "type": "hyperliquid",
+      "rest": "https://api.hyperliquid-testnet.xyz",
+      "feed": "hyperliquidTestnet",
+      "symbols": {
+        "BTC": "BTC",
+        "ETH": "ETH",
+        "HYPE": "HYPE",
+        "SOL": "SOL",
+        "NEAR": "NEAR",
+        "BNB": "BNB",
+        "DOGE": "DOGE",
+        "AAVE": "AAVE",
+        "TRUMP": "TRUMP",
+        "kPEPE": "kPEPE",
+        "ADA": "ADA",
+        "SUI": "SUI",
+        "FARTCOIN": "FARTCOIN",
+        "ZRO": "ZRO"
+      },
+      "levCap": 20,
+      "scale": 1,
+      "slippage": 0.05,
+      "memo": "node server.js --exec hyperliquid 로 켜요. 좌석마다 에이전트(API) 지갑: 운영 화면 테스트넷 계정에서 에이전트 개인키 + 본 지갑 주소를 넣거나, 선수가 자기 화면에서 지갑을 연결해 승인해요(온라인 예선). 시장가는 IOC 지정가(기준가 ± slippage). 주문 최소 $10. scale은 거래소 수량 = 경기 수량 × scale"
+    }
+  }
 }

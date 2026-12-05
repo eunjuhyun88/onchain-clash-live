@@ -10,6 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const V = require('./evm.js');
+const { kfetch } = require('./net.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const num = (x) => (typeof x === 'number' ? x : parseFloat(x));
@@ -54,11 +55,11 @@ function makeExec(cfg, opt) {
   const levCap = Math.max(1, Math.min(125, Math.floor(+cfg.levCap || 20)));
   const testnet = /testnet|127\.0\.0\.1|localhost/i.test(rest);
   const keyFile = path.join(opt.dataDir || '.', 'venue-keys.json');
-  const fetchFn = opt.fetch || fetch;
+  const fetchFn = opt.fetch || kfetch; // 연결을 다시 쓰는 요청(주문마다 새 TLS 손잡기 없음)
   let keys = {};
   try { keys = JSON.parse(fs.readFileSync(keyFile, 'utf8')); } catch (e) { keys = {}; }
   const seat = {}; // 좌석별 상태: { bal, avail, pos: {coin: 부호 있는 거래소 수량}, err, at, ready }
-  let filters = null; let filtersAt = 0; let offset = 0; let lastNonce = 0;
+  let filters = null; let filtersAt = 0; let filtersBusy = null; let offset = 0; let lastNonce = 0; let warmAt = 0;
   const locks = {};
   const stats = { sent: 0, fail: 0, lastErr: null };
 
@@ -131,8 +132,18 @@ function makeExec(cfg, opt) {
     return offset;
   }
 
+  // 종목 규칙: 10분이 지났으면 주문을 기다리게 하지 않고 뒤에서 새로 받는다
   async function loadFilters(force) {
-    if (filters && !force && Date.now() - filtersAt < 10 * 60e3) return filters;
+    if (filters && !force) { if (Date.now() - filtersAt >= 10 * 60e3 && !filtersBusy) filtersBusy = fetchFilters().catch(() => {}).finally(() => { filtersBusy = null; }); return filters; }
+    return fetchFilters();
+  }
+  // 연결 데우기: 경기 중에는 15초마다 시계 맞추기 요청으로 연결을 살려 둔다(첫 주문이 늦지 않게)
+  async function warm() {
+    if (Date.now() - warmAt < 15000) return; warmAt = Date.now();
+    try { await syncTime(); } catch (e) {}
+    if (!filters) loadFilters().catch(() => {});
+  }
+  async function fetchFilters() {
     const j = await pub('/fapi/v3/exchangeInfo');
     const out = {};
     for (const x of (j && j.symbols) || []) {
@@ -302,7 +313,7 @@ function makeExec(cfg, opt) {
     return { label: cfg.label || 'Aster 테스트넷', rest, chainId, testnet, scale, levCap, coins, filters: filters ? Object.fromEntries(Object.entries(filters).map(([c, f]) => [c, { symbol: f.symbol, status: f.status, step: f.step, minQty: f.minQty }])) : null, seats: out, sent: stats.sent, fail: stats.fail, lastErr: stats.lastErr, offset };
   }
 
-  return { label: cfg.label || 'Aster 테스트넷', coins, scale, levCap, testnet, has: (k) => !!(keys[k] && keys[k].key), lock, tryLock, prepare, refresh, market, align, smoke, setKey, removeKey, status, loadFilters, syncTime, pos: (k) => S(k).pos, pub };
+  return { kind: 'aster', warm, label: cfg.label || 'Aster 테스트넷', coins, scale, levCap, testnet, has: (k) => !!(keys[k] && keys[k].key), lock, tryLock, prepare, refresh, market, align, smoke, setKey, removeKey, status, loadFilters, syncTime, pos: (k) => S(k).pos, pub };
 }
 
 module.exports = { makeExec, VenueError, paramString, roundStep };

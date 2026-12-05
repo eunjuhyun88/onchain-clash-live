@@ -85,7 +85,8 @@ test('스킨: 운영자만 바꾸고 모든 화면에 가며 다시 켜도 남�
   assert.ok((await post(base, '/api/act', { code: codes.admin, ev: { type: 'skin', kind: 'koto' } })).ok);
   await waitFor(() => S.skins.some((x) => x.id === 'koto'), 4000, 'skin event');
   assert.equal(live(await fetch(base + '/admin').then((r) => r.text())).skin, 'koto');
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(data, 'skin.json'), 'utf8')), { id: 'koto' });
+  const sj = JSON.parse(fs.readFileSync(path.join(data, 'skin.json'), 'utf8'));
+  assert.equal(sj.id, 'koto'); assert.ok(sj.at > 0, 'operator change time kept');
 
   // 경기를 만들면 hello에도 실린다
   const nw = await post(base, '/api/new', { code: codes.admin, settings: { players: 2, capital: 10000, rounds: [{ min: 1, keep: 1, lev: 20 }] } });
