@@ -115,3 +115,50 @@ test('차트 봉: Hyperliquid 경기 거래소는 candleSnapshot으로 지난 �
   assert.equal(s1.src, 'local', '1초 봉은 서버가 만든 봉');
   assert.equal(calls.length, 1, '1초 봉은 거래소에 묻지 않음');
 });
+
+test('Bullet: 첫 호가 전체 뒤 바뀐 단계만(0이면 빠짐), μs 시각을 ms로, 마크·펀딩·24시간', () => {
+  const f = makeFeed({ label: 'Bullet', type: 'bullet', symbols: { BTC: 'BTC-USD', ETH: 'ETH-USD' } }, {});
+  f.handle({ e: 'depthUpdate', mt: 's', s: 'BTC-USD', b: [['100', '1'], ['99', '2']], a: [['101', '1.5'], ['102', '3']] });
+  f.handle({ e: 'depthUpdate', mt: 'u', s: 'BTC-USD', b: [['100.0', '0'], ['99.5', '4']], a: [['101', '0.5']] });
+  assert.deepEqual(f.levels('BTC', 'bids'), [[99.5, 4], [99, 2]]);
+  assert.deepEqual(f.levels('BTC', 'asks'), [[101, 0.5], [102, 3]]);
+  f.handle({ e: 'markPriceUpdate', s: 'BTC-USD', p: '100.2', i: '100.1', r: '0.0001', T: 1796497200000000 });
+  assert.equal(f.mark('BTC'), 100.2);
+  assert.deepEqual(f.market('BTC').fund, { r: 0.0001, T: 1796497200000, h: 1 });
+  f.handle({ e: 'aggTrade', s: 'BTC-USD', p: '100.3', q: '0.25', m: true, T: 1796495198352863 });
+  const tr = f.trades('BTC');
+  assert.equal(tr.length, 1); assert.equal(tr[0].t, 1796495198352); assert.equal(tr[0].m, true);
+  f.handle({ e: 'depthUpdate', mt: 's', s: 'DOGE-USD', b: [['1', '1']], a: [] });
+  f.tickers([{ symbol: 'ETH-USD', priceChangePercent: '-2.5', priceChange: '-50', highPrice: '2100', lowPrice: '1900', volume: '10', quoteVolume: '20000', lastPrice: '1950' }]);
+  assert.deepEqual(f.market('ETH').d24, { pct: -2.5, chg: -50, hi: 2100, lo: 1900, vol: 10, qv: 20000, last: 1950 });
+});
+
+test('Bullet 차트 앞쪽: 지난 체결을 이미 쌓인 봉 앞에만 끼워 넣는다', () => {
+  const { makeStore } = require('../candles.js');
+  const s = makeStore(['BTC']);
+  s.add('BTC', 105, 0, 1000_000); s.add('BTC', 106, 0, 1001_000);
+  s.seed('BTC', [{ p: 100, q: 1, t: 990_000 }, { p: 102, q: 2, t: 990_500 }, { p: 101, q: 1, t: 995_000 }, { p: 999, q: 1, t: 1000_500 }]);
+  const b = s.bars('BTC', 1, 10);
+  assert.deepEqual(b.map((x) => x.t), [990, 995, 1000, 1001]);
+  assert.deepEqual([b[0].h, b[0].c, b[0].v], [102, 102, 3]);
+  assert.equal(b[2].c, 105);
+});
+
+test('서버 봉 저장: 파일로 쓰고 다시 켜면 최근 3시간만 되살린다', () => {
+  const { makeStore } = require('../candles.js');
+  const now = 2_000_000_000_000; const a = makeStore(['BTC']);
+  a.add('BTC', 10, 1, now - 4 * 3600e3); a.add('BTC', 11, 2, now - 60e3); a.add('BTC', 12, 0, now - 59e3);
+  const b = makeStore(['BTC']); b.restore(JSON.parse(JSON.stringify(a.dump())), now);
+  assert.deepEqual(b.bars('BTC', 1, 10).map((x) => [x.c, x.v]), [[11, 2], [12, 0]]);
+  b.add('BTC', 13, 1, now); assert.equal(b.size('BTC'), 3);
+});
+
+test('RISEx: 설정한 마켓이 잠기면 같은 이름의 열린 마켓 중 가장 새 것으로 옮긴다', () => {
+  const { risexRemap } = require('../exec-risex.js');
+  const ms = [{ market_id: 5, config: { name: 'DOGE/USDC [deprecated-1]', unlocked: false } }, { market_id: 10, config: { name: 'AAVE/USDC', unlocked: false } },
+    { market_id: 33, config: { name: 'AAVE/USDC', unlocked: true }, active: false }, { market_id: 34, config: { name: 'AAVE/USDC', unlocked: true } },
+    { market_id: 30, config: { name: 'DOGE/USDC', unlocked: true } }, { market_id: 1, config: { name: 'BTC/USDC', unlocked: true } }, { market_id: 7, config: { name: 'LINK/USDC', unlocked: false } }];
+  const s = { BTC: 1, AAVE: 10, DOGE: 5, LINK: 7 };
+  assert.deepEqual(risexRemap(ms, s), [['AAVE', 10, 34], ['DOGE', 5, 30]]);
+  assert.deepEqual(s, { BTC: 1, AAVE: 34, DOGE: 30, LINK: 7 });
+});

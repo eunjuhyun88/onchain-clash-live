@@ -231,6 +231,40 @@ function makeHlExec(cfg, opt) {
     log(`[테스트넷] ${k.slice(1)}번 좌석 에이전트 지갑 등록 · ${mask(addr)} → 본 지갑 ${mask(b.user)}${b.via === 'wallet' ? ' (선수가 지갑으로 승인)' : ''}`);
     return { ok: true, signer: mask(addr) };
   }
+  // ---------- 테스트 USDC 나눠 주기: 운영자 지갑(본 지갑 개인키) → 좌석 본 지갑으로 usdSend ----------
+  // 테스트넷 drip은 메인넷 입금 기록이 있는 주소만 받을 수 있어서, 운영자 지갑 하나만 받아 두고 좌석에 보낸다
+  const SEND_FIELDS = [{ name: 'hyperliquidChain', type: 'string' }, { name: 'destination', type: 'string' }, { name: 'amount', type: 'string' }, { name: 'time', type: 'uint64' }];
+  const fund = { bal: null, at: 0, err: null };
+  function setFunder(key) {
+    let addr; try { addr = V.addressOf(key); } catch (e) { return { ok: false, err: e.message }; }
+    keys._fund = { key: '0x' + String(key).trim().replace(/^0x/i, ''), addr, at: new Date().toISOString() };
+    saveKeys(); fund.bal = null; fund.err = null;
+    log(`[테스트넷] 운영자 지갑 등록 · ${mask(addr)}`);
+    return { ok: true, addr: mask(addr) };
+  }
+  function removeFunder() { if (keys._fund) { delete keys._fund; saveKeys(); log('[테스트넷] 운영자 지갑 지움'); } return { ok: true }; }
+  async function funderRefresh() {
+    const f = keys._fund; if (!f) return null;
+    try { const j = await info({ type: 'clearinghouseState', user: f.addr }); fund.bal = num(j && j.withdrawable); fund.err = null; }
+    catch (e) { fund.err = e.message; }
+    fund.at = Date.now(); return fund.bal;
+  }
+  async function fundSeat(k, amount) {
+    const f = keys._fund; const c = keys[k];
+    if (!f) throw new VenueError('운영자 지갑을 먼저 등록해 주세요');
+    if (!c || !c.user) throw new VenueError(Number(k.slice(1)) + '번 좌석에 본 지갑 주소가 없어요');
+    const amt = +amount;
+    if (!(amt > 0 && amt <= 100000)) throw new VenueError('보낼 금액을 확인해 주세요(0보다 크고 100,000 이하)');
+    const time = nonceFor(f.addr);
+    const action = { type: 'usdSend', signatureChainId: '0x66eee', hyperliquidChain: mainnet ? 'Mainnet' : 'Testnet', destination: c.user, amount: String(amt), time };
+    const signature = H.signUser('HyperliquidTransaction:UsdSend', SEND_FIELDS, action, f.key);
+    stats.sent++;
+    try { await post('/exchange', { action, nonce: time, signature }, true); }
+    catch (e) { stats.fail++; stats.lastErr = e.message; throw e; }
+    log(`[테스트넷] ${k.slice(1)}번 좌석에 ${amt} USDC 보냄 · ${mask(f.addr)} → ${mask(c.user)}`);
+    await Promise.all([funderRefresh(), refresh(k).catch(() => {})]);
+    return { ok: true, amount: amt };
+  }
   function removeKey(k) { if (keys[k]) { delete keys[k]; saveKeys(); delete seat[k]; log(`[테스트넷] ${k.slice(1)}번 좌석 에이전트 지갑 지움`); } return { ok: true }; }
 
   // ---------- 선수 지갑 연결(온라인 예선) ----------
@@ -264,10 +298,12 @@ function makeHlExec(cfg, opt) {
   function status() {
     const out = {};
     for (let i = 1; i <= 8; i++) { const k = 'p' + i; const c = keys[k]; const st = seat[k]; out[k] = { has: !!c, signer: c ? mask(c.signer) : null, user: c && c.user ? mask(c.user) : null, via: c ? c.via || 'admin' : null, bal: st ? st.bal : null, avail: st ? st.avail : null, pos: st ? st.pos : {}, ready: !!(st && st.ready), err: st ? st.err : null, at: st ? st.at : 0 }; }
-    return { kind: 'hyperliquid', label: cfg.label || 'Hyperliquid 테스트넷', rest, chainId: null, testnet, scale, levCap, coins, filters: filters ? Object.fromEntries(Object.entries(filters).map(([c, f]) => [c, { symbol: f.symbol, status: f.status, step: String(Math.pow(10, -f.szDecimals)), minQty: Math.pow(10, -f.szDecimals), minNotional: 10, maxLev: f.maxLev }])) : null, seats: out, sent: stats.sent, fail: stats.fail, lastErr: stats.lastErr };
+    if (keys._fund && Date.now() - fund.at > 15000) { fund.at = Date.now(); funderRefresh().catch(() => {}); }
+    const funder = keys._fund ? { addr: mask(keys._fund.addr), bal: fund.bal, err: fund.err } : null;
+    return { kind: 'hyperliquid', funder, label: cfg.label || 'Hyperliquid 테스트넷', rest, chainId: null, testnet, scale, levCap, coins, filters: filters ? Object.fromEntries(Object.entries(filters).map(([c, f]) => [c, { symbol: f.symbol, status: f.status, step: String(Math.pow(10, -f.szDecimals)), minQty: Math.pow(10, -f.szDecimals), minNotional: 10, maxLev: f.maxLev }])) : null, seats: out, sent: stats.sent, fail: stats.fail, lastErr: stats.lastErr };
   }
 
-  return { kind: 'hyperliquid', warm, label: cfg.label || 'Hyperliquid 테스트넷', coins, scale, levCap, testnet, has: (k) => !!(keys[k] && keys[k].key), lock, tryLock, prepare, refresh, market, align, smoke, setKey, removeKey, status, loadFilters, syncTime, pos: (k) => S(k).pos, agentStart, agentFinish };
+  return { kind: 'hyperliquid', warm, label: cfg.label || 'Hyperliquid 테스트넷', coins, scale, levCap, testnet, has: (k) => !!(keys[k] && keys[k].key), lock, tryLock, prepare, refresh, market, align, smoke, setKey, removeKey, status, loadFilters, syncTime, pos: (k) => S(k).pos, agentStart, agentFinish, setFunder, removeFunder, fundSeat, funderRefresh };
 }
 
 module.exports = { makeHlExec, VenueError };

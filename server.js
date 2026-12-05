@@ -30,6 +30,7 @@ const { makeFeed } = require('./feeds.js');
 const { makeStore, makeKlines } = require('./candles.js');
 const { makeExec } = require('./exec.js');
 const { makeHlExec } = require('./exec-hl.js');
+const { makeRisexExec } = require('./exec-risex.js');
 
 // ---------- 설정 ----------
 const ARGS = {};
@@ -152,6 +153,15 @@ if (fs.existsSync(NAMES_FILE)) { try { CFG.match.players = JSON.parse(fs.readFil
 
 // ---------- 시세(거래소마다 하나씩, 필요할 때 연다) ----------
 const feeds = {}; const stores = {}; const klines = {};
+// 서버가 만든 봉은 1분마다, 그리고 끌 때 data/candles-<거래소>.json에 남긴다(녹화 재생은 빼고)
+const candleFile = (id) => path.join(DATA, 'candles-' + id.replace(/[^\w-]/g, '') + '.json');
+function saveCandles() {
+  for (const id of Object.keys(stores)) {
+    if (id === VENUE_ID && ARGS.replay) continue;
+    try { const f = candleFile(id); fs.writeFileSync(f + '.tmp', JSON.stringify(stores[id].dump())); fs.renameSync(f + '.tmp', f); } catch (e) { log('[차트] 봉 저장 실패 · ' + e.message); }
+  }
+}
+setInterval(saveCandles, 60e3).unref();
 const tseen = {}; const tAt = {};
 function feedFor(id) {
   if (feeds[id]) return feeds[id];
@@ -160,14 +170,16 @@ function feedFor(id) {
   const f = makeFeed(v, { log, record: main && ARGS.record ? path.resolve(ARGS.record) : null, replay: main && ARGS.replay ? path.resolve(ARGS.replay) : null, loop: !!ARGS.loop });
   feeds[id] = f;
   stores[id] = makeStore(Object.keys(v.symbols));
-  klines[id] = makeKlines({ venue: (v.type === 'binance' || v.type === 'hyperliquid') && v.rest && !(main && ARGS.replay) ? v : null, store: stores[id], chart: CFG.chart });
+  if (!(main && ARGS.replay)) { try { stores[id].restore(JSON.parse(fs.readFileSync(candleFile(id), 'utf8'))); } catch (e) { /* 처음 켬 */ } }
+  klines[id] = makeKlines({ venue: (v.type === 'binance' || v.type === 'hyperliquid' || v.type === 'risex') && v.rest && !(main && ARGS.replay) ? v : null, store: stores[id], chart: CFG.chart });
   tseen[id] = {}; tAt[id] = {};
   f.start();
+  if (f.history && !(main && ARGS.replay)) for (const c of Object.keys(v.symbols)) f.history(c).then((l) => stores[id].seed(c, l)).catch((e) => log(`[차트] ${v.label} ${c} 지난 체결을 못 받았어요: ${e.message}`));
   if (!main) log(`[시세] ${v.label} 시세를 열었어요`);
   return f;
 }
 const mainFeed = feedFor(VENUE_ID);
-const exec = XC ? (XC.type === 'hyperliquid' ? makeHlExec : makeExec)(XC, { log, dataDir: DATA, allowMainnet: !!ARGS['allow-mainnet-exec'] }) : null;
+const exec = XC ? (XC.type === 'hyperliquid' ? makeHlExec : XC.type === 'risex' ? makeRisexExec : makeExec)(XC, { log, dataDir: DATA, allowMainnet: !!ARGS['allow-mainnet-exec'] }) : null;
 // 테스트넷 경기 중에는 거래소 연결을 데워 둔다(첫 주문이 TLS 손잡기로 늦지 않게)
 setInterval(() => { if (exec && exec.warm && M && M.exec) exec.warm().catch(() => {}); }, 5000).unref();
 
@@ -209,7 +221,7 @@ function matchOpts(type, capital) {
   const prices = {};
   for (const c of coins) { const m = feed.mark(c); if (m > 0) prices[c] = m; }
   const fee = vv.feeRate != null ? vv.feeRate : 0.0002;
-  const o = { type, players, prices, coins, startCapital: capital || CFG.match.capital || 100000, feeRate: fee, makerRate: vv.makerRate != null ? vv.makerRate : fee / 2, x2Coin: CFG.match.x2Coin, x500Coin: CFG.match.x500Coin, venue: vv.label, venueEn: vv.labelEn || vv.label, quote: vv.quote || (vv.type === 'hyperliquid' || vv.type === 'variational' ? 'USDC' : 'USDT'), feedId: fid, ft0: Date.now() };
+  const o = { type, players, prices, coins, startCapital: capital || CFG.match.capital || 100000, feeRate: fee, makerRate: vv.makerRate != null ? vv.makerRate : fee / 2, x2Coin: CFG.match.x2Coin, x500Coin: CFG.match.x500Coin, venue: vv.label, venueEn: vv.labelEn || vv.label, quote: vv.quote || (vv.type === 'hyperliquid' || vv.type === 'variational' || vv.type === 'risex' ? 'USDC' : vv.type === 'bullet' ? 'USD' : 'USDT'), feedId: fid, ft0: Date.now() };
   if (sv) {
     Object.assign(o, sv.opts, { players, prices, feeRate: o.feeRate, makerRate: o.makerRate, venue: o.venue, venueEn: o.venueEn, quote: o.quote, feedId: fid, ft0: o.ft0 });
     o.coins = sv.opts.coins.filter((c) => coins.includes(c));
@@ -925,13 +937,13 @@ async function serverCheck() {
     return `경기 코인 ${want.length}개 모두 거래 중`;
   }));
   else if (vv.type === 'binance' && vv.rest) jobs.push(t(vv.label + ' 연결', async () => { const j = await getJ(vv.rest + '/fapi/v3/time'); return '서버 시각 차이 ' + Math.round(j.serverTime - Date.now()) + 'ms'; }));
-  if (exec) jobs.push(t('Aster 테스트넷 연결', async () => {
+  if (exec) jobs.push(t((exec.label || 'Aster 테스트넷') + ' 연결', async () => {
     const off = await exec.syncTime(); const fl = await exec.loadFilters(true);
     const ok = Object.values(fl).filter((x) => x.status === 'TRADING').map((x) => x.symbol);
     if (!ok.length) throw new Error('테스트넷에 경기 종목이 없어요');
     return `종목 ${ok.join(' · ')} 거래 중${off ? ' · 시계 보정 ' + off + 'ms' : ''}`;
   }));
-  if (exec && EXEC_FEED_ID && CFG.venues[EXEC_FEED_ID]) jobs.push(t('Aster 테스트넷 시세 (웹소켓)', async () => {
+  if (exec && EXEC_FEED_ID && CFG.venues[EXEC_FEED_ID]) jobs.push(t((exec.label || 'Aster 테스트넷') + ' 시세 (웹소켓)', async () => {
     // 테스트넷 경기는 이 시세로 평가·청산해요. 처음 열면 몇 초 걸릴 수 있어요
     feedFor(EXEC_FEED_ID);
     const ff = feeds[EXEC_FEED_ID]; const cs = Object.keys(CFG.venues[EXEC_FEED_ID].symbols || {});
@@ -1161,7 +1173,7 @@ const server = http.createServer(async (req, res) => {
     if (!w || w.role !== 'admin') return json({ ok: false, reason: 'code' });
     try { return json(brandEv(b)); } catch (e) { log('[오류] 로고 저장 · ' + e.message); return json({ ok: false, reason: 'error' }); }
   }
-  const POSTS = ['/api/act', '/api/new', '/api/names', '/api/presets', '/api/seats', '/api/venue', '/api/venue/keys', '/api/venue/prepare', '/api/venue/flatten', '/api/venue/smoke'];
+  const POSTS = ['/api/act', '/api/new', '/api/names', '/api/presets', '/api/seats', '/api/venue', '/api/venue/keys', '/api/venue/prepare', '/api/venue/flatten', '/api/venue/smoke', '/api/venue/fund'];
   if (req.method === 'POST' && POSTS.includes(p)) {
     const ip = clientIp(req);
     let b;
@@ -1191,6 +1203,16 @@ const server = http.createServer(async (req, res) => {
           log(`[테스트넷] ${k.slice(1)}번 좌석 첫 주문 시험 · ${r.coin} ${r.qty} · 산 ${r.open.px} · 판 ${r.close.px} · ${r.open.ms + r.close.ms}ms${r.flat ? '' : ' · 포지션 남음'}`);
           return json({ ok: true, result: r, status: venueStatus() });
         } catch (e) { log(`[테스트넷] ${k.slice(1)}번 좌석 첫 주문 시험 실패 · ${e.message}`); return json({ ok: false, msg: e.message, code: e.code, status: venueStatus() }); }
+      }
+      if (p === '/api/venue/fund') {
+        // 테스트 USDC: 운영자 지갑 등록·지우기, 좌석으로 보내기(Hyperliquid 테스트넷만)
+        if (!exec.fundSeat) return json({ ok: false, msg: '이 거래소는 서버에서 테스트 자금을 보낼 수 없어요' });
+        if (b.remove) { exec.removeFunder(); return json({ ok: true, status: venueStatus() }); }
+        if (b.key) { const r = exec.setFunder(String(b.key)); if (r.ok) await exec.funderRefresh(); return json(Object.assign(r, { status: venueStatus() })); }
+        const k = String(b.seat || '');
+        if (!/^p[1-8]$/.test(k)) return json({ ok: false, msg: '좌석을 골라 주세요' });
+        try { const r = await exec.fundSeat(k, b.amount); return json(Object.assign(r, { status: venueStatus() })); }
+        catch (e) { log(`[테스트넷] ${k.slice(1)}번 좌석 USDC 보내기 실패 · ${e.message}`); return json({ ok: false, msg: e.message, status: venueStatus() }); }
       }
       if (p === '/api/venue/keys') {
         const k = String(b.seat || '');
@@ -1294,6 +1316,7 @@ function shutdown() {
   for (const c of clients) { try { c.write('event: bye\ndata: {}\n\n'); c.end(); } catch (e) {} }
   try { server.close(); } catch (e) {}
   for (const f of Object.values(feeds)) { try { f.stop(); } catch (e) {} }
+  saveCandles();
   setTimeout(() => process.exit(0), 200);
 }
 process.on('SIGINT', shutdown);

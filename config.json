@@ -129,6 +129,96 @@
       "theme": "hyperliquid",
       "labelEn": "Hyperliquid testnet"
     },
+    "risex": {
+      "label": "RISEx",
+      "type": "risex",
+      "ws": "wss://ws.rise.trade/ws",
+      "rest": "https://api.rise.trade",
+      "symbols": {
+        "BTC": 1,
+        "ETH": 2,
+        "BNB": 3,
+        "SOL": 4,
+        "HYPE": 5,
+        "XRP": 6,
+        "ZEC": 8,
+        "NEAR": 10,
+        "DOGE": 14,
+        "AAVE": 16,
+        "ENA": 38,
+        "STRK": 43,
+        "ZRO": 44
+      },
+      "feeRate": 0.0003,
+      "makerRate": 0.0001,
+      "memo": "값은 RISEx 시장 번호(market_id). /v1/markets 기준 12/6. 수수료 테이커 3bp·메이커 1bp(1등급)",
+      "theme": "risex",
+      "labelEn": "RISEx"
+    },
+    "risexTestnet": {
+      "label": "RISEx 테스트넷",
+      "type": "risex",
+      "ws": "wss://api.testnet.rise.trade/ws/",
+      "rest": "https://api.testnet.rise.trade",
+      "symbols": {
+        "BTC": 1,
+        "ETH": 2,
+        "BNB": 3,
+        "SOL": 4,
+        "XRP": 6,
+        "ZEC": 8,
+        "TAO": 11,
+        "HYPE": 15,
+        "DOGE": 30,
+        "AAVE": 34
+      },
+      "feeRate": 0.0003,
+      "makerRate": 0.0001,
+      "memo": "테스트넷 시장 번호는 본넷과 다르다(12/6 기준). 테스트 USDC는 /v1/account/deposit으로 바로 받는다",
+      "theme": "risex",
+      "labelEn": "RISEx testnet",
+      "candles": "mark"
+    },
+    "bullet": {
+      "label": "Bullet",
+      "type": "bullet",
+      "ws": "wss://tradingapi.bullet.xyz/ws",
+      "rest": "https://tradingapi.bullet.xyz",
+      "symbols": {
+        "BTC": "BTC-USD",
+        "ETH": "ETH-USD",
+        "SOL": "SOL-USD",
+        "HYPE": "HYPE-USD",
+        "XRP": "XRP-USD",
+        "ZEC": "ZEC-USD",
+        "TAO": "TAO-USD"
+      },
+      "feeRate": 0,
+      "makerRate": 0,
+      "memo": "Bullet 공개 시세(바이낸스 형식, SUBSCRIBE 구독). 봉 API가 없어 차트는 서버가 만든 봉. 수수료는 exchangeInfo 기준 0bp(12/6)",
+      "theme": "bullet",
+      "labelEn": "Bullet"
+    },
+    "bulletTestnet": {
+      "label": "Bullet 테스트넷",
+      "type": "bullet",
+      "ws": "wss://tradingapi.testnet.bullet.xyz/ws",
+      "rest": "https://tradingapi.testnet.bullet.xyz",
+      "symbols": {
+        "BTC": "BTC-USD",
+        "ETH": "ETH-USD",
+        "SOL": "SOL-USD",
+        "HYPE": "HYPE-USD",
+        "XRP": "XRP-USD",
+        "ZEC": "ZEC-USD",
+        "TAO": "TAO-USD"
+      },
+      "feeRate": 0,
+      "makerRate": 0,
+      "memo": "테스트넷 시세. 테스트넷 주문은 아직 없음(서명 방식 미검증, 자금은 웹앱 가입으로만)",
+      "theme": "bullet",
+      "labelEn": "Bullet testnet"
+    },
     "sim20": {
       "label": "연습용 가짜 시세 (20개)",
       "type": "sim",
@@ -466,6 +556,29 @@
       "scale": 1,
       "slippage": 0.05,
       "memo": "node server.js --exec hyperliquid 로 켜요. 좌석마다 에이전트(API) 지갑: 운영 화면 테스트넷 계정에서 에이전트 개인키 + 본 지갑 주소를 넣거나, 선수가 자기 화면에서 지갑을 연결해 승인해요(온라인 예선). 시장가는 IOC 지정가(기준가 ± slippage). 주문 최소 $10. scale은 거래소 수량 = 경기 수량 × scale"
+    },
+    "risex": {
+      "label": "RISEx 테스트넷",
+      "type": "risex",
+      "rest": "https://api.testnet.rise.trade",
+      "feed": "risexTestnet",
+      "symbols": {
+        "BTC": 1,
+        "ETH": 2,
+        "BNB": 3,
+        "SOL": 4,
+        "XRP": 6,
+        "ZEC": 8,
+        "TAO": 11,
+        "HYPE": 15,
+        "DOGE": 30,
+        "AAVE": 34
+      },
+      "levCap": 20,
+      "scale": 1,
+      "slippage": 0.03,
+      "faucet": 1000,
+      "memo": "node server.js --exec risex 로 켜요. 좌석마다 본 계정 개인키를 넣거나 비워 두고 등록하면 서버가 새 테스트넷 계정을 만들어요. 계정 준비를 누르면 수도꼭지 1000 USDC → 서명 키 등록 → 레버리지까지 서버가 해요. 시장가는 IOC(기준가 ± slippage, 거래소 가격 한도 안). scale은 거래소 수량 = 경기 수량 × scale"
     }
   }
 }

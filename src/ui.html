@@ -450,6 +450,7 @@ code.lnk{font-size:12px;word-break:break-all}
 .bred label.file:focus-within{outline:3px solid var(--ink);outline-offset:2px}
 .vn-reg{display:grid;grid-template-columns:110px minmax(0,2fr) minmax(0,1.4fr) minmax(0,1.4fr) auto;gap:8px;align-items:center;margin:12px 0}
 .vn-reg input,.vn-reg select{min-width:0}
+.vn-fund{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 12px}.vn-fund #vn-fkey{flex:1 1 260px;min-width:0}.vn-fund #vn-amt{width:110px}
 .vn-ok{color:light-dark(#0f8a52,#2fd27c);font-weight:700}.vn-bad{color:var(--warn);font-weight:700}
 @media(max-width:800px){.vn-reg{grid-template-columns:1fr 1fr}}
 .conn{position:fixed;right:12px;bottom:12px;z-index:60;font:700 13px/1 system-ui,sans-serif;padding:8px 12px;border-radius:999px;background:#141414;color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.2)}
@@ -1975,17 +1976,18 @@ function buildVenue() {
   const el = $('#ag4'); if (!el || el.dataset.built) return;
   el.dataset.built = '1';
   el.innerHTML = `<div class="card wide"><h3>테스트넷 계정 <small>${esc(G.execInfo.label)} · 체결 방식을 '테스트넷 주문'으로 연 경기에서 써요</small></h3>
-<p class="hint">${G.execInfo.kind === 'hyperliquid' ? '좌석마다 Hyperliquid 테스트넷(app.hyperliquid-testnet.xyz)에서 API 지갑(에이전트)을 만들고, 그 개인키와 본 지갑(로그인 지갑) 주소를 넣어요. 온라인 예선에서는 선수가 자기 화면에서 지갑을 연결해 거래 전용 키를 직접 승인할 수도 있어요(개인키를 주고받지 않아요). 주문 최소 금액은 $10이에요.' : '좌석마다 Aster 테스트넷(asterdex-testnet.com)에서 지갑을 연결하고 API 지갑(Pro API)을 만든 뒤, 그 API 지갑의 개인키를 여기에 넣어요.'} 키는 이 서버에만 남고 화면과 기록에는 주소 끝자리만 나와요. 테스트넷 자금만 넣고, 그 계정은 경기 전용으로 써 주세요. 경기 밖 포지션은 서버가 자동으로 정리해요.</p>
+<p class="hint">${G.execInfo.kind === 'risex' ? '좌석마다 RISEx 테스트넷 본 계정 개인키를 넣거나, 비워 두고 등록하면 서버가 새 테스트넷 계정을 만들어요. 계정 준비를 누르면 서버가 테스트넷 수도꼭지에서 1000 USDC를 받고, 거래 전용 서명 키를 등록하고, 레버리지를 맞춰요. 더 필요하면 좌석 줄의 USDC 받기를 눌러요.' : G.execInfo.kind === 'hyperliquid' ? '좌석마다 Hyperliquid 테스트넷(app.hyperliquid-testnet.xyz)에서 API 지갑(에이전트)을 만들고, 그 개인키와 본 지갑(로그인 지갑) 주소를 넣어요. 온라인 예선에서는 선수가 자기 화면에서 지갑을 연결해 거래 전용 키를 직접 승인할 수도 있어요(개인키를 주고받지 않아요). 주문 최소 금액은 $10이에요.' : '좌석마다 Aster 테스트넷(asterdex-testnet.com)에서 지갑을 연결하고 API 지갑(Pro API)을 만든 뒤, 그 API 지갑의 개인키를 여기에 넣어요.'} 키는 이 서버에만 남고 화면과 기록에는 주소 끝자리만 나와요. 테스트넷 자금만 넣고, 그 계정은 경기 전용으로 써 주세요. 경기 밖 포지션은 서버가 자동으로 정리해요.</p>
 <div class="scroll" id="vn-tab"><p class="hint">불러오는 중…</p></div>
-<div class="vn-reg"><select id="vn-seat" aria-label="좌석">${Array.from({ length: 8 }, (_, i) => `<option value="p${i + 1}">${i + 1}번 좌석</option>`).join('')}</select><input id="vn-key" type="password" autocomplete="off" spellcheck="false" placeholder="API 지갑 개인키 (0x로 시작하는 64자리)" aria-label="API 지갑 개인키"><input id="vn-signer" autocomplete="off" spellcheck="false" placeholder="API 지갑 주소 (선택, 확인용)" aria-label="API 지갑 주소"><input id="vn-user" autocomplete="off" spellcheck="false" placeholder="${G.execInfo.kind === 'hyperliquid' ? '본 지갑 주소 (꼭 넣어요)' : '로그인 지갑 주소 (선택)'}" aria-label="로그인 지갑 주소"><button type="button" class="pri" id="vn-save">등록</button></div>
+<div class="vn-reg"><select id="vn-seat" aria-label="좌석">${Array.from({ length: 8 }, (_, i) => `<option value="p${i + 1}">${i + 1}번 좌석</option>`).join('')}</select><input id="vn-key" type="password" autocomplete="off" spellcheck="false" placeholder="${G.execInfo.kind === 'risex' ? '본 계정 개인키 (비우면 새 테스트넷 계정)' : 'API 지갑 개인키 (0x로 시작하는 64자리)'}" aria-label="API 지갑 개인키"><input id="vn-signer" autocomplete="off" spellcheck="false" placeholder="API 지갑 주소 (선택, 확인용)" aria-label="API 지갑 주소"><input id="vn-user" autocomplete="off" spellcheck="false" placeholder="${G.execInfo.kind === 'hyperliquid' ? '본 지갑 주소 (꼭 넣어요)' : '로그인 지갑 주소 (선택)'}" aria-label="로그인 지갑 주소"><button type="button" class="pri" id="vn-save">등록</button></div>
 <div class="btns"><button type="button" class="pri" id="vn-prep">등록한 좌석 모두 계정 준비</button><button type="button" id="vn-ref">새로 읽기</button><button type="button" id="vn-flat">테스트넷 포지션 모두 정리</button></div>
+${G.execInfo.kind === 'hyperliquid' ? `<h4>테스트 USDC 나눠 주기</h4><p class="hint">테스트넷 drip(app.hyperliquid-testnet.xyz/drip)은 메인넷 입금 기록이 있는 주소만 받을 수 있어요. 운영자 지갑 하나만 받아 두고 여기에 그 지갑의 개인키를 넣으면, 좌석 줄의 'USDC 보내기'로 선수 본 지갑에 보내요. 테스트넷에서만 보내고, 키는 이 서버에만 남아요.</p><div class="vn-fund"><span id="vn-fwho" class="hint">운영자 지갑 없음</span><input id="vn-fkey" type="password" autocomplete="off" spellcheck="false" placeholder="운영자 지갑 개인키 (테스트넷 USDC가 있는 지갑)" aria-label="운영자 지갑 개인키"><button type="button" id="vn-fsave">운영자 지갑 등록</button><input id="vn-amt" type="number" min="1" step="1" value="1000" aria-label="한 번에 보낼 USDC"><span class="hint">USDC씩</span></div>` : G.execInfo.kind === 'risex' ? `<h4>테스트 USDC 받기</h4><div class="vn-fund"><span class="hint">좌석 줄의 'USDC 받기'는 RISEx 테스트넷 수도꼭지에서 바로 받아요(계정당 1초에 한 번).</span><input id="vn-amt" type="number" min="1" step="1" value="1000" aria-label="한 번에 받을 USDC"><span class="hint">USDC씩</span></div>` : ''}
 <p class="hint" id="vn-smoke" role="status">시험 주문: 좌석 줄의 '시험 주문'을 누르면 그 계정으로 가장 작은 수량을 사고 바로 팔아요. 테스트넷 자금만 쓰고, 테스트넷 경기가 진행 중일 때는 막혀요.</p>
 <p class="hint" id="vn-info"></p></div>`;
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     if (b.id === 'vn-save') {
       const key = $('#vn-key').value.trim();
-      if (!key) return toast('API 지갑 개인키를 넣어 주세요');
+      if (!key && G.execInfo.kind !== 'risex') return toast('API 지갑 개인키를 넣어 주세요');
       venuePost('/api/venue/keys', { seat: $('#vn-seat').value, key, signer: $('#vn-signer').value.trim() || undefined, user: $('#vn-user').value.trim() || undefined }, (d) => { $('#vn-key').value = ''; $('#vn-signer').value = ''; $('#vn-user').value = ''; toast($('#vn-seat').value.slice(1) + '번 좌석 API 지갑을 등록했어요 · ' + d.signer + ' · 이제 계정 준비를 눌러 주세요'); });
     } else if (b.dataset.vrm) { if (window.confirm(b.dataset.vrm.slice(1) + '번 좌석 API 지갑을 지울까요?')) venuePost('/api/venue/keys', { seat: b.dataset.vrm, remove: true }, () => toast('지웠어요')); }
     else if (b.dataset.vprep) venuePost('/api/venue/prepare', { seat: b.dataset.vprep }, () => toast(b.dataset.vprep.slice(1) + '번 좌석 계정을 준비했어요'));
@@ -2010,6 +2012,16 @@ function buildVenue() {
         }
       }).catch(() => { line.className = 'vn-bad'; line.textContent = '서버에 닿지 않아요'; }).finally(() => { delete G.smoking[k]; renderVenue(); });
     }
+    else if (b.id === 'vn-fsave') {
+      const key = $('#vn-fkey').value.trim(); if (!key) return toast('운영자 지갑 개인키를 넣어 주세요');
+      venuePost('/api/venue/fund', { key }, (d) => { $('#vn-fkey').value = ''; toast('운영자 지갑을 등록했어요 · ' + d.addr); });
+    } else if (b.id === 'vn-frm') { if (window.confirm('운영자 지갑을 지울까요?')) venuePost('/api/venue/fund', { remove: true }, () => toast('지웠어요')); }
+    else if (b.dataset.vfund) {
+      const k = b.dataset.vfund, amt = +$('#vn-amt').value;
+      if (!(amt > 0)) return toast('보낼 금액을 넣어 주세요');
+      if (!(G.venue && G.venue.faucet) && !window.confirm(k.slice(1) + '번 좌석 본 지갑에 테스트 USDC ' + amt + '를 보낼까요?')) return;
+      b.disabled = true; venuePost('/api/venue/fund', { seat: k, amount: amt }, () => toast(k.slice(1) + '번 좌석에 ' + amt + ' USDC를 보냈어요'), () => { b.disabled = false; });
+    }
     else if (b.id === 'vn-prep') { b.disabled = true; venuePost('/api/venue/prepare', {}, (d) => toast('계정 준비 끝 · 한 방향 포지션, 교차 증거금, 레버리지를 맞췄어요'), () => { b.disabled = false; }); }
     else if (b.id === 'vn-ref') loadVenue(true);
     else if (b.id === 'vn-flat') { if (window.confirm('등록한 모든 좌석의 테스트넷 포지션을 시장가로 닫을까요?')) venuePost('/api/venue/flatten', {}, () => toast('테스트넷 포지션을 모두 정리했어요')); }
@@ -2029,12 +2041,13 @@ function loadVenue(loud) {
   jpost('/api/venue', { code: code() }).then((d) => { if (d.ok) { G.venue = d.status; renderVenue(); if (loud) toast('테스트넷 계정 상태를 새로 읽었어요'); } }).catch(() => {});
 }
 // 테스트넷 증거금 화폐: 하이퍼리퀴드는 USDC, Aster는 USDT
-const vq = () => (G.venue && G.venue.kind === 'hyperliquid' ? 'USDC' : 'USDT');
+const vq = () => (G.venue && (G.venue.kind === 'hyperliquid' || G.venue.kind === 'risex') ? 'USDC' : 'USDT');
 function renderVenue() {
   const V = G.venue; if (!V || !$('#vn-tab')) return;
   const s = G.s; const names = (id) => (s && s.players[id] ? s.players[id].name : '—');
   const posTxt = (pos) => Object.entries(pos || {}).filter(([, q]) => Math.abs(q) > 1e-12).map(([c, q]) => `${c} ${q > 0 ? '+' : ''}${+q.toFixed(6)}`).join(' · ') || '없음';
-  const rows = Object.entries(V.seats).map(([k, x]) => `<tr><td class="num">${k.slice(1)}</td><td>${esc(names(k))}</td><td>${x.has ? `<code>${esc(x.signer)}</code>` : '<span class="hint">없음</span>'}</td><td class="num">${x.bal != null ? fmt(x.bal, 2) : '—'}</td><td>${x.has ? esc(posTxt(x.pos)) : '—'}</td><td>${!x.has ? '<span class="hint">등록 전</span>' : x.err ? `<span class="vn-bad">${esc(x.err)}</span>` : x.sync && x.sync.err ? `<span class="vn-bad">맞추기 실패 · ${esc(x.sync.err)}</span>` : x.ready ? '<span class="vn-ok">준비됨</span>' : '<span class="hint">계정 준비 필요</span>'}</td><td>${x.has ? `<div class="btns"><button type="button" data-vprep="${k}">준비</button><button type="button" data-vsmoke="${k}"${G.smoking && G.smoking[k] ? ' disabled' : x.ready ? '' : ' disabled title="계정 준비를 먼저 눌러 주세요"'}>${G.smoking && G.smoking[k] ? '시험 중…' : '시험 주문'}</button><button type="button" data-vrm="${k}">지우기</button></div>` : ''}</td></tr>`).join('');
+  const rows = Object.entries(V.seats).map(([k, x]) => `<tr><td class="num">${k.slice(1)}</td><td>${esc(names(k))}</td><td>${x.has ? `<code>${esc(x.signer)}</code>` : '<span class="hint">없음</span>'}</td><td class="num">${x.bal != null ? fmt(x.bal, 2) : '—'}</td><td>${x.has ? esc(posTxt(x.pos)) : '—'}</td><td>${!x.has ? '<span class="hint">등록 전</span>' : x.err ? `<span class="vn-bad">${esc(x.err)}</span>` : x.sync && x.sync.err ? `<span class="vn-bad">맞추기 실패 · ${esc(x.sync.err)}</span>` : x.ready ? '<span class="vn-ok">준비됨</span>' : '<span class="hint">계정 준비 필요</span>'}</td><td>${x.has ? `<div class="btns"><button type="button" data-vprep="${k}">준비</button><button type="button" data-vsmoke="${k}"${G.smoking && G.smoking[k] ? ' disabled' : x.ready ? '' : ' disabled title="계정 준비를 먼저 눌러 주세요"'}>${G.smoking && G.smoking[k] ? '시험 중…' : '시험 주문'}</button>${V.faucet ? `<button type="button" data-vfund="${k}">USDC 받기</button>` : V.funder && x.user ? `<button type="button" data-vfund="${k}">USDC 보내기</button>` : ''}<button type="button" data-vrm="${k}">지우기</button></div>` : ''}</td></tr>`).join('');
+  if ($('#vn-fwho')) { const F = V.funder; const t = F ? `운영자 지갑 <code>${esc(F.addr)}</code> · 보낼 수 있는 ${F.bal != null ? fmt(F.bal, 2) : '—'} USDC${F.err ? ' · ' + esc(F.err) : ''} <button type="button" id="vn-frm">지우기</button>` : '운영자 지갑 없음'; if ($('#vn-fwho').dataset.h !== t) { $('#vn-fwho').innerHTML = t; $('#vn-fwho').dataset.h = t; } }
   const h = `<table class="stack"><thead><tr><th class="num">좌석</th><th>선수</th><th>API 지갑</th><th class="num">잔고(${vq()})</th><th>거래소 포지션</th><th>상태</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
   if ($('#vn-tab').dataset.h !== h) { $('#vn-tab').innerHTML = h; $('#vn-tab').dataset.h = h; }
   const f = V.feed || {}; const mp = (V.main && V.main.prices) || {}; const tp = f.prices || {};

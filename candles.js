@@ -1,6 +1,6 @@
 /* Onchain Clash 차트 봉 · 0.5 (2026-12-05)
    - 경기 거래소 시세로 1초 봉을 서버에서 직접 만든다(최근 3시간). 1초·5초·15초 봉과 REST가 없는 거래소는 이걸 쓴다.
-   - 1분 이상은 거래소 REST 봉을 받아 온다: 경기 거래소(Binance 형식 REST), Binance 선물, Hyperliquid.
+   - 1분 이상은 거래소 REST 봉을 받아 온다: 경기 거래소(Binance 형식 REST, Hyperliquid, RISEx), Binance 선물, Hyperliquid.
      받아 온 봉은 몇 초 동안 기억해 두고 같은 요청을 여러 화면이 보내도 한 번만 가져온다.
    봉 모양: { t: 초, o, h, l, c, v } 오래된 것부터. */
 'use strict';
@@ -32,7 +32,23 @@ function makeStore(coins) {
     }
     return out.slice(-(limit || 300));
   }
-  return { add, bars, size: (c) => (S[c] || []).length };
+  // 지난 체결로 앞쪽 봉 채우기(오래된 것부터 { p, q, t(ms) }). 이미 쌓인 봉보다 앞선 것만 쓴다.
+  function seed(c, list) {
+    const old = S[c] || []; const first = old.length ? old[0].t : Infinity;
+    S[c] = [];
+    for (const x of list || []) if (Math.floor(x.t / 1000) < first) add(c, x.p, x.q, x.t);
+    S[c] = S[c].concat(old).slice(-KEEP);
+  }
+  // 서버를 다시 켜도 봉이 남게: 파일로 쓰고 읽기. 최근 KEEP초만 되살린다
+  function dump() { const o = {}; for (const c of Object.keys(S)) o[c] = S[c].map((b) => [b.t, b.o, b.h, b.l, b.c, b.v]); return o; }
+  function restore(o, nowMs) {
+    const from = Math.floor((nowMs || Date.now()) / 1000) - KEEP;
+    for (const c of Object.keys(S)) {
+      const rows = (o && Array.isArray(o[c]) ? o[c] : []).filter((r) => Array.isArray(r) && r[0] >= from && r[4] > 0);
+      if (rows.length && !S[c].length) S[c] = rows.map((r) => ({ t: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5] || 0 }));
+    }
+  }
+  return { add, bars, seed, dump, restore, size: (c) => (S[c] || []).length };
 }
 
 const n = (x) => +x;
@@ -60,6 +76,27 @@ function makeKlines(o) {
       const end = Date.now(); const start = end - limit * tf * 1000;
       const rows = await getJSON(o.venue.rest.replace(/\/+$/, '') + '/info', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ type: 'candleSnapshot', req: { coin: srcs.venue.sym(coin), interval: iv, startTime: start, endTime: end } }) }, f);
       return (Array.isArray(rows) ? rows : []).map((k) => ({ t: Math.floor(k.t / 1000), o: n(k.o), h: n(k.h), l: n(k.l), c: n(k.c), v: n(k.v) })).filter((b) => b.o > 0);
+    }
+    if (src === 'venue' && srcs.venue.kind === 'risex') {
+      // RISEx: /v1/markets/id/{id}/trading-view-data (시각·간격은 나노초). 4시간 봉은 없어서 1시간 봉 넷을 묶는다.
+      // 거래가 없던 칸은 빠져 있으니 앞 봉 종가로 채운다. 거래가 드문 테스트넷은 설정(candles: "mark")으로 마크 가격 봉을 쓴다
+      const step = tf === 14400 ? 3600 : tf;
+      const end = Math.floor(Date.now() / 1000); const start = end - limit * tf;
+      const ps = o.venue.candles === 'mark' ? '&price_source=PRICE_SOURCE_MARK' : '';
+      const url = `${o.venue.rest.replace(/\/+$/, '')}/v1/markets/id/${encodeURIComponent(srcs.venue.sym(coin))}/trading-view-data?interval=${step}000000000&from=${start}000000000&to=${end}000000000${ps}`;
+      const j = await getJSON(url, null, f);
+      const rows = ((j && j.data && j.data.data) || []).map((k) => ({ t: Math.floor(n(k.time) / 1e9), o: n(k.open), h: n(k.high), l: n(k.low), c: n(k.close), v: n(k.volume) || 0 })).filter((b) => b.o > 0 && b.c > 0).sort((a, b) => a.t - b.t);
+      const out = [];
+      for (const b of rows) {
+        const t = b.t - (b.t % tf); const x = out[out.length - 1];
+        if (x && x.t === t) { x.h = Math.max(x.h, b.h); x.l = Math.min(x.l, b.l); x.c = b.c; x.v += b.v; continue; }
+        while (out.length && out[out.length - 1].t + tf < t) { const p = out[out.length - 1]; out.push({ t: p.t + tf, o: p.c, h: p.c, l: p.c, c: p.c, v: 0 }); }
+        out.push(Object.assign({}, b, { t }));
+      }
+      const nowT = end - (end % tf);
+      while (out.length && out[out.length - 1].t < nowT) { const p = out[out.length - 1]; out.push({ t: p.t + tf, o: p.c, h: p.c, l: p.c, c: p.c, v: 0 }); }
+      for (const b of out) { b.h = Math.max(b.h, b.o, b.c); b.l = Math.min(b.l, b.o, b.c); }
+      return out.slice(-limit);
     }
     if (src === 'venue') {
       const base = o.venue.rest.replace(/\/+$/, ''); const sym = srcs.venue.sym(coin);

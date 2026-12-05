@@ -265,6 +265,219 @@ function variationalFeed(v, opt) {
   });
 }
 
+// ---- RISEx(wss://ws.rise.trade/ws, 테스트넷 wss://api.testnet.rise.trade/ws/): 호가는 첫 장면(snapshot) 뒤 바뀐 단계만(수량 0이면 지움),
+// 체결(trades), 마크·인덱스(oracle, 블록마다, 18자리 정수), 예상 펀딩(5초마다). 24시간 값은 REST /v1/markets를 30초마다.
+// 한 연결에 채널마다 구독 한 번(여러 시장을 한꺼번에). 60초 조용하면 끊으므로 20초마다 ping.
+function risexFeed(v, opt) {
+  const coins = Object.keys(v.symbols);
+  const F = base(coins);
+  let byId = {}; let ids = [];
+  const index = () => { byId = {}; for (const c of coins) byId[String(v.symbols[c])] = c; ids = coins.map((c) => +v.symbols[c]); };
+  index();
+  const wsUrl = v.ws || 'wss://ws.rise.trade/ws';
+  const rest = String(v.rest || 'https://api.rise.trade').replace(/\/+$/, '');
+  const book = {};
+  for (const c of coins) book[c] = { bids: new Map(), asks: new Map() };
+  const rec = opt.record ? fs.createWriteStream(opt.record, { flags: 'a' }) : null;
+  let ws = null; let back = 1000; let stopped = false; let open = false; let lastMsg = 0; let msgs = 0;
+  const timers = [];
+  const wei = (x) => { const s = String(x || ''); if (!/^\d+$/.test(s)) return num(s); const p = s.padStart(19, '0'); return num(p.slice(0, -18) + '.' + p.slice(-18)); };
+  function apply(c, d, snap) {
+    const k = book[c];
+    if (snap) { k.bids.clear(); k.asks.clear(); }
+    for (const side of ['bids', 'asks']) for (const x of d[side] || []) { const q = num(x.quantity); if (q > 0) k[side].set(String(x.price), q); else k[side].delete(String(x.price)); }
+    const b = F.st[c];
+    b.bids = toLevels([...k.bids].map(([p, q]) => [p, q]), 'bids', 20);
+    b.asks = toLevels([...k.asks].map(([p, q]) => [p, q]), 'asks', 20);
+    b.tBook = now();
+    // 바뀐 단계를 놓쳐 매수·매도가 엇갈리면 처음부터 다시 받는다
+    if (b.bids.length && b.asks.length && b.bids[0][0] >= b.asks[0][0] && ws) { opt.log && opt.log(`[시세] ${v.label} ${c} 호가가 엇갈려 다시 받아요`); try { ws.close(); } catch (e) { /* 이미 닫힘 */ } }
+  }
+  function handle(m) {
+    if (!m || !m.channel || !m.data) return;
+    const d = m.data; const t = now();
+    if (m.channel === 'orderbook') {
+      const c = byId[String(d.market_id != null ? d.market_id : m.market_id)]; if (!c) return;
+      if (m.type === 'snapshot' || m.type === 'update') apply(c, d, m.type === 'snapshot'); else return;
+    } else if (m.channel === 'trades') {
+      for (const x of Array.isArray(d) ? d : [d]) {
+        const c = byId[String(x.market_id != null ? x.market_id : m.market_id)]; if (!c) continue;
+        const ts = x.time || m.worker_timestamp;
+        // maker_side BUY = 매수자가 메이커 = 매도가 체결시킨 거래
+        F.pushTrade(c, num(x.price), num(x.size), String(x.maker_side).toUpperCase() === 'BUY', ts ? Math.floor(num(ts) / 1e6) : t);
+        F.st[c].tTouch = t;
+      }
+    } else if (m.channel === 'oracle') {
+      for (const [id, x] of Object.entries(d.prices || {})) {
+        const c = byId[id]; if (!c) continue;
+        const b = F.st[c]; const mk = wei(x.mark_price); const ix = wei(x.index_price);
+        if (mk > 0) { b.mark = mk; b.tMark = t; }
+        if (ix > 0) b.idx = ix;
+        b.tTouch = t;
+      }
+    } else if (m.channel === 'expected_funding_rate') {
+      for (const x of Array.isArray(d) ? d : []) {
+        const c = byId[String(x.market_id)]; if (!c) continue;
+        if (isFinite(num(x.estimated_rate))) F.st[c].fund = { r: num(x.estimated_rate), T: Math.floor(num(x.next_funding_time) / 1e6) || 0, h: 1 };
+      }
+    } else return;
+    msgs++;
+    if (rec && m.channel !== 'orderbook') rec.write(JSON.stringify({ ts: t, m }) + '\n');
+  }
+  // 호가는 바뀔 때만 오므로 연결이 살아 있고 그 시장 소식(마크는 블록마다)이 있으면 조용한 호가도 살아 있는 것으로 본다
+  F.age = (c) => {
+    const b = F.st[c]; if (!b || !b.tBook) return Infinity;
+    const a = now() - b.tBook; if (a < 3000) return a;
+    return open && now() - lastMsg < 3000 && now() - Math.max(b.tBook, b.tTouch || 0) < 10000 ? 1000 : a;
+  };
+  function connect() {
+    if (stopped) return;
+    if (typeof WebSocket !== 'function') throw new Error('이 Node에는 WebSocket이 없어요. Node 22 이상으로 실행해 주세요');
+    const w = new WebSocket(wsUrl);
+    ws = w;
+    w.onopen = () => {
+      open = true; back = 1000; lastMsg = now();
+      for (const channel of ['orderbook', 'trades', 'oracle', 'expected_funding_rate']) w.send(JSON.stringify({ method: 'subscribe', params: { channel, market_ids: ids } }));
+      opt.log && opt.log(`[시세] ${v.label} 연결됨 · 시장 ${ids.length}개`);
+    };
+    w.onmessage = (e) => { lastMsg = now(); try { handle(JSON.parse(typeof e.data === 'string' ? e.data : Buffer.from(e.data).toString())); } catch (err) { /* 모르는 메시지 */ } };
+    w.onclose = () => {
+      if (w !== ws) return;
+      open = false;
+      if (stopped) return;
+      opt.log && opt.log(`[시세] ${v.label} 끊김 · ${back / 1000}초 뒤 다시 연결`);
+      setTimeout(connect, back); back = Math.min(back * 2, 10000);
+    };
+    w.onerror = () => {};
+  }
+  function markets(json) {
+    const list = json && json.data && json.data.markets;
+    // 설정한 마켓이 잠겼으면 같은 이름의 열린 마켓으로 옮기고 다시 구독한다(주문 쪽도 같은 규칙)
+    const moved = Array.isArray(list) ? require('./exec-risex.js').risexRemap(list, v.symbols) : [];
+    if (moved.length) {
+      for (const [c, a, b] of moved) { opt.log && opt.log(`[시세] ${v.label} ${c} 마켓 ${a}번이 잠겨서 ${b}번으로 옮겼어요`); book[c].bids.clear(); book[c].asks.clear(); }
+      index(); if (ws) try { ws.close(); } catch (e) { /* 이미 닫힘 */ }
+    }
+    for (const x of Array.isArray(list) ? list : []) {
+      const c = byId[String(x.market_id)]; if (!c) continue;
+      const b = F.st[c]; const last = num(x.last_price) || num(x.mark_price);
+      // change_24h는 가격 차이(퍼센트 아님)
+      const chg = num(x.change_24h); const open24 = last - chg;
+      b.d24 = Object.assign({}, b.d24, { pct: isFinite(chg) && open24 > 0 ? (chg / open24) * 100 : 0, chg: isFinite(chg) ? chg : 0, hi: num(x.high_24h) || 0, lo: num(x.low_24h) || 0, qv: num(x.quote_volume_24h) || 0, vol: num(x.volume_24h) || (last > 0 ? (num(x.quote_volume_24h) || 0) / last : 0), last });
+      if (!(b.mark > 0) && num(x.mark_price) > 0) { b.mark = num(x.mark_price); b.tMark = now() - 2500; }
+      if (!b.idx && num(x.index_price) > 0) b.idx = num(x.index_price);
+      if (!b.fund && isFinite(num(x.current_funding_rate))) b.fund = { r: num(x.current_funding_rate), T: Math.floor(num(x.next_funding_time) / 1e6) || 0, h: 1 };
+    }
+  }
+  async function refresh24() {
+    if (typeof fetch !== 'function' || stopped) return;
+    try { const r = await fetch(rest + '/v1/markets', { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5000) }); markets(await r.json()); } catch (e) { /* 다음 차례에 */ }
+  }
+  return Object.assign(F, {
+    label: v.label, coins, handle, markets,
+    start() {
+      connect();
+      timers.push(setInterval(() => { try { if (ws && ws.readyState === 1) ws.send('{"method":"ping"}'); } catch (e) { /* 다음 차례에 */ } }, 20000));
+      timers.push(setTimeout(refresh24, 500), setInterval(refresh24, 30e3));
+    },
+    stop() { stopped = true; for (const x of timers) { clearInterval(x); clearTimeout(x); } try { ws && ws.close(); } catch (e) { /* 이미 닫힘 */ } if (rec) rec.end(); },
+    info: () => ({ venue: v.label, url: wsUrl, msgs, open })
+  });
+}
+
+// ---- Bullet(wss://tradingapi.bullet.xyz/ws): 바이낸스 형식이지만 접속 뒤 SUBSCRIBE로 구독, 시각은 μs.
+// 호가는 처음 한 번 전체(mt "s") 뒤 바뀐 단계만(mt "u", 수량 "0"이면 빠짐). 봉 API가 없어 차트는 서버가 만든 봉.
+// 24시간 값은 REST /fapi/v1/ticker/24hr(전 종목)을 30초마다
+function bulletFeed(v, opt) {
+  const coins = Object.keys(v.symbols);
+  const F = base(coins);
+  const sym = {};
+  for (const c of coins) sym[v.symbols[c]] = c;
+  const wsUrl = v.ws || 'wss://tradingapi.bullet.xyz/ws';
+  const rest = String(v.rest || 'https://tradingapi.bullet.xyz').replace(/\/+$/, '');
+  const book = {};
+  for (const c of coins) book[c] = { bids: new Map(), asks: new Map() };
+  const rec = opt.record ? fs.createWriteStream(opt.record, { flags: 'a' }) : null;
+  let ws = null; let back = 1000; let stopped = false; let open = false; let lastMsg = 0; let msgs = 0;
+  const timers = [];
+  const ms = (us) => (us > 1e14 ? Math.floor(us / 1000) : us);
+  function handle(d) {
+    if (!d || !d.s) return;
+    const c = sym[d.s]; if (!c) return;
+    const b = F.st[c]; const t = now();
+    if (d.e === 'depthUpdate') {
+      const k = book[c];
+      if (d.mt === 's') { k.bids.clear(); k.asks.clear(); }
+      // 같은 가격이 "44045"와 "44045.0"으로 섞여 오므로 숫자로 맞춰 둔다
+      for (const [side, arr] of [['bids', d.b], ['asks', d.a]]) for (const x of arr || []) { const p = num(x[0]); const q = num(x[1]); if (q > 0) k[side].set(p, q); else k[side].delete(p); }
+      b.bids = toLevels([...k.bids], 'bids', 20); b.asks = toLevels([...k.asks], 'asks', 20); b.tBook = t;
+      if (b.bids.length && b.asks.length && b.bids[0][0] >= b.asks[0][0] && ws) { opt.log && opt.log(`[시세] ${v.label} ${c} 호가가 엇갈려 다시 받아요`); try { ws.close(); } catch (e) { /* 이미 닫힘 */ } }
+    } else if (d.e === 'markPriceUpdate') {
+      const p = num(d.p); if (p > 0) { b.mark = p; b.tMark = t; }
+      const i = num(d.i); if (i > 0) b.idx = i;
+      if (d.r != null && isFinite(num(d.r))) b.fund = { r: num(d.r), T: ms(+d.T || 0), h: 1 };
+      b.tTouch = t;
+    } else if (d.e === 'aggTrade') { F.pushTrade(c, num(d.p), num(d.q), d.m, ms(+d.T) || t); b.tTouch = t; }
+    else return;
+    msgs++;
+    if (rec && d.e !== 'depthUpdate') rec.write(JSON.stringify({ ts: t, m: d }) + '\n');
+  }
+  // 호가는 바뀔 때만 오므로(100ms 묶음) 연결이 살아 있고 그 코인 소식이 있으면 조용한 호가도 살아 있는 것으로 본다
+  F.age = (c) => {
+    const b = F.st[c]; if (!b || !b.tBook) return Infinity;
+    const a = now() - b.tBook; if (a < 3000) return a;
+    return open && now() - lastMsg < 3000 && now() - Math.max(b.tBook, b.tTouch || 0) < 10000 ? 1000 : a;
+  };
+  function connect() {
+    if (stopped) return;
+    if (typeof WebSocket !== 'function') throw new Error('이 Node에는 WebSocket이 없어요. Node 22 이상으로 실행해 주세요');
+    const w = new WebSocket(wsUrl);
+    ws = w;
+    w.onopen = () => {
+      open = true; back = 1000; lastMsg = now();
+      const params = []; for (const c of coins) { const s = v.symbols[c]; params.push(s + '@depth20', s + '@aggTrade', s + '@markPrice'); }
+      w.send(JSON.stringify({ method: 'SUBSCRIBE', params, id: 1 }));
+      opt.log && opt.log(`[시세] ${v.label} 연결됨 · 종목 ${coins.length}개`);
+    };
+    w.onmessage = (e) => { lastMsg = now(); try { handle(JSON.parse(typeof e.data === 'string' ? e.data : Buffer.from(e.data).toString())); } catch (err) { /* 모르는 메시지 */ } };
+    w.onclose = () => {
+      if (w !== ws) return;
+      open = false;
+      if (stopped) return;
+      opt.log && opt.log(`[시세] ${v.label} 끊김 · ${back / 1000}초 뒤 다시 연결`);
+      setTimeout(connect, back); back = Math.min(back * 2, 10000);
+    };
+    w.onerror = () => {};
+  }
+  function tickers(list) {
+    for (const x of Array.isArray(list) ? list : []) {
+      const c = sym[x.symbol]; if (!c) continue;
+      F.st[c].d24 = { pct: num(x.priceChangePercent) || 0, chg: num(x.priceChange) || 0, hi: num(x.highPrice) || 0, lo: num(x.lowPrice) || 0, vol: num(x.volume) || 0, qv: num(x.quoteVolume) || 0, last: num(x.lastPrice) || 0 };
+    }
+  }
+  async function refresh24() {
+    if (typeof fetch !== 'function' || stopped) return;
+    try { const r = await fetch(rest + '/fapi/v1/ticker/24hr', { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5000) }); tickers(await r.json()); } catch (e) { /* 다음 차례에 */ }
+  }
+  // 봉 REST가 없어서 최근 체결 1000건(BTC 약 30분, 알트는 몇 시간)으로 차트 앞쪽을 채운다. 오래된 것부터 { p, q, t(ms) }
+  async function history(c) {
+    const r = await fetch(rest + '/fapi/v1/trades?symbol=' + encodeURIComponent(v.symbols[c]) + '&limit=1000', { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const rows = await r.json();
+    return (Array.isArray(rows) ? rows : []).map((x) => ({ p: num(x.price), q: num(x.qty), t: ms(+x.time) })).filter((x) => x.p > 0 && x.t > 0).sort((a, b) => a.t - b.t);
+  }
+  return Object.assign(F, {
+    label: v.label, coins, handle, tickers, history,
+    start() {
+      connect();
+      timers.push(setInterval(() => { try { if (ws && ws.readyState === 1) ws.send('{"method":"PING"}'); } catch (e) { /* 다음 차례에 */ } }, 20000));
+      timers.push(setTimeout(refresh24, 500), setInterval(refresh24, 30e3));
+    },
+    stop() { stopped = true; for (const x of timers) { clearInterval(x); clearTimeout(x); } try { ws && ws.close(); } catch (e) { /* 이미 닫힘 */ } if (rec) rec.end(); },
+    info: () => ({ venue: v.label, url: wsUrl, msgs, open })
+  });
+}
+
 // ---- CCXT(선택): npm i ccxt 를 해 두면 CCXT가 지원하는 거래소의 공개 호가를 같은 방식으로 받는다(Hyperliquid, Lighter 등)
 function ccxtFeed(v, opt) {
   let lib = opt.ccxt;
@@ -364,6 +577,8 @@ function makeFeed(v, opt) {
   if (v.type === 'binance') return binanceFeed(v, opt);
   if (v.type === 'hyperliquid') return hyperliquidFeed(v, opt);
   if (v.type === 'variational') return variationalFeed(v, opt);
+  if (v.type === 'risex') return risexFeed(v, opt);
+  if (v.type === 'bullet') return bulletFeed(v, opt);
   if (v.type === 'ccxt') return ccxtFeed(v, opt);
   if (v.type === 'sim') return simFeed(v, opt);
   throw new Error('모르는 시세 종류: ' + v.type);

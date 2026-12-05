@@ -68,3 +68,31 @@ test('메인넷 주소면 주문·지갑 연결을 막는다', async () => {
   const st = ex.agentStart('p1', USER, '0x1');
   assert.equal((await ex.agentFinish('p1', walletSign(st.typed))).reason, 'mainnet');
 });
+
+test('테스트 USDC 나눠 주기: 운영자 지갑 서명(usdSend)이 운영자 주소로 복원되고, 메인넷이면 보내지 않는다', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hlf-'));
+  const FKEY = '0x' + '33'.repeat(32); const sent = [];
+  const ok = (j) => ({ status: 200, ok: true, text: async () => JSON.stringify(j) });
+  const ex = makeHlExec({ rest: 'https://api.hyperliquid-testnet.xyz', symbols: SYM }, { dataDir: dir, fetch: async (u, i) => {
+    const b = JSON.parse(i.body);
+    if (/exchange/.test(u)) { sent.push(b); return ok({ status: 'ok', response: { type: 'default' } }); }
+    return ok({ withdrawable: '500', marginSummary: { accountValue: '500' }, assetPositions: [] });
+  } });
+  await assert.rejects(ex.fundSeat('p1', 100), /운영자 지갑을 먼저/);
+  assert.equal(ex.setFunder(FKEY).ok, true);
+  assert.equal(fs.statSync(path.join(dir, 'venue-keys-hl.json')).mode & 0o777, 0o600);
+  await assert.rejects(ex.fundSeat('p1', 100), /본 지갑 주소가 없어요/);
+  ex.setKey('p1', { key: '0x' + '11'.repeat(32), user: USER });
+  await assert.rejects(ex.fundSeat('p1', 0), /금액/);
+  assert.equal((await ex.fundSeat('p1', 250)).amount, 250);
+  const b = sent[0];
+  assert.deepEqual([b.action.type, b.action.destination, b.action.amount, b.action.hyperliquidChain, b.nonce], ['usdSend', USER.toLowerCase(), '250', 'Testnet', b.action.time]);
+  const F = [{ name: 'hyperliquidChain', type: 'string' }, { name: 'destination', type: 'string' }, { name: 'amount', type: 'string' }, { name: 'time', type: 'uint64' }];
+  assert.equal(V.recover(H.userHash(H.userTyped('HyperliquidTransaction:UsdSend', F, b.action)), { r: BigInt(b.signature.r), s: BigInt(b.signature.s), v: b.signature.v }), V.addressOf(FKEY));
+  assert.equal(ex.status().funder.bal, 500);
+  assert.ok(!JSON.stringify(ex.status()).includes('33333333'));
+  // 메인넷 주소면 보내지 않는다
+  const em = makeHlExec({ rest: 'https://api.hyperliquid.xyz', symbols: SYM }, { dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'hlg-')), fetch: async () => { throw new Error('should not reach'); } });
+  em.setFunder(FKEY); em.setKey('p1', { key: '0x' + '11'.repeat(32), user: USER });
+  await assert.rejects(em.fundSeat('p1', 10), /테스트넷 주소가 아니라서/);
+});
