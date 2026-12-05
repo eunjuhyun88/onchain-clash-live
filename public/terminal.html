@@ -41,12 +41,28 @@ button:disabled{cursor:not-allowed;opacity:.4}
 /* ---------- 틀 ---------- */
 .app{display:flex;flex-direction:column;gap:8px;padding:8px;height:100vh;height:100dvh}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
-.main{flex:1;min-height:0;display:grid;gap:8px;grid-template-columns:minmax(0,1fr) 300px 332px;grid-template-areas:"chart book order"}
+.main{flex:1;min-height:0;position:relative;display:grid;gap:8px;grid-template-columns:minmax(0,1fr) var(--wbook,300px) var(--word,332px);grid-template-areas:"chart book order"}
 .colchart{grid-area:chart}.colbook{grid-area:book}.colorder{grid-area:order}
 .main>section{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden}
 .ph{display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-bottom:1px solid var(--line);flex:none;color:var(--muted);font-size:12px}
 .ph b{color:var(--text);font:400 17px/1 var(--fk)}
 .ph .sp{flex:1}
+/* 칸 사이 끌기: 차트·호가·주문·아래 칸 크기를 바꾸고 이 기기에 기억해요. 두 번 누르면 처음대로 */
+.gut{position:absolute;z-index:6;touch-action:none}
+.gut:focus{outline:none}
+.gut::after{content:"";position:absolute;border-radius:3px;background:var(--ink);opacity:.13;transition:opacity .15s}
+.gut:hover::after,.gut:focus-visible::after,.gut.on::after{opacity:.55}
+.gv1,.gv2{top:0;bottom:0;left:-8px;width:8px;cursor:col-resize}
+.gv1{grid-area:book}.gv2{grid-area:order}
+.gv1::after,.gv2::after{left:2.5px;width:3px;top:calc(50% - 28px);height:56px}
+.gh1{left:0;right:0;bottom:-8px;height:8px;cursor:row-resize}
+.ghb{grid-area:book;left:0;right:0;top:-8px;height:8px;cursor:row-resize;display:none}
+.gh1::after,.ghb::after{top:2.5px;height:3px;left:calc(50% - 28px);width:56px}
+.gm{display:none}
+body.dragging{-webkit-user-select:none;user-select:none}
+body.dragging iframe{pointer-events:none}
+body.dragging.gcol,body.dragging.gcol *{cursor:col-resize!important}
+body.dragging.grow,body.dragging.grow *{cursor:row-resize!important}
 
 /* ---------- 생존 바 ---------- */
 .surv{display:flex;align-items:stretch;min-height:66px;overflow:hidden}
@@ -114,7 +130,13 @@ button:disabled{cursor:not-allowed;opacity:.4}
 .ctool select,.ph select{background:var(--panel);border:1px solid var(--line);border-radius:var(--rs);padding:4px 8px;font-size:12.5px;color:var(--text);min-height:30px}
 .cbox{position:relative;flex:1;min-height:0}
 #chart,#tv,#fb{position:absolute;inset:0}
-#fb canvas{width:100%;height:100%;display:block}
+#fb canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.cbox:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.czoom{position:absolute;right:68px;bottom:32px;z-index:4;display:flex;gap:4px}
+.czoom button{min-width:30px;height:28px;padding:0 8px;border-radius:7px;background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--line);color:var(--text);font-size:13px;font-weight:500;line-height:1}
+.czoom button:hover{border-color:var(--ink)}
+.czoom .zl{background:var(--ink);color:var(--inv);border-color:var(--ink)}
+@media (pointer:coarse){.czoom button{min-width:36px;height:34px}.czoom [data-z=left],.czoom [data-z=right]{display:none}}
 .cnote{position:absolute;left:12px;top:8px;z-index:3;font-size:12px;color:var(--muted);pointer-events:none;display:flex;gap:10px;background:color-mix(in srgb,var(--panel) 80%,transparent);padding:2px 6px;border-radius:6px}
 .cnote b{color:var(--text);font:400 15px/1.1 var(--fd)}
 .cwarn{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);z-index:4;background:var(--panel);border:2px solid var(--ink);border-radius:var(--r);padding:12px 16px;font-size:13px;color:var(--text);max-width:80%;text-align:center}
@@ -202,7 +224,7 @@ button:disabled{cursor:not-allowed;opacity:.4}
 .chip.bad{background:var(--ink);color:var(--inv)}
 
 /* ---------- 아래 탭 ---------- */
-.bottom{height:268px;display:flex;flex-direction:column;min-height:0;flex:none;overflow:hidden}
+.bottom{height:var(--hbot,268px);display:flex;flex-direction:column;min-height:0;flex:none;overflow:hidden}
 .btabs{display:flex;gap:2px;padding:0 8px;border-bottom:1px solid var(--line);height:42px;align-items:stretch;flex:none;overflow-x:auto;scrollbar-width:none}
 .btabs::-webkit-scrollbar{display:none}
 .btabs>button{padding:0 12px;color:var(--muted);font-weight:500;border-bottom:3px solid transparent;white-space:nowrap;font-size:13px}
@@ -285,7 +307,7 @@ body.dark .toast{background:#f2f2f2;color:#141414}
 /* ---------- 화면 크기 ---------- */
 .mnav{display:none}
 @media (max-width:1440px){
-  .main{grid-template-columns:minmax(0,1fr) 272px 312px}
+  .main{grid-template-columns:minmax(0,1fr) var(--wbook,272px) var(--word,312px)}
   .mstat .m-idx,.mstat .m-hi,.mstat .m-lo{display:none}
 }
 @media (max-width:1240px){
@@ -294,7 +316,8 @@ body.dark .toast{background:#f2f2f2;color:#141414}
 }
 /* 노트북·태블릿: 차트와 주문 2열, 호가와 체결은 차트 아래에 나란히 */
 @media (max-width:1100px){
-  .main{grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:minmax(0,1fr) 252px;grid-template-areas:"chart order" "book order"}
+  .main{grid-template-columns:minmax(0,1fr) var(--tword,300px);grid-template-rows:minmax(0,1fr) var(--tbook,252px);grid-template-areas:"chart order" "book order"}
+  .gv1{display:none}.ghb{display:block}
   .colbook{flex-direction:row!important}
   .colbook .bk{flex:1.15}
   .colbook .tape{height:auto;flex:1;min-height:0;border-top:0;border-left:1px solid var(--line)}
@@ -332,6 +355,16 @@ body.dark .toast{background:#f2f2f2;color:#141414}
   .bottom{display:none;height:auto;flex:1}
   body[data-m=pos] .bottom{display:flex}
   body[data-m=pos] .main{display:none}
+  .gv1,.gv2,.ghb,.gh1{display:none!important}
+  /* 주문 탭: 차트를 위에 같이 보여 주고, 사이 막대를 끌어 차트 높이를 바꿔요 */
+  body[data-m=order] .main{display:flex;flex-direction:column}
+  body[data-m=order] .colchart{display:flex!important;flex:none;height:var(--hmc,clamp(170px,30vh,320px));order:1}
+  body[data-m=order] .gm{display:block;position:relative;order:2;flex:none;height:18px;cursor:row-resize}
+  body[data-m=order] .gm::after{opacity:.35;top:7px;height:4px;left:calc(50% - 22px);width:44px}
+  body[data-m=order] .colorder{order:3;flex:1;min-height:0;height:auto}
+  body[data-m=order] .colchart #c-src{display:none}
+  /* 휴대폰 주문 칸: 매수·매도 버튼은 늘 보이게 아래에 붙여 둬요 */
+  body[data-m=order] .gobar,body[data-m=order] .form .gobar{position:sticky;bottom:0;z-index:2;background:var(--panel);padding:8px 0 4px;margin:0 -2px}
   .mnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;height:calc(60px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--panel);border-top:1px solid var(--line);z-index:40}
   .mnav button{color:var(--muted);font-size:12px;font-weight:500;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:44px}
   .mnav button[aria-pressed=true]{color:var(--text);font-weight:700}
@@ -357,17 +390,25 @@ body.dark .toast{background:#f2f2f2;color:#141414}
   .mnav{height:calc(48px + env(safe-area-inset-bottom))}
   .mnav svg{width:18px;height:18px}
 }
-@media (max-height:900px) and (min-width:861px){.bottom{height:214px}.surv{min-height:58px}.clock{font-size:32px}.big{font-size:28px}}
+@media (max-height:900px) and (min-width:861px){.bottom{height:var(--hbot,214px)}.surv{min-height:58px}.clock{font-size:32px}.big{font-size:28px}}
 /* 낮은 노트북 화면·태블릿: 한 화면에 억지로 넣지 않고 아래로 스크롤 */
 @media (min-width:861px) and (max-height:760px){
   .app{height:auto;min-height:100dvh}
-  .main{flex:none;height:600px}
-  .bottom{height:300px}
+  .main{flex:none;height:var(--hmain,600px)}
+  .bottom{height:var(--hbot,300px)}
 }
 @media (min-width:861px) and (max-width:1100px){
   .app{height:auto;min-height:100dvh}
-  .main{flex:none;height:auto;grid-template-rows:460px 300px}
+  .main{flex:none;height:auto;grid-template-rows:var(--tchart,460px) var(--tbook,300px)}
   .bottom{height:340px}
+}
+/* 가로 휴대폰 주문 탭: 차트와 주문을 옆으로 */
+@media (max-width:860px) and (max-height:540px) and (orientation:landscape){
+  body[data-m=order] .main{flex-direction:row}
+  body[data-m=order] .colchart{height:auto;width:var(--wmc,52%)}
+  body[data-m=order] .gm{width:18px;height:auto;cursor:col-resize}
+  body[data-m=order] .gm::after{top:calc(50% - 22px);height:44px;left:7px;width:4px}
+  body[data-m=order] .czoom{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -398,12 +439,13 @@ body.dark .toast{background:#f2f2f2;color:#141414}
         <span class="sp"></span>
         <select id="c-src" aria-label="차트 데이터"></select>
       </div>
-      <div class="cbox">
+      <div class="cbox" tabindex="0" aria-label="차트. 끌어서 이동, 휠이나 두 손가락으로 확대. 키보드: 왼쪽·오른쪽 화살표, +, −, 0, End">
         <div id="chart"></div>
         <div id="fb" hidden><canvas></canvas></div>
         <div id="tv" hidden></div>
         <div class="cnote" id="c-note"></div>
         <div class="cwarn" id="c-warn" hidden></div>
+        <div class="czoom" id="c-zoom" role="group" aria-label="차트 이동과 확대"><button type="button" data-z="left" aria-label="예전 봉으로" title="예전 봉으로 (←)">‹</button><button type="button" data-z="right" aria-label="최근 봉으로" title="최근 봉으로 (→)">›</button><button type="button" data-z="out" aria-label="축소" title="축소 (−)">−</button><button type="button" data-z="in" aria-label="확대" title="확대 (+)">+</button><button type="button" data-z="fit" title="처음 보기로 (0)">맞춤</button><button type="button" class="zl" data-z="live" id="c-live" hidden title="최신 봉으로 (End)">최신 ›</button></div>
       </div>
     </section>
     <section class="colbook" aria-label="호가와 체결">
@@ -440,6 +482,11 @@ body.dark .toast{background:#f2f2f2;color:#141414}
       <dl class="acct" id="a-box"></dl>
       <div class="items" id="i-box"></div>
     </section>
+    <div class="gut gv1" data-g="v1" role="separator" aria-orientation="vertical" tabindex="0" aria-label="차트와 호가 사이. 끌거나 왼쪽·오른쪽 화살표로 폭 조절, 두 번 누르면 처음대로" title="끌어서 폭 조절 · 두 번 누르면 처음대로"></div>
+    <div class="gut gv2" data-g="v2" role="separator" aria-orientation="vertical" tabindex="0" aria-label="주문 칸 왼쪽. 끌거나 왼쪽·오른쪽 화살표로 폭 조절, 두 번 누르면 처음대로" title="끌어서 폭 조절 · 두 번 누르면 처음대로"></div>
+    <div class="gut ghb" data-g="hb" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="차트와 호가 사이. 끌거나 위·아래 화살표로 차트 높이 조절" title="끌어서 높이 조절 · 두 번 누르면 처음대로"></div>
+    <div class="gut gh1" data-g="h1" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="차트와 아래 칸 사이. 끌거나 위·아래 화살표로 높이 조절, 두 번 누르면 처음대로" title="끌어서 높이 조절 · 두 번 누르면 처음대로"></div>
+    <div class="gut gm" data-g="m" role="separator" tabindex="0" aria-label="차트와 주문 사이. 끌어서 차트 크기 조절, 두 번 누르면 처음대로" title="끌어서 차트 크기 조절"></div>
   </main>
   <section class="bottom card" aria-label="내 거래">
     <div class="btabs" id="t-tabs" role="tablist">
@@ -1771,7 +1818,42 @@ function chartInit() {
     const v = CH.candle.coordinateToPrice(pr.point.y);
     if (v > 0) { setLimit(v); }
   });
+  // 예전 봉을 보고 있으면 '최신' 버튼을 띄운다
+  CH.chart.timeScale().subscribeVisibleLogicalRangeChange(() => { const back = CH.chart.timeScale().scrollPosition() < -2; const b = $('#c-live'); if (b && b.hidden === back) b.hidden = !back; });
   CH.lib = true;
+}
+// 차트 이동·확대: 버튼, 키보드, (예비 그림에서는) 끌기·휠
+function czoom(a) {
+  if (G.view === 'tv') return;
+  if (CH.lib) {
+    const ts = CH.chart.timeScale();
+    if (a === 'in' || a === 'out') { const bs = ts.options().barSpacing; ts.applyOptions({ barSpacing: Math.max(1.5, Math.min(48, bs * (a === 'in' ? 1.35 : 1 / 1.35))) }); }
+    else if (a === 'left' || a === 'right') ts.scrollToPosition(ts.scrollPosition() + (a === 'left' ? -12 : 12), false);
+    else if (a === 'live') ts.scrollToRealTime();
+    else if (a === 'fit') { ts.applyOptions({ barSpacing: 7, rightOffset: 6 }); ts.scrollToRealTime(); CH.chart.priceScale('right').applyOptions({ autoScale: true }); }
+    return;
+  }
+  const n = CH.fbN || Math.max(20, Math.floor(($('#fb').clientWidth - 70) / 7));
+  if (a === 'in') CH.fbN = Math.max(20, Math.round(n / 1.35));
+  else if (a === 'out') CH.fbN = Math.min(400, Math.round(n * 1.35));
+  else if (a === 'left') CH.fbOff = (CH.fbOff || 0) + 12;
+  else if (a === 'right') CH.fbOff = Math.max(0, (CH.fbOff || 0) - 12);
+  else if (a === 'live') CH.fbOff = 0;
+  else if (a === 'fit') { CH.fbN = 0; CH.fbOff = 0; }
+  CH.fbDirty = true; $('#c-live').hidden = !(CH.fbOff > 0);
+}
+// 시험용으로 차트 상태만 읽어 볼 수 있게(값만, 바꾸는 기능 없음)
+window.__clashChart = () => (CH.lib ? { lib: true, bs: CH.chart.timeScale().options().barSpacing, sp: CH.chart.timeScale().scrollPosition() } : { lib: false, fb: !!CH.fb, n: CH.fbN || 0, off: CH.fbOff || 0 });
+function fbInteract() {
+  const el = $('#fb'); let sx = null; let so = 0;
+  el.addEventListener('pointerdown', (e) => { sx = e.clientX; so = CH.fbOff || 0; try { el.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ } });
+  el.addEventListener('pointermove', (e) => {
+    if (sx == null) return;
+    const d = Math.round((e.clientX - sx) / (CH.fbCw || 7));
+    const off = Math.max(0, so + d); if (off !== (CH.fbOff || 0)) { CH.fbOff = off; CH.fbDirty = true; $('#c-live').hidden = !(off > 0); }
+  });
+  const end = () => { sx = null; }; el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  el.addEventListener('wheel', (e) => { e.preventDefault(); czoom(e.deltaY < 0 ? 'in' : 'out'); }, { passive: false });
 }
 // 테마·상승 색을 바꾸면 차트도 같이
 function colors() {
@@ -1886,7 +1968,10 @@ function fbDraw() {
   const dpr = window.devicePixelRatio || 1;
   if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-  const n = Math.max(20, Math.floor((W - 70) / 7)); const bars = CH.bars.slice(-n);
+  const n = CH.fbN || Math.max(20, Math.floor((W - 70) / 7));
+  CH.fbOff = Math.max(0, Math.min(CH.fbOff || 0, CH.bars.length - 20));
+  const endI = CH.bars.length - CH.fbOff; const bars = CH.bars.slice(Math.max(0, endI - n), endI); CH.fbCw = (W - 70) / n;
+  const lb = $('#c-live'); if (lb && lb.hidden !== !(CH.fbOff > 0)) lb.hidden = !(CH.fbOff > 0);
   if (!bars.length) return;
   let lo = Infinity; let hi = -Infinity;
   for (const b of bars) { lo = Math.min(lo, b.l); hi = Math.max(hi, b.h); }
@@ -1925,6 +2010,7 @@ function setView(v) {
   $('#chart').hidden = v === 'tv' || CH.fb; $('#fb').hidden = v === 'tv' || !CH.fb;
   $('#c-tf').style.visibility = $('#c-src').style.visibility = v === 'tv' ? 'hidden' : '';
   $('#c-note').hidden = v === 'tv';
+  $('#c-zoom').hidden = v === 'tv';
   if (v === 'tv') tvLoad(); else $('#tv').innerHTML = '';
 }
 
@@ -2311,13 +2397,17 @@ function settingsModal() {
   box.innerHTML = `<div><h3>화면 설정</h3><p>이 기기에만 저장돼요.</p>
 <fieldset><legend>밝기</legend><label class="chk"><input type="radio" name="th" value="light" ${dark ? '' : 'checked'}> 밝게 (Nouns Korea 기본)</label><label class="chk"><input type="radio" name="th" value="dark" ${dark ? 'checked' : ''}> 어둡게</label></fieldset>
 <fieldset><legend>상승·하락 색</legend><label class="chk"><input type="radio" name="cl" value="kr" ${gl ? '' : 'checked'}> 상승 빨강, 하락 파랑 (국내식)</label><label class="chk"><input type="radio" name="cl" value="gl" ${gl ? 'checked' : ''}> 상승 초록, 하락 빨강 (해외식)</label></fieldset>
+<fieldset><legend>칸 크기</legend><p>칸 사이를 끌어서 차트·호가·주문·아래 칸 크기를 바꿀 수 있어요. 막대를 두 번 누르면 그 칸만 처음대로 돌아가요.</p><button class="sbtn" type="button" id="lay-reset">모든 칸 처음 크기로</button></fieldset>
 <div class="row"><button class="sbtn pri" type="button">닫기</button></div></div>`;
   box.addEventListener('change', (e) => {
     if (e.target.name === 'th') { document.body.classList.toggle('dark', e.target.value === 'dark'); LS.set('theme', e.target.value); }
     if (e.target.name === 'cl') { document.body.classList.toggle('gl', e.target.value === 'gl'); LS.set('conv', e.target.value); }
     colors(); if (G.view === 'tv') tvLoad(); G.dirty = true; G.bookDirty = true; G.tapeDirty = true;
   });
-  box.addEventListener('click', (e) => { if (e.target === box || e.target.closest('button')) box.remove(); });
+  box.addEventListener('click', (e) => {
+    if (e.target.id === 'lay-reset') { resetLayout(); toast('화면', '칸 크기를 처음대로 돌렸어요'); }
+    if (e.target === box || e.target.closest('button')) box.remove();
+  });
   document.body.appendChild(box);
 }
 
@@ -2378,7 +2468,62 @@ function bind() {
 }
 
 window.matchMedia('(max-width: 860px)').addEventListener('change', () => { const b = $('#t-body'); if (b) b.dataset.h = ''; G.dirty = true; G.bookDirty = true; });
+// ---------- 칸 크기 조절 ----------
+const LAYK = ['wbook', 'word', 'hbot', 'hmain', 'tword', 'tchart', 'tbook', 'hmc', 'wmc'];
+const LAY = Object.assign({}, LS.get('layout', {}));
+function applyLayout() { const a = $('.app'); for (const k of LAYK) { if (LAY[k] > 0) a.style.setProperty('--' + k, LAY[k] + 'px'); else a.style.removeProperty('--' + k); } }
+function resetLayout() { for (const k of LAYK) delete LAY[k]; applyLayout(); LS.set('layout', LAY); }
+// 화면 배치: desk 넓은 화면, short 낮은 노트북, tab 태블릿, mob 휴대폰, mobl 가로 휴대폰
+function layMode() { const w = innerWidth; const h = innerHeight; if (w <= 860) return h <= 540 && w > h ? 'mobl' : 'mob'; if (w <= 1100) return 'tab'; return h <= 760 ? 'short' : 'desk'; }
+// 막대마다 바꾸는 값: k 변수, x 가로로 끌기, s 끈 방향과 크기의 관계, el 크기를 재는 칸
+function gutT(g) {
+  const m = layMode(); const mw = $('.main').clientWidth; const wide = m === 'desk' || m === 'short';
+  if (g === 'v1') return wide ? { k: 'wbook', x: true, s: -1, el: '.colbook', min: 220, max: Math.min(480, mw - $('.colorder').offsetWidth - 376) } : null;
+  if (g === 'v2') return wide ? { k: 'word', x: true, s: -1, el: '.colorder', min: 280, max: Math.min(460, mw - $('.colbook').offsetWidth - 376) } : m === 'tab' ? { k: 'tword', x: true, s: -1, el: '.colorder', min: 280, max: Math.min(460, mw - 368) } : null;
+  if (g === 'hb') return m === 'tab' ? { k: 'tchart', x: false, s: 1, el: '.colchart', min: 260, max: 1000 } : null;
+  if (g === 'h1') return m === 'desk' ? { k: 'hbot', x: false, s: -1, el: '.bottom', min: 110, max: Math.round(innerHeight * 0.6) } : m === 'short' ? { k: 'hmain', x: false, s: 1, el: '.main', min: 360, max: 1400 } : m === 'tab' ? { k: 'tbook', x: false, s: 1, el: '.colbook', min: 150, max: 700 } : null;
+  if (g === 'm') return m === 'mob' ? { k: 'hmc', x: false, s: 1, el: '.colchart', min: 140, max: Math.max(160, $('.main').clientHeight - 150) } : m === 'mobl' ? { k: 'wmc', x: true, s: 1, el: '.colchart', min: 220, max: Math.max(240, mw - 300) } : null;
+  return null;
+}
+function setLay(t, v) { LAY[t.k] = Math.round(Math.max(t.min, Math.min(Math.max(t.min, t.max), v))); applyLayout(); }
+function initGutters() {
+  for (const g of $$('.gut')) {
+    g.addEventListener('pointerdown', (e) => {
+      const t = gutT(g.dataset.g); if (!t || e.button > 0) return;
+      e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
+      const st = t.x ? e.clientX : e.clientY; const base = $(t.el).getBoundingClientRect()[t.x ? 'width' : 'height'];
+      document.body.classList.add('dragging', t.x ? 'gcol' : 'grow'); g.classList.add('on');
+      const mv = (ev) => setLay(t, base + t.s * ((t.x ? ev.clientX : ev.clientY) - st));
+      const up = () => { g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up); document.body.classList.remove('dragging', 'gcol', 'grow'); g.classList.remove('on'); LS.set('layout', LAY); };
+      g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
+    });
+    g.addEventListener('dblclick', () => { const t = gutT(g.dataset.g); if (!t) return; delete LAY[t.k]; applyLayout(); LS.set('layout', LAY); });
+    g.addEventListener('keydown', (e) => {
+      const t = gutT(g.dataset.g); if (!t) return;
+      if (e.key === 'Home') { e.preventDefault(); delete LAY[t.k]; applyLayout(); LS.set('layout', LAY); return; }
+      const step = e.shiftKey ? 48 : 16;
+      const d = t.x ? (e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0) : (e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0);
+      if (!d) return;
+      e.preventDefault(); setLay(t, $(t.el).getBoundingClientRect()[t.x ? 'width' : 'height'] + t.s * d); LS.set('layout', LAY);
+    });
+  }
+  applyLayout();
+  // 창이 줄어 차트가 너무 좁아지면 바꾼 폭을 처음대로
+  addEventListener('resize', () => {
+    const m = layMode(); const cw = $('.colchart').offsetWidth;
+    if ((m === 'desk' || m === 'short') && cw && cw < 340 && (LAY.wbook || LAY.word)) { delete LAY.wbook; delete LAY.word; applyLayout(); LS.set('layout', LAY); }
+    if (m === 'tab' && cw && cw < 320 && LAY.tword) { delete LAY.tword; applyLayout(); LS.set('layout', LAY); }
+  });
+}
+$('#c-zoom').addEventListener('click', (e) => { const b = e.target.closest('[data-z]'); if (b) czoom(b.dataset.z); });
+$('.cbox').addEventListener('keydown', (e) => {
+  if (e.target !== e.currentTarget) return;
+  const k = e.key; const a = k === 'ArrowLeft' ? 'left' : k === 'ArrowRight' ? 'right' : k === '+' || k === '=' ? 'in' : k === '-' || k === '_' ? 'out' : k === '0' || k === 'Home' ? 'fit' : k === 'End' ? 'live' : null;
+  if (!a || G.view === 'tv') return;
+  e.preventDefault(); czoom(a);
+});
 async function boot() {
+  initGutters();
   if (LS.get('theme', 'light') === 'dark') document.body.classList.add('dark');
   if (LS.get('conv', 'kr') === 'gl') document.body.classList.add('gl');
   document.title = 'Onchain Clash · ' + ((LIVE.seat || '').slice(1)) + '번 좌석';
@@ -2387,7 +2532,7 @@ async function boot() {
   if (hm) { sessionStorage.setItem('clash-code-player' + (LIVE.seat || ''), hm[1]); history.replaceState(null, '', location.pathname + location.search); }
   bind();
   const ok = await loadLwc();
-  if (ok) chartInit(); else { CH.fb = true; $('#chart').hidden = true; $('#fb').hidden = false; new ResizeObserver(() => { CH.fbDirty = true; }).observe($('#fb')); }
+  if (ok) chartInit(); else { CH.fb = true; $('#chart').hidden = true; $('#fb').hidden = false; new ResizeObserver(() => { CH.fbDirty = true; }).observe($('#fb')); fbInteract(); }
   connect();
   if (!code()) askCode();
   requestAnimationFrame(frame);
