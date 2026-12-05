@@ -457,6 +457,7 @@ code.lnk{font-size:12px;word-break:break-all}
 .conn::before{content:'●';margin-right:6px}
 .conn.ok::before{color:#2fd27c}.conn.slow::before{color:#ffc110}.conn.bad::before{color:#ff6a45}
 body.obs .conn{display:none}
+.cst{display:inline-flex;align-items:center;gap:6px;margin-right:10px;font-weight:800}.cst::before{content:'';width:9px;height:9px;border-radius:50%;background:currentColor}.cst.ok{color:#2fd27c}.cst.slow{color:#ffc110}.cst.bad{color:#ff6a45}
 .need{color:var(--warn);font-weight:800;margin-left:6px}
 .k-boost,.k-aban{background:var(--yel);color:#141414}
 .k-time{background:var(--yelsoft);color:var(--ink)}
@@ -992,6 +993,9 @@ function addTick(ft, px) {
     const a = G.cd[k] || (G.cd[k] = []), b = Math.floor(ft / CAN) * CAN, z = a[a.length - 1];
     if (z && z.t === b) { if (v > z.h) z.h = v; if (v < z.l) z.l = v; z.c = v; }
     else { const o = z ? z.c : v; a.push({ t: b, o, h: Math.max(o, v), l: Math.min(o, v), c: v }); if (a.length > 300) a.shift(); }
+    // 1분봉(거래소에서 받은 지난 봉 + 지금 시세): 5초봉이 모자랄 때 차트를 채운다
+    const m = G.cd1 && G.cd1[k];
+    if (m && m.length) { const mb = Math.floor(ft / 60000) * 60000, mz = m[m.length - 1]; if (mz.t === mb) { if (v > mz.h) mz.h = v; if (v < mz.l) mz.l = v; mz.c = v; } else if (mb > mz.t) { m.push({ t: mb, o: mz.c, h: Math.max(mz.c, v), l: Math.min(mz.c, v), c: v }); if (m.length > 300) m.shift(); } }
   }
 }
 
@@ -1028,7 +1032,10 @@ function stampFor(pid, lang) {
 
 // 선수 화면 차트: 5초봉, 진입가·청산가 선, 내 체결 표시, 이벤트 구간 음영
 function chart(coin, pid, W, H, o) {
-  const s = G.s, n = o.n || 60, a = (G.cd[coin] || []).slice(-n);
+  const s = G.s, n = o.n || 60, a5 = G.cd[coin] || [], a1 = (G.cd1 && G.cd1[coin]) || [];
+  // 5초봉이 칸을 다 못 채우면 거래소 1분봉으로(제목에 1분봉이라고 적는다)
+  const m1 = a5.length < n && a1.length > a5.length, tf = m1 ? 60000 : CAN, a = (m1 ? a1 : a5).slice(-n);
+  if (o.title && m1) o = Object.assign({}, o, { title: /5초봉/.test(o.title) ? o.title.replace('5초봉', '1분봉') : o.title + ' · 1분봉' });
   if (a.length < 2 || !(W > 40) || !(H > 40)) return '';
   const p = pid ? s.players[pid] : null, pos = p ? p.pos[coin] : null, last = a[a.length - 1].c, L2 = o.L || L.ko;
   const fs = o.big ? 18 : 13, R = o.axis ? (o.big ? 128 : 92) : 2, T = o.title ? fs + 16 : 8, Bm = o.pad || 8;
@@ -1044,7 +1051,7 @@ function chart(coin, pid, W, H, o) {
   const pd = Math.max((hi - lo) * 0.08, last * 0.0002);
   lo -= pd; hi += pd;
   const Y = (v) => T + ((hi - v) / (hi - lo)) * (H - T - Bm), sl = Math.max(a.length, Math.min(n, 24)), cw = (W - R - 2) / sl, X = (i) => 1 + (sl - a.length + i) * cw, f1 = (v) => v.toFixed(1);
-  const idx = (ft) => (Math.floor(ft / CAN) * CAN - a[0].t) / CAN;
+  const idx = (ft) => (Math.floor(ft / tf) * tf - a[0].t) / tf;
   const win = (t0, t1, cls) => { const i0 = Math.max(0, idx(t0)), i1 = Math.min(a.length - 1, idx(t1)); if (i1 < i0) return ''; const x0 = X(i0); return `<rect class="${cls}" x="${f1(x0)}" y="0" width="${f1(X(i1) + cw - x0)}" height="${H}"/>`; };
   let g = '';
   if (s.status !== 'setup' && s.x2.state !== 'idle' && s.x2.coin === coin) { const a0 = s.x2.ft != null ? s.x2.ft : G.ftStart + s.x2.startT; g += win(a0, a0 + Math.min(s.t, s.x2.endT) - s.x2.startT, 'w2'); }
@@ -1324,7 +1331,8 @@ function renderStage() {
     const lab = nr ? (lang === 'en' ? nr.en : nr.ko).split(' · ')[0] : lang === 'en' ? 'Match' : '경기';
     ov += `<div class="s-cd"><div><small>${esc(lab)}${n ? (lang === 'en' ? ' starts in' : ' 시작까지') : ''}</small><b class="tn${n ? '' : ' go'}">${n ? tnh(String(n)) : lang === 'en' ? 'GO!' : '시작!'}</b>${nr ? `<span>${lang === 'en' ? `${nr.min} min · top ${nr.keep} survive · up to ${nr.lev}x` : `${nr.min}분 · ${nr.keep}명 생존 · 최대 ${nr.lev}배`}</span>` : ''}</div></div>`;
   }
-  const tagR = LIVE ? `${l.live} · ${esc((lang === 'en' && LIVE.venueEn) || LIVE.venue || '')}${G.conn ? '' : ' · ⚠'}` : l.demo;
+  const tagR = LIVE ? `${l.live} · ${esc((lang === 'en' && LIVE.venueEn) || LIVE.venue || '')}` : l.demo;
+  const cst = LIVE ? connState() : null, cTag = cst ? `<span class="cst ${cst.cls}">${lang === 'en' ? ({ ok: 'Live', slow: 'Delayed', bad: 'Connecting' })[cst.cls] : esc(cst.t)}</span>` : '';
   let ltn = s.status === 'running' || s.status === 'paused' ? ltNote() : null;
   if (ltn && scene === 'item' && ['ban', 'undo', 'aban'].includes(ltn.kind)) ltn = null;
   if (ltn && !ov) ov = ltHtml(ltn, lang);
@@ -1333,7 +1341,7 @@ function renderStage() {
   const ps = sk.map((k) => `<span style="--sk-bg:${esc(k.bg)};--sk-fg:${esc(k.fg)}" title="${esc(k.name)}">${k.logo ? `<img src="${esc(k.logo)}" alt="${esc(k.name)}">` : esc(k.name)}</span>`).join('');
   const tk = stageCoins(8).map((k) => { const ch = G.p0[k] ? s.prices[k] / G.p0[k] - 1 : 0; return `<span><b>${k}</b><i class="n">${pxf(k, s.prices[k])}</i> <em class="n ${tone(ch)}">${pct(ch)}</em></span>`; }).join('') + `<span class="rl">${esc(foot)}</span>`;
   const tkD = 40, tkO = ((Date.now() / 1000) % tkD).toFixed(2);
-  const bar = `<div class="s-bar"><em>${sk.length ? 'PARTNERS' : 'LIVE'}</em>${sk.length ? `<div class="s-ps">${ps}</div>` : ''}<div class="s-tk"><div style="--tk-d:${tkD}s;animation-delay:-${tkO}s">${tk}${tk}</div></div><div class="s-demo">${tagR}</div></div>`;
+  const bar = `<div class="s-bar"><em>${sk.length ? 'PARTNERS' : 'LIVE'}</em>${sk.length ? `<div class="s-ps">${ps}</div>` : ''}<div class="s-tk"><div style="--tk-d:${tkD}s;animation-delay:-${tkO}s">${tk}${tk}</div></div><div class="s-demo">${cTag}${tagR}</div></div>`;
   $('#stage').innerHTML = `${top}${body}${bar}${ov}`;
 }
 
@@ -2059,9 +2067,7 @@ function renderVenue() {
 setInterval(() => { if (G.execInfo && LIVE && LIVE.role === 'admin' && !$('#v-admin').hidden) loadVenue(); }, 5000);
 
 // 실시간 연결 표시: 서버 메시지(호가·1초마다 시세 상태)가 늦게 오면 노란색, 5초 넘게 안 오면 빨간색
-function connTick() {
-  const el = $('#conn');
-  if (!el || !LIVE) return;
+function connState() {
   const age = G.lastMsg ? Date.now() - G.lastMsg : Infinity, fb = G.feed ? feedTxt() : '';
   let cls, t;
   if (!G.conn && age > 3000) { cls = 'bad'; t = '연결 끊김 · 다시 붙는 중'; }
@@ -2069,6 +2075,12 @@ function connTick() {
   else if (age < 5000) { cls = 'slow'; t = '지연 ' + Math.round(age / 1000) + '초'; }
   else { cls = 'bad'; t = age === Infinity ? '연결 중' : '끊김 ' + Math.round(age / 1000) + '초'; }
   if (cls === 'ok' && fb && fb !== '정상') { cls = 'slow'; t = '시세 ' + fb; }
+  return { cls, t };
+}
+function connTick() {
+  const el = $('#conn');
+  if (!el || !LIVE) return;
+  const { cls, t } = connState();
   if (el.className !== 'conn ' + cls) el.className = 'conn ' + cls;
   if (el.textContent !== t) el.textContent = t;
   el.hidden = false;
@@ -2117,12 +2129,31 @@ async function helloInU(d) {
   if (d.flow) setFlowU(d.flow); if (d.skin) { G.skin = d.skin; } if (d.cam) camFromSrv(d.cam);
   G.loadingU = false; const q = G.qU; G.qU = []; for (const x of q) evsInU(x);
   G.keys = {}; route();
+  seedCd();
+}
+// 화면을 막 열었을 때 차트가 비지 않게: 서버가 쌓아 둔 5초봉(최근 3시간)을 받아 앞쪽을 채운다
+async function seedCd() {
+  await Promise.all(CO().map(async (c) => {
+    try {
+      const d = await fetch(`/api/klines?coin=${encodeURIComponent(c)}&tf=${CAN / 1000}&src=local&limit=300`, { cache: 'no-store' }).then((r) => r.json());
+      if (!d || !d.ok || !Array.isArray(d.bars)) return;
+      const a = G.cd[c] || []; const first = a.length ? a[0].t : Infinity;
+      const old = d.bars.filter((b) => b.t * 1000 < first && b.c > 0).map((b) => ({ t: b.t * 1000, o: b.o, h: b.h, l: b.l, c: b.c }));
+      if (old.length) G.cd[c] = old.concat(a).slice(-300);
+    } catch (e) { /* 다음에 열 때 */ }
+    try {
+      const d = await fetch(`/api/klines?coin=${encodeURIComponent(c)}&tf=60&src=venue&limit=120`, { cache: 'no-store' }).then((r) => r.json());
+      if (!d || !d.ok || !Array.isArray(d.bars)) return;
+      G.cd1[c] = d.bars.filter((b) => b.c > 0).map((b) => ({ t: b.t * 1000, o: b.o, h: b.h, l: b.l, c: b.c })).slice(-300);
+      G.keys = {};
+    } catch (e) { /* 5초봉만 */ }
+  }));
 }
 function loadLive(d) {
   G.opts = d.opts;
   liveNote(d.exec);
   G.s = E.createMatch(d.opts);
-  G.cd = {}; G.hist = {}; G.lastS = -1e9; G.seen = new Map(); G.keys = {}; G.lastRound = 0; G.ft = d.opts.ft0 || 0; G.round = d.id || 1;
+  G.cd = {}; G.cd1 = {}; G.hist = {}; G.lastS = -1e9; G.seen = new Map(); G.keys = {}; G.lastRound = 0; G.ft = d.opts.ft0 || 0; G.round = d.id || 1;
   G.p0 = Object.assign({}, G.s.prices);
   for (const ev of d.log) applyLive(ev);
   if (LIVE.seat && G.s.players[LIVE.seat]) G.me = LIVE.seat; else if (!G.s.players[G.me]) G.me = G.s.order[0];
