@@ -300,6 +300,44 @@ table.t tr.undone td{text-decoration:line-through;opacity:.55}
 .banner.hot{background:var(--yel);color:#141414}
 .banner.out{background:var(--ink);color:var(--inv)}
 .banner.win{background:var(--yel);color:#141414}
+/* 경기 진행: 대기실 줄 · 준비 버튼 · 카운트다운 · 라운드 사이 카드 */
+.banner .bn-t{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 260px}
+.banner .bn-r{font-size:12.5px;line-height:1.4;opacity:.8}
+.bn-clock{font:400 30px/1 var(--fd);white-space:nowrap}
+.bn-cnt{font-size:12.5px;white-space:nowrap;opacity:.85}
+.rdy{min-height:42px;padding:0 18px;border-radius:999px;border:2px solid #141414;background:#fff;color:#141414;font:400 17px/1 var(--fk);white-space:nowrap;cursor:pointer}
+.rdy[aria-pressed=true]{background:#141414;color:#fff}
+.banner.out .rdy{border-color:var(--inv);background:transparent;color:var(--inv)}
+.bn-x{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;font-size:13px;white-space:nowrap}
+.cdown{position:fixed;inset:0;z-index:80;display:grid;place-items:center;pointer-events:none;background:rgba(242,243,246,.42)}
+body.dark .cdown{background:rgba(11,12,15,.5)}
+.cd-in{width:min(70vw,360px);aspect-ratio:1;border-radius:50%;background:var(--yel);border:3px solid #141414;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#141414;text-align:center;box-shadow:0 18px 48px rgba(0,0,0,.2)}
+.cd-in small{font:400 20px/1.1 var(--fk)}
+.cd-in b{font:400 clamp(110px,24vw,200px)/.92 var(--fd)}
+.cd-in b.go{font-size:clamp(64px,15vw,120px)}
+.cd-in span{font-size:13px;max-width:78%;line-height:1.35}
+@media (prefers-reduced-motion:no-preference){.cd-in b{animation:cdpop .8s ease-out}}
+@keyframes cdpop{0%{transform:scale(1.22);opacity:.35}30%{transform:scale(1);opacity:1}}
+.fcard{position:fixed;inset:0;z-index:75;display:grid;place-items:center;background:rgba(20,20,20,.42);padding:12px}
+.fc{width:min(560px,100%);max-height:calc(100dvh - 24px);overflow:auto;background:var(--panel);color:var(--text);border:2px solid var(--ink);border-radius:var(--r);padding:20px 22px 18px;box-shadow:0 18px 48px rgba(0,0,0,.25)}
+.fc-k{margin:0;font-size:13px;color:var(--muted)}
+.fc h3{margin:4px 0 12px;font:400 38px/1.02 var(--fd)}
+.fc-me{display:flex;gap:14px;flex-wrap:wrap;align-items:baseline;padding:12px 14px;border-radius:var(--rs);background:var(--yelsoft);margin-bottom:12px;font-size:14px}
+.fc-me b{font:400 44px/1 var(--fd)}
+.fc-next{border:1px solid var(--line);border-radius:var(--rs);padding:12px 14px;margin-bottom:12px;font-size:14px;line-height:1.45}
+.fc-next b{font:400 20px/1.2 var(--fk);display:block;margin-bottom:3px}
+.fc-next p{margin:6px 0 0;font-size:13px;color:var(--muted)}
+.fc-tm{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:2px 0 12px;font-size:14px}
+.fc-tm b{font:400 36px/1 var(--fd)}
+.fc-rows{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:2px;font-size:13.5px}
+.fc-rows li{display:grid;grid-template-columns:28px minmax(0,1fr) auto minmax(44px,auto);gap:8px;align-items:center;padding:6px 8px;border-radius:8px;font-variant-numeric:tabular-nums}
+.fc-rows li.me{background:var(--soft);box-shadow:inset 3px 0 0 var(--ink)}
+.fc-rows li.x{color:var(--muted)}
+.fc-rows li.x span:nth-child(2){text-decoration:line-through}
+.fc-rows .tg{font-size:12px;font-weight:700;text-align:right;white-space:nowrap}
+.fc .row{display:flex;gap:8px;justify-content:flex-end;align-items:center;flex-wrap:wrap}
+.fc .row .bn-cnt{margin-right:auto}
+.fc .rdy{border-color:var(--ink)}
 .toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:50;max-width:min(380px,calc(100vw - 32px))}
 .toast{background:#141414;color:#fff;border-radius:var(--r);padding:11px 14px 11px 16px;font-size:13px;box-shadow:0 10px 26px rgba(0,0,0,.25);animation:tin .18s ease-out;position:relative;overflow:hidden}
 .toast::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:#5b5d64}
@@ -443,7 +481,7 @@ body.dark .toast{background:#f2f2f2;color:#141414}
   <header class="surv card" aria-label="경기 상황">
     <div class="brand"><svg class="nog" viewBox="0 0 16 6" aria-hidden="true"><path fill="#e8502a" d="M3 0h6v6H3zM10 0h6v6h-6zM9 2h1v1H9zM0 2h3v1H1v2H0z"/><path fill="#fff" d="M4 1h2v4H4zM11 1h2v4h-2z"/><path fill="#111" d="M6 1h2v4H6zM13 1h2v4h-2z"/></svg><span><b>Onchain Clash</b><small id="h-seat">선수 좌석</small></span></div>
     <div class="s-round"><span class="lbl" id="h-rlbl">라운드</span><span class="rname" id="h-round">—</span></div>
-    <div class="s-clock"><span class="lbl">남은 시간</span><span class="clock tn" id="h-clock">--:--</span></div>
+    <div class="s-clock"><span class="lbl" id="h-clbl">남은 시간</span><span class="clock tn" id="h-clock">--:--</span></div>
     <div class="s-meter">
       <div class="mline"><span id="h-rank" class="lbl">순위</span><span id="h-gap" class="gap"></span></div>
       <div class="meter" id="h-meter" aria-hidden="true"><div class="trk"></div></div>
@@ -615,7 +653,7 @@ async function send(ev, okTitle) {
 
 // ---------- 엔진 기록 ----------
 function load(d) {
-  G.opts = d.opts; G.exec = d.exec || null;
+  G.opts = d.opts; G.exec = d.exec || null; G.mid = d.id;
   G.s = E.createMatch(d.opts);
   for (const ev of d.log) { E.apply(G.s, ev); if (ev.ft) G.ftNow = ev.ft; }
   if (!G.s.cfg.coins.includes(G.coin)) G.coin = G.s.cfg.coins[0];
@@ -631,6 +669,7 @@ function onEvs(evs) {
     if (!r.ok) { console.warn('apply', ev.type, r.reason); continue; }
     if (ev.ft) G.ftNow = ev.ft;
     if (ev.type === 'tick') chartTick();
+    if (ev.type === 'start' || ev.type === 'next') { const ri = E.roundInfo(G.s); G.goUntil = performance.now() + 1600; G.goLabel = ri ? ri.R.ko.split(' · ')[0] : '경기'; G.goLine = ri ? roundLine(ri.R, ri.alive) : ''; G.fcHide = null; }
   }
   announce();
   G.dirty = true;
@@ -659,7 +698,8 @@ function connect() {
   // 호가·체결은 보고 있는 코인 것만 받는다(코인 20개라 전부 받으면 무거움)
   const es = new EventSource('/api/stream?seat=' + encodeURIComponent(LIVE.seat || '') + '&book=' + encodeURIComponent(G.coin || LS.get('coin', '') || ''));
   es.addEventListener('sid', (m) => { G.sid = JSON.parse(m.data).sid; G.watchSent = ''; });
-  es.addEventListener('hello', (m) => { load(JSON.parse(m.data)); watchCoin(); });
+  es.addEventListener('hello', (m) => { const d = JSON.parse(m.data); load(d); if (d.flow) setFlow(d.flow); watchCoin(); });
+  es.addEventListener('flow', (m) => setFlow(JSON.parse(m.data)));
   es.addEventListener('evs', (m) => onEvs(JSON.parse(m.data)));
   es.addEventListener('book', (m) => { G.books = JSON.parse(m.data); G.lastBook = Date.now(); G.bookDirty = true; });
   es.addEventListener('mkt', (m) => { G.mkt = JSON.parse(m.data); for (const c in G.mkt) if (G.mkt[c].mark > 0 && PD[c] == null) PD[c] = pdec(G.mkt[c].mark); });
@@ -830,6 +870,8 @@ function czoom(a) {
   CH.fbDirty = true; $('#c-live').hidden = !(CH.fbOff > 0);
 }
 // 시험용으로 차트 상태만 읽어 볼 수 있게(값만, 바꾸는 기능 없음)
+// 점검용(읽기만): 경기 상태 요약
+window.__clashState = () => (G.s ? { status: G.s.status, round: G.s.round, out: Object.fromEntries(G.s.order.map((id) => [id, G.s.players[id].out])), flow: G.flow ? { startAt: G.flow.startAt, ready: G.flow.ready.slice() } : null } : null);
 window.__clashChart = () => (CH.lib ? { lib: true, bs: CH.chart.timeScale().options().barSpacing, sp: CH.chart.timeScale().scrollPosition() } : { lib: false, fb: !!CH.fb, n: CH.fbN || 0, off: CH.fbOff || 0 });
 function fbInteract() {
   const el = $('#fb'); let sx = null; let so = 0;
@@ -1178,7 +1220,9 @@ function renderHead() {
   if ($('#h-rlbl').textContent !== rl) $('#h-rlbl').textContent = rl;
   if ($('#h-round').textContent !== rn) $('#h-round').textContent = rn;
   const left = s.cfg.durationMs - s.t;
-  const ck = $('#h-clock'); setTn(ck, s.status === 'setup' ? mmss(s.cfg.durationMs) : s.status === 'break' ? '휴식' : s.status === 'ended' ? '종료' : mmss(left));
+  const fl = flowLeft();
+  const cl = fl == null ? '남은 시간' : s.status === 'setup' ? '시작까지' : '다음 라운드까지'; if ($('#h-clbl').textContent !== cl) $('#h-clbl').textContent = cl;
+  const ck = $('#h-clock'); setTn(ck, fl != null ? mmss(fl) : s.status === 'setup' ? mmss(s.cfg.durationMs) : s.status === 'break' ? '휴식' : s.status === 'ended' ? '종료' : mmss(left));
   const ckc = 'clock tn' + (s.status === 'running' && left < 30000 ? ' crit' : s.status === 'running' && left < 60000 ? ' warn' : '');
   if (ck.className !== ckc) ck.className = ckc;
   // 내 순위와 생존선
@@ -1364,13 +1408,104 @@ function renderBanner() {
   const s = G.s; const p = me(); if (!s) return;
   const ri = E.roundInfo(s); let h = '';
   if (!p) h = `<div class="banner hot"><b>이번 경기에는 이 좌석이 없어요</b><span>운영팀 안내를 기다려 주세요. 시세와 호가는 볼 수 있어요.</span></div>`;
-  else if (s.status === 'setup') h = `<div class="banner"><b>경기 시작 전이에요</b><span class="mu">운영자가 시작하면 바로 주문할 수 있어요. 미리 코인과 레버리지를 정해 두세요.</span></div>`;
+  else if (s.status === 'setup') { const f = G.flow; const sch = flowLeft() != null; h = `<div class="banner"><div class="bn-t"><b>경기 시작 전이에요</b><span class="bn-r">${sch ? hhmm(f.startAt) + '에 시작해요' : '운영자가 시작하면 바로 주문할 수 있어요'} · ${esc(upRound().line)}. 미리 코인과 레버리지를 정해 두세요.</span></div>${sch ? '<span class="bn-clock tn" data-bclk></span>' : ''}${readyBtn()}</div>`; }
   else if (s.status === 'paused') h = `<div class="banner hot"><b>일시정지</b><span>경기 시계가 멈췄어요. 운영자가 다시 시작해요.</span></div>`;
-  else if (s.status === 'break') h = p.out != null ? `<div class="banner out"><b>${p.out + 1}라운드 탈락 · ${p.outRank}위</b><span>남은 라운드는 관전해요. 마지막 평가 ${usd(p.outEq, 0)} (${pct(p.outRoi)})</span></div>` : `<div class="banner win"><b>살아남았어요</b><span>${ri && ri.next ? `다음은 ${esc(ri.next.ko)} · ${ri.next.min}분 · 최대 ${ri.next.lev}×. 같은 자본 ${usd(p.base, 0)}으로 다시 시작해요.` : ''}</span></div>`;
-  else if (s.status === 'ended') { const w = E.standings(s)[0]; h = `<div class="banner win"><b>경기 종료</b><span>${w ? esc(w.name) + ' 우승. ' : ''}최종 순위는 순위 탭에서 볼 수 있어요.</span></div>`; }
+  else if (s.status === 'break') { const sch = flowLeft() != null; h = p.out != null ? `<div class="banner out"><div class="bn-t"><b>${p.out + 1}라운드 탈락 · ${p.outRank}위</b><span class="bn-r">남은 라운드는 관전해요. 마지막 평가 ${usd(p.outEq, 0)} (${pct(p.outRoi)})</span></div><button type="button" class="bn-x" data-fcshow>결과 보기</button></div>` : `<div class="banner win"><div class="bn-t"><b>살아남았어요</b><span class="bn-r">${ri && ri.next ? `다음 ${esc(upRound().label)} · ${esc(upRound().line)}. 같은 자본 ${usd(p.base, 0)}으로 다시 시작해요.` : ''}</span></div>${sch ? '<span class="bn-clock tn" data-bclk></span>' : ''}${readyBtn()}<button type="button" class="bn-x" data-fcshow>결과 보기</button></div>`; }
+  else if (s.status === 'ended') { const w = E.standings(s)[0]; h = `<div class="banner win"><div class="bn-t"><b>경기 종료</b><span class="bn-r">${w ? esc(w.name) + ' 우승. ' : ''}최종 순위는 순위 탭에서 볼 수 있어요.</span></div><button type="button" class="bn-x" data-fcshow>결과 보기</button></div>`; }
   else if (s.status === 'aborted') h = `<div class="banner hot"><b>경기 중단</b><span>재경기를 기다려 주세요.</span></div>`;
   else if (p.out != null) h = `<div class="banner out"><b>${p.out + 1}라운드 탈락</b><span>관전 중이에요.</span></div>`;
   const el = $('#banner'); if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; }
+  flowNums(el);
+}
+
+// ---------- 경기 진행: 준비 · 카운트다운 · 라운드 사이 ----------
+// 서버가 시작·다음 라운드 시각을 정해 보낸다(flow). 시계는 서버 기준으로 맞춘다
+function setFlow(f) { G.flow = f; G.skew = f.now - Date.now(); G.dirty = true; }
+const srvNow = () => Date.now() + (G.skew || 0);
+function flowLeft() {
+  const s = G.s, f = G.flow;
+  if (!s || !f || !f.startAt || (G.mid && f.mid !== G.mid) || (s.status !== 'setup' && s.status !== 'break')) return null;
+  return f.startAt - srvNow();
+}
+const hhmm = (t) => new Date(t - (G.skew || 0)).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
+function roundLine(R, n) {
+  const c = G.s.cfg;
+  return [R.min + '분', (n ? n + '명 중 ' : '') + R.keep + '명 생존', '최대 ' + R.lev + '배', R.hot ? `핫마켓 ${c.x2.coin} 손익 ×${R.hot}` : '', R.x500 ? `마지막 ${R.xMin || 2}분 ${c.x500.coin} ${R.xLev || c.eventLev}배` : ''].filter(Boolean).join(' · ');
+}
+// 다음에 시작할 라운드(경기 전이면 첫 라운드)
+function upRound() {
+  const s = G.s, c = s.cfg; const alive = s.order.filter((id) => s.players[id].out == null).length;
+  if (!c.rounds) return { label: '경기', line: `${Math.round(c.durationMs / 60000)}분 · 최대 ${c.baseLev}배` };
+  const R = c.rounds[s.status === 'break' ? s.round + 1 : s.round];
+  return R ? { label: R.ko.split(' · ')[0], line: roundLine(R, alive) } : { label: '경기', line: '' };
+}
+function readyBtn() {
+  const f = G.flow; const p = me(); const s = G.s;
+  if (!f || !p || p.out != null || (s.status !== 'setup' && s.status !== 'break')) return '';
+  const on = f.ready.includes(G.me);
+  return `<span class="bn-cnt" data-rcnt></span><button type="button" class="rdy" data-ready="${on ? 0 : 1}" aria-pressed="${on}" title="${on ? '다시 누르면 준비를 거둬요' : '모두 준비되면 운영자가 바로 시작할 수 있어요'}">${on ? '준비 완료 ✓' : '준비 완료'}</button>`;
+}
+// 1초마다 바뀌는 숫자는 글자만 바꾼다(버튼을 다시 만들면 누르는 중에 놓칠 수 있어서)
+function flowNums(root) {
+  const f = G.flow; const L = flowLeft();
+  for (const x of root.querySelectorAll('[data-bclk],[data-fct]')) { const t = L != null ? mmss(L) : '—'; if (x.textContent !== t) x.textContent = t; }
+  for (const x of root.querySelectorAll('[data-fctl]')) { const t = L != null ? `다음 ${upRound().label}까지` : '다음 라운드는 운영자가 시작해요'; if (x.textContent !== t) x.textContent = t; }
+  if (f) for (const x of root.querySelectorAll('[data-rcnt]')) { const need = f.need || []; const n = f.ready.filter((id) => need.includes(id)).length; const t = need.length ? `준비 ${n}/${need.length}` : ''; if (x.textContent !== t) x.textContent = t; }
+}
+function renderCountdown() {
+  const s = G.s; if (!s) return;
+  const L = flowLeft(); const now = performance.now(); let h = '';
+  if (L != null && L <= (G.flow.cd || 10) * 1000 && L > -4000) {
+    const n = Math.max(0, Math.ceil(L / 1000)); const up = upRound();
+    h = n > 0 ? `<div class="cd-in"><small>${esc(up.label)} 시작까지</small><b class="tn">${n}</b><span>${esc(up.line)}</span></div>` : `<div class="cd-in"><small>${esc(up.label)}</small><b class="go">시작!</b></div>`;
+  } else if (G.goUntil && now < G.goUntil) h = `<div class="cd-in"><small>${esc(G.goLabel)}</small><b class="go">시작!</b><span>${esc(G.goLine)}</span></div>`;
+  let el = $('#cdown');
+  if (!h) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'cdown'; el.className = 'cdown'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
+  if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; }
+}
+const fcKey = () => G.mid + ':' + G.s.round + ':' + G.s.status;
+function flowCardHtml() {
+  const s = G.s, c = s.cfg, p = me();
+  if (s.status === 'ended') {
+    const rows = (s.result && s.result.rows) || E.standings(s); const w = rows[0]; const mine = rows.find((r) => r.id === G.me);
+    return `<div class="fc"><p class="fc-k">${esc(c.ko)} · 경기 끝</p><h3 id="fc-h">${w ? esc(w.name) + ' 우승' : '경기 끝'}</h3>`
+      + (mine ? `<div class="fc-me"><b>${mine.rank}위</b><span>${rows.length}명 중 · 수익률 ${pct(mine.roi)} · 평가 ${usd(mine.equity, 0)}${mine.out != null ? ` · ${mine.out + 1}라운드 탈락` : ''}</span></div>` : '')
+      + `<ol class="fc-rows">${rows.map((r) => `<li class="${r.id === G.me ? 'me' : ''}"><span>${r.rank}</span><span>${esc(r.name)}</span><span class="${tone(r.roi)}">${pct(r.roi)}</span><span class="tg">${r.rank === 1 ? '우승' : r.out != null ? r.out + 1 + '라운드 탈락' : ''}</span></li>`).join('')}</ol>`
+      + `<div class="row"><button type="button" class="sbtn pri" data-fchide>닫기</button></div></div>`;
+  }
+  const rd = s.rounds[s.rounds.length - 1]; const R = c.rounds[s.round]; const up = upRound();
+  const mine = rd && rd.rows.find((x) => x.id === G.me); const alive = p && p.out == null;
+  let h = `<div class="fc"><p class="fc-k">${esc(R.ko.split(' · ')[0])} 끝 · ${rd ? rd.rows.filter((x) => x.keep).length : 0}명 생존</p><h3 id="fc-h">${!p ? '라운드 사이예요' : alive ? '살아남았어요' : '탈락했어요'}</h3>`;
+  if (mine) h += `<div class="fc-me"><b>${mine.rank}위</b><span>${rd.rows.length}명 중 · 수익률 ${pct(mine.roi)} · 평가 ${usd(mine.equity, 0)}</span></div>`;
+  if (alive) h += `<div class="fc-next"><b>다음 ${esc(up.label)}</b>${esc(up.line)}<p>같은 자본 ${usd(p.base, 0)}으로 다시 시작해요. 이번 라운드 포지션과 주문은 모두 정산됐어요.</p></div>`;
+  else if (p) h += `<div class="fc-next"><b>남은 라운드는 관전해요</b><p>순위와 다른 선수 포지션은 계속 볼 수 있어요.</p></div>`;
+  h += `<div class="fc-tm"><span data-fctl></span><b class="tn" data-fct></b></div>`;
+  h += `<ol class="fc-rows">${(rd ? rd.rows : []).map((x) => `<li class="${x.id === G.me ? 'me' : ''}${x.keep ? '' : ' x'}"><span>${x.rank}</span><span>${esc(s.players[x.id].name)}</span><span class="${tone(x.roi)}">${pct(x.roi)}</span><span class="tg">${x.keep ? '생존' : '탈락'}</span></li>`).join('')}</ol>`;
+  return h + `<div class="row">${alive ? readyBtn() : ''}<button type="button" class="sbtn" data-fchide>${alive ? '차트 보기' : '닫기'}</button></div></div>`;
+}
+function renderFlowCard() {
+  const s = G.s; if (!s) return;
+  const show = (s.status === 'break' || s.status === 'ended') && G.fcHide !== fcKey() && !(s.status === 'break' && !s.cfg.rounds);
+  let el = $('#fcard');
+  if (!show) { if (el) el.remove(); return; }
+  const h = flowCardHtml();
+  if (!el) {
+    el = document.createElement('div'); el.id = 'fcard'; el.className = 'fcard';
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'fc-h');
+    document.body.appendChild(el);
+    el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('[data-fchide]')) { G.fcHide = fcKey(); el.remove(); } });
+  }
+  if (el.dataset.h !== h) { const had = el.dataset.h; el.innerHTML = h; el.dataset.h = h; if (!had) { const b = el.querySelector('.rdy') || el.querySelector('[data-fchide]'); if (b) b.focus({ preventScroll: true }); } }
+  flowNums(el);
+}
+async function toggleReady(on) {
+  const f = G.flow; if (!f) return;
+  const was = f.ready.slice();
+  f.ready = on ? Array.from(new Set(f.ready.concat(G.me))) : f.ready.filter((x) => x !== G.me);
+  G.dirty = true;
+  const r = await send({ type: 'ready', on }, on ? '준비 완료' : '준비를 거뒀어요');
+  if (!r.ok && G.flow === f) { f.ready = was; G.dirty = true; }
 }
 function rulesModal() {
   const s = G.s; if (!s) return;
@@ -1408,12 +1543,19 @@ function frame(now) {
   if (G.bookDirty) { renderBook(); G.bookDirty = false; }
   if (G.tapeDirty) { renderTape(); G.tapeDirty = false; }
   renderHead(); renderMarket();
-  if (G.dirty || now - lastSlow > 500) { renderForm(); renderAcct(); renderItems(); renderBottom(); renderBanner(); chartLines(); G.dirty = false; lastSlow = now; }
+  if (G.dirty || now - lastSlow > 500) { renderForm(); renderAcct(); renderItems(); renderBottom(); renderBanner(); renderFlowCard(); chartLines(); G.dirty = false; lastSlow = now; }
+  else { const b = $('#banner'); if (b) flowNums(b); const fc = $('#fcard'); if (fc) flowNums(fc); }
+  renderCountdown();
   if (CH.fb && CH.fbDirty && G.view !== 'tv') { fbDraw(); CH.fbDirty = false; }
 }
 
 // ---------- 입력 ----------
 function bind() {
+  document.addEventListener('click', (e) => {
+    const r = e.target.closest('[data-ready]'); if (r) { toggleReady(r.dataset.ready === '1'); return; }
+    if (e.target.closest('[data-fcshow]')) { G.fcHide = null; G.dirty = true; }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#fcard')) { G.fcHide = fcKey(); $('#fcard').remove(); } });
   $('#m-coins').addEventListener('click', (e) => { if (e.target.closest('#m-all')) { openPicker(); return; } const b = e.target.closest('[data-c]'); if (b) pickCoin(b.dataset.c); });
   document.addEventListener('keydown', (e) => { if (e.key === '/' && !/input|textarea|select/i.test((e.target.tagName || '')) && G.s && G.s.cfg.coins.length > 5) { e.preventDefault(); openPicker(); } else if (e.key === 'Escape' && $('#cpick')) closePicker(); });
   $('#c-view').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) setView(b.dataset.v); });

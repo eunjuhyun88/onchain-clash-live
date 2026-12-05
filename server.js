@@ -206,6 +206,7 @@ function newMatch(type, capital) {
   M = { id, opts, s: E.createMatch(opts), file, feedId: fid, feed: feedFor(fid), exec: opts.exec === 'testnet', bots: ARGS.bots && opts.exec !== 'testnet' ? S.bots(id % 100000, E.createMatch(opts).order) : null };
   lastFt = Math.max(lastFt, opts.ft0);
   log(`[경기] 새 경기 ${E.PRESETS[type] ? E.PRESETS[type].ko : type} · ${opts.players.length}명 · ${opts.venue}${M.exec ? ' · 테스트넷 체결' : ' · 모의 체결'}`);
+  flowAttach();
   hello();
 }
 
@@ -226,6 +227,7 @@ function resume(file) {
   lastFt = Math.max(lastFt, s.ft || 0);
   if (s.status === 'running') { if (E.apply(s, { type: 'pause', why: 'feed' }).ok) fs.appendFileSync(out, JSON.stringify({ type: 'pause', why: 'feed' }) + '\n'); }
   log(`[복구] 경기 ${head.id} 기록 ${n}건으로 이어 가요 · 상태 ${s.status}${s.status === 'paused' ? ' (운영 화면에서 재개를 눌러요)' : ''}`);
+  flowAttach();
 }
 
 // ---------- 테스트넷 체결 ----------
@@ -420,6 +422,7 @@ function loop() {
       apply(a);
     }
   }
+  flowTick();
   reconcile();
   flush();
   if (Object.keys(tradeBuf).length) { const b = tradeBuf; tradeBuf = {}; sendPicked('trades', b); }
@@ -446,7 +449,7 @@ function sendPicked(event, o) {
 }
 function flush() { if (!pending.length) return; const evs = pending; pending = []; for (const c of clients) sse(c, 'evs', evs); }
 function hello(res) {
-  const d = { id: M.id, opts: M.opts, log: M.s.log, venue: M.opts.venue || V.label, exec: M.exec ? { label: exec ? exec.label : 'Aster 테스트넷', scale: exec ? exec.scale : 1 } : null, server: E.VERSION };
+  const d = { id: M.id, opts: M.opts, log: M.s.log, venue: M.opts.venue || V.label, exec: M.exec ? { label: exec ? exec.label : 'Aster 테스트넷', scale: exec ? exec.scale : 1 } : null, server: E.VERSION, flow: flowPub() };
   if (res) sse(res, 'hello', d); else for (const c of clients) sse(c, 'hello', d);
 }
 const coinsNow = () => (M ? M.s.cfg.coins : COINS);
@@ -465,11 +468,11 @@ setInterval(() => { const f = F(); const d = { age: f.ages(), venue: M ? M.opts.
 // ---------- 누가 무엇을 할 수 있나 ----------
 const PLAYER_EV = new Set(['order', 'close', 'limit', 'cancel', 'tpsl', 'undo', 'ban']);
 const ADMIN_EV = new Set(['config', 'toggle', 'x2coin', 'x500coin', 'capital', 'grant', 'vote', 'start', 'pause', 'resume', 'next', 'end', 'abort', 'x2', 'item', 'order', 'close', 'limit', 'cancel', 'tpsl', 'undo', 'ban']);
-const KEYS = ['type', 'pid', 'coin', 'side', 'margin', 'lev', 'target', 'ranks', 'item', 'n', 'ev', 'on', 'minutes', 'baseLev', 'amount', 'kind', 'mult', 'sec', 'frac', 'tp', 'sl', 'px', 'reduce', 'oid'];
+const KEYS = ['type', 'pid', 'coin', 'side', 'margin', 'lev', 'target', 'ranks', 'item', 'n', 'ev', 'on', 'minutes', 'baseLev', 'amount', 'kind', 'mult', 'sec', 'frac', 'tp', 'sl', 'px', 'reduce', 'oid', 'at'];
 function clean(ev) {
   const o = {};
   for (const k of KEYS) if (ev[k] != null && ev[k] !== '') o[k] = ev[k];
-  for (const k of ['margin', 'lev', 'n', 'minutes', 'baseLev', 'amount', 'mult', 'sec', 'frac', 'tp', 'sl', 'px']) if (o[k] != null) { o[k] = Number(o[k]); if (!isFinite(o[k])) delete o[k]; }
+  for (const k of ['margin', 'lev', 'n', 'minutes', 'baseLev', 'amount', 'mult', 'sec', 'frac', 'tp', 'sl', 'px', 'at']) if (o[k] != null) { o[k] = Number(o[k]); if (!isFinite(o[k])) delete o[k]; }
   if (o.ranks) o.ranks = Array.isArray(o.ranks) ? o.ranks.slice(0, 3).map(String) : [];
   for (const k of ['type', 'pid', 'coin', 'side', 'target', 'item', 'ev', 'kind']) if (o[k] != null) o[k] = String(o[k]).slice(0, 24);
   if (o.on != null) o.on = !!o.on;
@@ -507,6 +510,7 @@ async function act(body, ip) {
   if (!w) return { ok: false, reason: 'code' };
   if (w.role === 'locked') return { ok: false, reason: 'locked' };
   const ev = clean(body.ev || {});
+  if (ev.type === 'ready' || ev.type === 'flow') { if (tooFast(w.pid || 'admin')) return { ok: false, reason: 'slow' }; return flowEv(w, ev); }
   if (w.role === 'player') { if (!PLAYER_EV.has(ev.type)) return { ok: false, reason: 'role' }; ev.pid = w.pid; if (M.bots && M.bots.b[w.pid]) M.bots.b[w.pid].human = true; }
   else if (!ADMIN_EV.has(ev.type)) return { ok: false, reason: 'role' };
   if (tooFast(w.pid || 'admin')) return { ok: false, reason: 'slow' };
@@ -540,6 +544,91 @@ async function act(body, ip) {
   if (r.ok && w.role === 'player') lastAct[w.pid] = Date.now();
   if (r.ok) { log(`[입력] ${w.role === 'admin' ? '운영' : ev.pid} ${ev.type}${ev.kind ? ' ' + ev.kind : ''}${ev.coin ? ' ' + ev.coin : ''}${ev.side ? ' ' + ev.side : ''}${ev.lev ? ' ' + ev.lev + 'x' : ''}${ev.px ? ' @' + ev.px : ''}`); flush(); }
   return { ok: r.ok, reason: r.reason, msg: r.msg, warn: r.warn, fill: r.fill };
+}
+
+// ---------- 경기 진행: 준비 확인 · 예약 시작 · 라운드 사이 자동 ----------
+// 점수와 상관없는 운영 정보라 엔진 기록에는 넣지 않는다. 서버 시계로 때가 되면 시작·다음 라운드 이벤트를 넣는다
+const FLOW_FILE = path.join(DATA, 'flow.json');
+const FLOW = { mid: null, st: null, startAt: null, ready: {}, err: null, failAt: 0, breakSec: 90, auto: false, cd: 10 };
+try { const f = JSON.parse(fs.readFileSync(FLOW_FILE, 'utf8')); if (f.breakSec >= 0 && f.breakSec <= 600) FLOW.breakSec = f.breakSec; FLOW.auto = !!f.auto; Object.assign(FLOW, { mid: f.mid || null, ready: f.ready || {}, startAt: f.startAt || null }); } catch (e) {}
+function flowSave() { try { fs.writeFileSync(FLOW_FILE, JSON.stringify({ mid: FLOW.mid, startAt: FLOW.startAt, ready: FLOW.ready, breakSec: FLOW.breakSec, auto: FLOW.auto })); } catch (e) {} }
+// 새 경기 또는 서버를 다시 켰을 때. 같은 경기면 준비 표시는 두고, 지난 예약은 5초 넘게 남은 것만 살린다
+function flowAttach() {
+  if (FLOW.mid !== M.id) { FLOW.mid = M.id; FLOW.ready = {}; FLOW.startAt = null; }
+  else if (!(FLOW.startAt > Date.now() + 5000)) FLOW.startAt = null;
+  FLOW.st = M.s.status; FLOW.err = null; FLOW.failAt = 0;
+  flowSave();
+}
+// 준비를 받는 좌석: 살아 있는 선수. 봇 리허설에서는 사람이 앉은 좌석만
+function flowSeats() { const s = M.s; return s.order.filter((id) => s.players[id].out == null && (!M.bots || (M.bots.b[id] && M.bots.b[id].human))); }
+const flowAllReady = () => { const ids = flowSeats(); return ids.length > 0 && ids.every((id) => FLOW.ready[id]); };
+function flowPub() {
+  const st = M ? M.s.status : null;
+  return { mid: FLOW.mid, now: Date.now(), startAt: FLOW.startAt, kind: st === 'setup' ? 'start' : st === 'break' ? 'next' : null, cd: FLOW.cd, breakSec: FLOW.breakSec, auto: FLOW.auto, ready: Object.keys(FLOW.ready), need: M ? flowSeats() : [], err: FLOW.err };
+}
+function flowSend() { if (!M) return; const d = flowPub(); for (const c of clients) sse(c, 'flow', d); }
+setInterval(() => { if (clients.size) flowSend(); }, 5000); // 화면 시계 맞추기
+const FLOW_WHY = { prices: '시세가 아직 다 안 들어왔어요', status: '지금 상태에서는 시작할 수 없어요' };
+function flowTick() {
+  if (!M) return;
+  const s = M.s; const st = s.status; const now = Date.now();
+  if (FLOW.mid !== M.id) flowAttach();
+  if (st !== FLOW.st) {
+    const prev = FLOW.st; FLOW.st = st; FLOW.err = null; FLOW.failAt = 0;
+    if (st === 'break') {
+      FLOW.ready = {};
+      FLOW.startAt = FLOW.breakSec > 0 ? now + FLOW.breakSec * 1000 : null;
+      if (FLOW.startAt) log(`[진행] 라운드 사이 · ${FLOW.breakSec}초 뒤 다음 라운드 자동 시작`);
+    } else if (st === 'running' && (prev === 'setup' || prev === 'break')) { FLOW.startAt = null; FLOW.ready = {}; }
+    else if (st !== 'setup') FLOW.startAt = null;
+    flowSave(); flowSend();
+  }
+  if (st !== 'setup' && st !== 'break') return;
+  if (FLOW.auto && !FLOW.startAt && flowAllReady()) {
+    FLOW.startAt = now + FLOW.cd * 1000; flowSave(); flowSend();
+    log(`[진행] 모두 준비 · ${FLOW.cd}초 뒤 ${st === 'setup' ? '시작' : '다음 라운드'}`);
+  }
+  if (FLOW.startAt && now >= FLOW.startAt) {
+    const r = apply({ type: st === 'setup' ? 'start' : 'next' });
+    if (r.ok) { log(`[진행] 예약대로 ${st === 'setup' ? '경기 시작' : '다음 라운드 시작'}`); flush(); return; }
+    // 시세가 늦으면 30초 동안 다시 해 보고, 그래도 안 되면 예약을 거둔다
+    if (!FLOW.failAt) { FLOW.failAt = now; FLOW.err = r.reason; log(`[진행] 예약 시작을 못 했어요(${FLOW_WHY[r.reason] || r.reason}) · 30초 동안 다시 해요`); flowSend(); }
+    else if (now - FLOW.failAt > 30000) { FLOW.startAt = null; FLOW.failAt = 0; flowSave(); flowSend(); log('[진행] 예약을 거뒀어요 · 운영 화면에서 다시 시작해 주세요'); }
+  }
+}
+// 선수 '준비'와 운영자 '진행' 입력
+function flowEv(w, ev) {
+  const s = M.s; const st = s.status; const now = Date.now();
+  if (ev.type === 'ready') {
+    if (w.role !== 'player') return { ok: false, reason: 'role' };
+    const p = s.players[w.pid];
+    if (st !== 'setup' && st !== 'break') return { ok: false, reason: 'status' };
+    if (!p || p.out != null) return { ok: false, reason: 'player' };
+    if (M.bots && M.bots.b[w.pid]) M.bots.b[w.pid].human = true;
+    if (ev.on === false) delete FLOW.ready[w.pid]; else FLOW.ready[w.pid] = now;
+    lastAct[w.pid] = now;
+    log(`[진행] ${w.pid} ${ev.on === false ? '준비 취소' : '준비 완료'} · ${Object.keys(FLOW.ready).length}/${flowSeats().length}`);
+    flowSave(); flowSend();
+    return { ok: true };
+  }
+  if (w.role !== 'admin') return { ok: false, reason: 'role' };
+  const k = ev.kind; const wait = st === 'setup' || st === 'break';
+  if (k === 'brk') { const v = Math.round(ev.sec); if (!(v >= 0 && v <= 600)) return { ok: false, reason: 'sec' }; FLOW.breakSec = v; }
+  else if (k === 'auto') FLOW.auto = !!ev.on;
+  else if (k === 'reset') FLOW.ready = {};
+  else if (k === 'cancel') { FLOW.startAt = null; FLOW.err = null; FLOW.failAt = 0; }
+  else if (k === 'in' || k === 'at' || k === 'add') {
+    if (!wait) return { ok: false, reason: 'status' };
+    let at;
+    if (k === 'in') at = now + Math.max(FLOW.cd, Math.round(ev.sec || 0)) * 1000;
+    else if (k === 'at') at = Math.round(ev.at);
+    else { if (!FLOW.startAt) return { ok: false, reason: 'nosched' }; at = Math.max(now + FLOW.cd * 1000, FLOW.startAt + Math.round(ev.sec || 0) * 1000); }
+    if (!(at >= now + FLOW.cd * 1000 - 500) || at > now + 24 * 3600 * 1000) return { ok: false, reason: 'when' };
+    FLOW.startAt = at; FLOW.err = null; FLOW.failAt = 0;
+  } else return { ok: false, reason: 'ev' };
+  log(`[진행] 운영 ${k}${FLOW.startAt ? ' · ' + new Date(FLOW.startAt).toLocaleTimeString('ko-KR', { hour12: false }) + ' 시작 예약' : ''}`);
+  flowSave(); flowSend();
+  return { ok: true };
 }
 
 // ---------- 페이지 ----------
