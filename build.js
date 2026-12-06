@@ -16,6 +16,11 @@ const term = fs.readFileSync(path.join(d, 'src', 'terminal.html'), 'utf8').repla
 if (term.includes('/*@')) throw new Error('placeholder left in terminal');
 fs.writeFileSync(path.join(d, 'public', 'terminal.html'), term);
 console.log('public/terminal.html', term.length, 'chars');
+// 시청 페이지(src/watch.html) → public/watch.html
+const watch = fs.readFileSync(path.join(d, 'src', 'watch.html'), 'utf8').replace('/*@ENGINE@*/', () => fs.readFileSync(path.join(d, 'engine.js'), 'utf8'));
+if (watch.includes('/*@')) throw new Error('placeholder left in watch');
+fs.writeFileSync(path.join(d, 'public', 'watch.html'), watch);
+console.log('public/watch.html', watch.length, 'chars');
 // 현장 점검 화면(src/check.html) → public/check.html
 fs.copyFileSync(path.join(d, 'src', 'check.html'), path.join(d, 'public', 'check.html'));
 console.log('public/check.html');

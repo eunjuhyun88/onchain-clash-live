@@ -31,6 +31,7 @@ const { makeStore, makeKlines } = require('./candles.js');
 const { makeExec } = require('./exec.js');
 const { makeHlExec } = require('./exec-hl.js');
 const { makeRisexExec } = require('./exec-risex.js');
+const { createViewer, fail: vfail, DID_RE } = require('./viewer.js');
 
 // ---------- 설정 ----------
 const ARGS = {};
@@ -540,7 +541,7 @@ function flush() {
 const HELLO_INLINE = +ARGS['hello-inline'] > 0 ? +ARGS['hello-inline'] : 1500; // 시험용으로 --hello-inline 숫자
 function helloData() {
   const n = M.s.log.length;
-  const d = { id: M.id, seq: n, opts: M.opts, venue: M.opts.venue || V.label, exec: M.exec ? { label: exec ? exec.label : 'Aster 테스트넷', scale: exec ? exec.scale : 1 } : null, server: E.VERSION, flow: flowPub(), theme: themeOf(M.feedId), skin: SKIN.id, skinAt: SKIN.at, cam: camPub() };
+  const d = { id: M.id, seq: n, opts: M.opts, venue: M.opts.venue || V.label, exec: M.exec ? { label: exec ? exec.label : 'Aster 테스트넷', scale: exec ? exec.scale : 1 } : null, server: E.VERSION, flow: flowPub(), theme: themeOf(M.feedId), skin: SKIN.id, skinAt: SKIN.at, cam: camPub(), viewer: VIEW.pub() };
   if (n <= HELLO_INLINE) d.log = M.s.log;
   return d;
 }
@@ -920,12 +921,34 @@ function brandEv(b) {
   return { ok: true, skins: list };
 }
 
+// ---------- 시청자(/watch): 응원·예측 투표·유튜브 주소·순위 지연·src 집계 ----------
+// 경기 엔진 기록과 주문·키·운영 상태에는 닿지 않는다. 설정·응원·투표는 data/viewer.json 에 저장한다(viewer.js)
+const VIEW = createViewer({ file: path.join(DATA, 'viewer.json') });
+let viewerLast = '';
+function viewerSend() {
+  if (M) VIEW.matchSeen(M.id);
+  const x = JSON.stringify(VIEW.pub());
+  if (x === viewerLast) return;
+  viewerLast = x;
+  for (const c of clients) sseRaw(c, 'viewer', x);
+}
+setInterval(viewerSend, 3000).unref();
+// 기기 번호: 쿠키(httpOnly)가 있으면 그것, 없으면 화면이 localStorage에서 보낸 값, 둘 다 없으면 새로 만든다
+function viewerId(req, bodyDid) {
+  const ck = /(?:^|;\s*)oc_did=([A-Za-z0-9_-]{16,64})(?:;|$)/.exec(String(req.headers.cookie || ''));
+  if (ck) return ck[1];
+  if (DID_RE.test(String(bodyDid || ''))) return String(bodyDid);
+  return crypto.randomBytes(18).toString('base64url');
+}
+
 // ---------- 페이지 ----------
 const APP = fs.readFileSync(path.join(__dirname, 'public', 'app.html'), 'utf8');
 const TERM_FILE = path.join(__dirname, 'public', 'terminal.html');
 const TERM = fs.existsSync(TERM_FILE) ? fs.readFileSync(TERM_FILE, 'utf8') : null;
 const CHECK_FILE = path.join(__dirname, 'public', 'check.html');
 const CHECK = fs.existsSync(CHECK_FILE) ? fs.readFileSync(CHECK_FILE, 'utf8') : null;
+const WATCH_FILE = path.join(__dirname, 'public', 'watch.html');
+const WATCH = fs.existsSync(WATCH_FILE) ? fs.readFileSync(WATCH_FILE, 'utf8') : null;
 const FONT_DIR = path.join(__dirname, 'public', 'fonts');
 const FONT_TYPES = { woff2: 'font/woff2', css: 'text/css; charset=utf-8', txt: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8' };
 
@@ -1017,6 +1040,7 @@ function index(req) {
     + `<header><div>${NOG}<h1>Onchain Clash</h1><p>Nouns Onchain World Seoul</p></div></header><main>`
     + `<p>시세: ${M ? M.opts.venue : V.label}${ARGS.replay ? ' (녹화 재생)' : ''}${mode ? ' · ' + mode : ''}${ARGS.bots ? ' · 빈 좌석은 봇' : ''}. ${where}</p>`
     + sec('운영·심판', row('/admin', '운영 화면', '<small>관리자 로그인 필요</small>') + row('/referee', '심판석'))
+    + sec('시청자', row('/watch', '시청 페이지', '<small>유튜브 + 실시간 순위 + 응원·예측 투표. 주소 끝에 ?src=이름 을 붙이면 유입을 세요</small>'))
     + sec('방송 (OBS 브라우저 소스 1920×1080)', row('/broadcast/ko?obs=1', '방송 KO', '<small>어두운 판은 주소 끝에 &amp;theme=dark</small>') + row('/broadcast/en?obs=1', '방송 EN', '<small>상승 초록·하락 빨강</small>'))
     + sec('선수 거래 화면', Array.from({ length: 8 }, (_, i) => row('/player/' + (i + 1), (i + 1) + '번 좌석', '<small>좌석 코드 필요</small>')).join(''))
     // 리그 사이트(참가·리더보드·규칙). 결승 생중계 페이지가 이 서버의 방송 KO/EN 화면을 넣어 보여 줘요
@@ -1082,6 +1106,34 @@ const server = http.createServer(async (req, res) => {
     if (TERM && u.searchParams.get('classic') !== '1') return html(inject(TERM, { role: 'player', seat: 'p' + m[1], chart: CFG.chart || null }));
     return html(page({ role: 'player', seat: 'p' + m[1], views: ['player', 'rules'] }));
   }
+  const wm = /^\/watch(?:\/([A-Za-z0-9_-]{1,40}))?$/.exec(p);
+  if (wm && WATCH && req.method === 'GET') {
+    VIEW.hit(u.searchParams.get('src'));
+    return html(inject(WATCH, { role: 'watch', matchId: wm[1] || null }));
+  }
+  if (p.startsWith('/api/viewer/') && p !== '/api/viewer/admin') {
+    // 시청자 요청: 코드도 없고 경기·주문·키·운영 상태에는 닿지 않는다. 주소·기기별 토큰 버킷으로 속도를 막고 본문은 1KB까지
+    const ip = clientIp(req) || req.socket.remoteAddress || 'x';
+    const vj = (o, code, id) => { res.writeHead(code || 200, Object.assign({ 'content-type': 'application/json', 'cache-control': 'no-store' }, id ? { 'set-cookie': `oc_did=${id}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax${String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' ? '; Secure' : ''}` } : {})); res.end(JSON.stringify(o)); };
+    if (p === '/api/viewer/state' && req.method === 'GET') {
+      if (!VIEW.limit.read(ip)) return vj(vfail('slow'), 429);
+      const did = viewerId(req, u.searchParams.get('did'));
+      if (M) VIEW.matchSeen(M.id);
+      return vj(Object.assign(VIEW.state(did), { id: did, mid: M ? M.id : null }), 200, did);
+    }
+    if (req.method === 'POST' && (p === '/api/viewer/cheer' || p === '/api/viewer/answer')) {
+      if (!VIEW.limit.ip(ip)) return vj(vfail('slow'), 429);
+      if (+req.headers['content-length'] > 1000) return vj(vfail('json'), 413);
+      let b; try { b = await readBody(req, 1000); } catch (e) { return vj(vfail('json'), 400); }
+      const did = viewerId(req, b.did);
+      if (!VIEW.limit.dev(did)) return vj(vfail('slow'), 429, did);
+      if (M) VIEW.matchSeen(M.id);
+      const r = p === '/api/viewer/cheer' ? VIEW.cheer(did, String(b.pid || ''), M ? Object.keys(M.s.players) : null) : VIEW.answer(did, String(b.poll || ''), b.opt);
+      if (r.ok && p === '/api/viewer/cheer') viewerSend();
+      return vj(Object.assign(r, { id: did }), 200, did);
+    }
+    res.writeHead(404); return res.end('not found');
+  }
   if (p === '/api/stream') {
     // 앞단 프록시가 모아 보내지 않게(no-transform, x-accel-buffering), 처음 2KB를 채워 바로 열리게
     req.socket.setNoDelay(true); req.socket.setKeepAlive(true, 30000); req.socket.setTimeout(0);
@@ -1102,7 +1154,7 @@ const server = http.createServer(async (req, res) => {
       if (lm && lm[1] === String(M.id) && +lm[2] <= n && n - +lm[2] <= 4000) {
         // 다시 붙은 화면: 마지막으로 받은 번호 뒤부터만
         NET.resumes++;
-        sse(res, 'resume', { id: M.id, from: +lm[2], w: Date.now(), evs: M.s.log.slice(+lm[2]), flow: flowPub(), skin: SKIN.id, skinAt: SKIN.at, cam: camPub() }, M.id + '.' + n);
+        sse(res, 'resume', { id: M.id, from: +lm[2], w: Date.now(), evs: M.s.log.slice(+lm[2]), flow: flowPub(), skin: SKIN.id, skinAt: SKIN.at, cam: camPub(), viewer: VIEW.pub() }, M.id + '.' + n);
       } else hello(res);
       if (!res.lite) { const b0 = JSON.stringify(pick(bookSnap(), res.watch)); res.lastBook = b0; sseRaw(res, 'book', b0); sse(res, 'mkt', mktSnap()); sse(res, 'trades', pick(recentTrades(), res.watch)); }
       sse(res, 'presence', presence());
@@ -1224,6 +1276,27 @@ const server = http.createServer(async (req, res) => {
     if (!w || w.role !== 'admin') return json({ ok: false, reason: 'code' });
     auditJson(w, Object.assign({}, b, { file: b.file ? '[file ' + String(b.file).length + 'B]' : undefined }));
     try { return json(brandEv(b)); } catch (e) { log('[오류] 로고 저장 · ' + e.message); return json({ ok: false, reason: 'error' }); }
+  }
+  if (req.method === 'POST' && p === '/api/viewer/admin') {
+    // 시청 페이지 설정·예측 투표 운영. 관리자만. 읽기(state)만 빼고 모두 감사 기록에 남는다
+    const ip = clientIp(req);
+    let b; try { b = await readBody(req, 6000); } catch (e) { return json({ ok: false, reason: 'json' }, 400); }
+    const w = who(b.code, null, ip);
+    if (w && w.role === 'locked') return json({ ok: false, reason: 'locked' });
+    if (!w || w.role !== 'admin') return json({ ok: false, reason: 'code' });
+    const op = String(b.op || 'state');
+    if (op === 'state') return json(VIEW.admin());
+    auditJson(w, b);
+    const pid = String(b.poll || '');
+    let r;
+    if (op === 'config') r = VIEW.setConfig(b);
+    else if (op === 'poll') r = VIEW.createPoll(b);
+    else if (op === 'close') r = VIEW.closePoll(pid);
+    else if (op === 'resolve') r = VIEW.resolvePoll(pid, b.opt);
+    else if (op === 'remove') r = VIEW.removePoll(pid);
+    else return json({ ok: false, reason: 'op' });
+    if (r.ok) { log(`[시청] ${w.admin} · ${op}${pid ? ' ' + pid : ''}`); viewerSend(); }
+    return json(Object.assign({}, r, { state: VIEW.admin() }));
   }
   const POSTS = ['/api/act', '/api/new', '/api/names', '/api/presets', '/api/seats', '/api/venue', '/api/venue/keys', '/api/venue/prepare', '/api/venue/flatten', '/api/venue/smoke', '/api/venue/fund'];
   if (req.method === 'POST' && POSTS.includes(p)) {
@@ -1376,6 +1449,7 @@ function shutdown() {
   try { server.close(); } catch (e) {}
   for (const f of Object.values(feeds)) { try { f.stop(); } catch (e) {} }
   saveCandles();
+  VIEW.flush();
   setTimeout(() => process.exit(0), 200);
 }
 process.on('SIGINT', shutdown);

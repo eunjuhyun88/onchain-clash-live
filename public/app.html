@@ -406,6 +406,7 @@ td.num,th.num{text-align:right}
 <section class="view wrap" id="v-admin" hidden>
   <div class="ag" id="ag3"></div>
   <div class="ag" id="ag4" hidden></div>
+  <div class="ag" id="ag5"></div>
   <div class="ag" id="ag"></div>
 </section>
 <style>
@@ -3201,6 +3202,54 @@ function initSet() {
 function loadSettings() {
   fetch('/api/settings').then((r) => r.json()).then((d) => { if (!d.ok) return; G.coinsAll = d.coins; G.set = d.current; G.presets = d.presets; G.execInfo = d.exec || null; G.keys.a3 = null; if (G.execInfo) { $('#ag4').hidden = false; buildVenue(); loadVenue(); } }).catch(() => {});
 }
+// ---- 시청 페이지(/watch) 운영: 유튜브 ID, 순위 지연, 예측 투표, 유입(src) 집계. 모든 변경은 서버가 감사 기록에 남겨요
+function buildWatch() {
+  const el = $('#ag5'); if (!el || el.dataset.built) return;
+  el.dataset.built = '1';
+  el.innerHTML = `<div class="card wide"><h3>시청 페이지 <small>/watch · 유튜브·순위 지연·응원·예측 투표</small></h3>
+<p class="hint">시청자가 보는 /watch 주소 끝에 ?src=이름 을 붙이면 어디서 왔는지 세요. 순위 지연은 시청자가 끌 수 있고, 서버는 순위를 그대로 보내요(화면에서 늦춰요).</p>
+<div class="vn-reg"><input id="wt-ko" placeholder="유튜브 ID 또는 주소 (한국어 방송)" autocomplete="off" spellcheck="false" aria-label="유튜브 한국어"><input id="wt-en" placeholder="YouTube ID or link (English stream)" autocomplete="off" spellcheck="false" aria-label="YouTube English"><input id="wt-dl" type="number" min="0" max="300" step="1" placeholder="순위 지연(초)" aria-label="순위 지연 초"><button type="button" class="pri" id="wt-save">저장</button><button type="button" id="wt-ref">새로 읽기</button></div>
+<h4>예측 투표 만들기</h4>
+<div class="vn-reg"><input id="wt-qk" placeholder="질문 (한국어)" aria-label="질문 한국어"><input id="wt-qe" placeholder="Question (English)" aria-label="Question English"></div>
+<div id="wt-os">${Array.from({ length: 6 }, (_, i) => `<div class="vn-reg"><input data-wk="${i}" placeholder="보기 ${i + 1} (한국어)${i < 2 ? '' : ' · 비워도 돼요'}" aria-label="보기 ${i + 1} 한국어"><input data-we="${i}" placeholder="Option ${i + 1} (English)" aria-label="Option ${i + 1} English"></div>`).join('')}</div>
+<div class="vn-reg"><input id="wt-min" type="number" min="1" max="10080" step="1" value="10" aria-label="마감까지 분"><span class="hint">분 뒤에 마감</span><button type="button" class="pri" id="wt-mk">투표 열기</button></div>
+<div class="scroll" id="wt-tab"><p class="hint">불러오는 중…</p></div>
+<p class="hint" id="wt-info" role="status"></p></div>`;
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    if (b.id === 'wt-ref') return loadWatch();
+    if (b.id === 'wt-save') return watchPost({ op: 'config', ytKo: $('#wt-ko').value, ytEn: $('#wt-en').value, delaySec: $('#wt-dl').value === '' ? 0 : $('#wt-dl').value }, '저장했어요');
+    if (b.id === 'wt-mk') {
+      const options = Array.from({ length: 6 }, (_, i) => ({ ko: el.querySelector(`[data-wk="${i}"]`).value.trim(), en: el.querySelector(`[data-we="${i}"]`).value.trim() })).filter((o) => o.ko || o.en);
+      return watchPost({ op: 'poll', qKo: $('#wt-qk').value, qEn: $('#wt-qe').value, options, closeMin: +$('#wt-min').value }, '투표를 열었어요');
+    }
+    if (b.dataset.wc) return watchPost({ op: 'close', poll: b.dataset.wc }, '닫았어요');
+    if (b.dataset.wr) { const [id, o] = b.dataset.wr.split(':'); return watchPost({ op: 'resolve', poll: id, opt: +o }, '정답을 정했어요'); }
+    if (b.dataset.wx) { if (window.confirm('이 투표를 지울까요?')) watchPost({ op: 'remove', poll: b.dataset.wx }, '지웠어요'); }
+  });
+}
+function renderWatch(d) {
+  if (!d) return;
+  const cf = d.cfg; if (document.activeElement && !['wt-ko', 'wt-en', 'wt-dl'].includes(document.activeElement.id)) { $('#wt-ko').value = cf.ytKo; $('#wt-en').value = cf.ytEn; $('#wt-dl').value = cf.delaySec; }
+  const src = Object.entries(d.src).sort((a, b) => b[1] - a[1]);
+  const pl = d.polls.slice().reverse().map((p) => `<div class="it3"><div><b>${esc(p.q.ko)}</b><br><small>${esc(p.q.en)} · ${p.closed ? '마감' : new Date(p.closeAt).toLocaleTimeString('ko-KR') + ' 마감'} · ${p.total}명</small></div>
+<div>${p.options.map((o, i) => `<div>${p.correct === i ? '✔ ' : ''}${esc(o.ko)} · ${p.counts[i]}${p.correct == null ? ` <button type="button" data-wr="${p.id}:${i}">정답</button>` : ''}</div>`).join('')}</div>
+<div class="btns">${p.closed ? '' : `<button type="button" data-wc="${p.id}">지금 닫기</button>`}<button type="button" data-wx="${p.id}">지우기</button></div></div>`).join('');
+  $('#wt-tab').innerHTML = `<p class="hint">응원 ${Object.entries(d.cheers).map(([k, v]) => k.slice(1) + '번 ' + v).join(' · ') || '아직 없어요'}</p>
+<p class="hint">유입(src): ${src.length ? src.map(([k, v]) => esc(k) + ' ' + v).join(' · ') : '아직 없어요'}</p>${pl || '<p class="hint">투표가 없어요</p>'}`;
+}
+function loadWatch() {
+  if (!code()) return;
+  jpost('/api/viewer/admin', { code: code(), op: 'state' }).then((d) => { if (d.ok) renderWatch(d); else if (d.reason === 'code') askCode(); }).catch(() => {});
+}
+function watchPost(body, okMsg) {
+  jpost('/api/viewer/admin', Object.assign({ code: code() }, body)).then((d) => {
+    if (d.reason === 'code') return askCode();
+    if (d.state) renderWatch(d.state);
+    if (d.ok) toast(okMsg); else toast(d.msg ? d.msg.ko : '되지 않았어요 · ' + (d.reason || ''));
+    $('#wt-info').textContent = d.ok ? '' : (d.msg ? d.msg.ko + ' / ' + d.msg.en : '');
+  }).catch(() => toast('서버에 닿지 않았어요'));
+}
 function loadSeats(rotate) {
   if (!LIVE) return;
   jpost('/api/seats', { code: code(), rotate: rotate || undefined }).then((d) => {
@@ -3610,7 +3659,7 @@ function adminLogin(box) {
     e.preventDefault();
     jpost('/api/login', { id: $('#lid').value.trim(), password: $('#lpw').value }).then((d) => {
       if (!d.ok) { $('#lpw').value = ''; return toast(d.reason === 'locked' ? '틀린 시도가 많아 5분 동안 막혔어요' : '아이디나 비밀번호가 맞지 않아요'); }
-      codeStore().setItem('clash-code-admin', d.token); box.remove(); toast(d.id + ' 계정으로 들어왔어요 · 이 기기는 30일 동안 다시 묻지 않아요'); loadSeats(); loadVenue();
+      codeStore().setItem('clash-code-admin', d.token); box.remove(); toast(d.id + ' 계정으로 들어왔어요 · 이 기기는 30일 동안 다시 묻지 않아요'); loadSeats(); loadVenue(); loadWatch();
     }).catch(() => toast('서버에 닿지 않았어요'));
   });
   $('#lid').focus();
@@ -3645,7 +3694,7 @@ function startLive() {
   es.addEventListener('book', (m) => { G.books = JSON.parse(m.data); G.lastMsg = Date.now(); });
   es.addEventListener('presence', (m) => { G.pres = JSON.parse(m.data); });
   setInterval(connTick, 500);
-  if (LIVE.role === 'admin') { loadSettings(); if (code()) loadSeats(); }
+  if (LIVE.role === 'admin') { loadSettings(); buildWatch(); loadWatch(); if (code()) loadSeats(); }
   // 연결이 살아 있는지는 1초마다 오는 시세 상태로 잰다(가벼운 줄은 호가를 안 받고, 호가는 안 바뀌면 안 온다)
   es.addEventListener('feed', (m) => { G.feed = JSON.parse(m.data); G.lastMsg = Date.now(); });
   es.onopen = () => { G.conn = true; };
