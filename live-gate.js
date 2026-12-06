@@ -47,7 +47,7 @@ function makeSummary(o) {
   const SPARK_N = 60; const SPARK_MS = 10000;
   let mid = null; let spark = {}; let sparkAt = 0;
   let ring = []; // 1초마다 찍은 순위 { at, board }
-  let cache = null;
+  let cache = [null, null]; // [지연 적용, 지연 없음(시청자가 스포일러 방지를 끈 경우)]
   const r4 = (x) => Math.round(x * 1e4) / 1e4;
   function board(m) {
     const s = m.s; const t = now();
@@ -71,7 +71,7 @@ function makeSummary(o) {
     ring.push({ at: t, seq: m.s.log.length, board: board(m) });
     const keep = (o.maxDelaySec + 5) * 1000;
     while (ring.length > 2 && t - ring[1].at > keep) ring.shift();
-    cache = null;
+    cache = [null, null];
   }
   function pickBoard(delaySec) {
     if (!ring.length) return null;
@@ -80,12 +80,12 @@ function makeSummary(o) {
     for (const b of ring) { if (b.at <= cut) p = b; else break; }
     return p;
   }
-  // 같은 1초 안의 요청은 만들어 둔 글을 그대로(ETag 포함)
-  function get() {
-    const t = now();
-    if (cache && t - cache.at < 1000) return cache;
+  // 같은 1초 안의 요청은 만들어 둔 글을 그대로(ETag 포함). raw: 지연 없이(스포일러 방지를 끈 시청자)
+  function get(raw) {
+    const t = now(); const k = raw ? 1 : 0;
+    if (cache[k] && t - cache[k].at < 1000) return cache[k];
     const m = o.match(); const v = o.viewer();
-    const delay = v.cfg.delaySec || 0;
+    const delay = raw ? 0 : v.cfg.delaySec || 0;
     const b = m && String(m.id) === String(mid) ? pickBoard(delay) : null;
     const body = {
       ok: true, v: 1, now: t, mid: m ? m.id : null, seq: b ? b.seq : 0, late: delay,
@@ -93,8 +93,8 @@ function makeSummary(o) {
       cheers: v.cheers, cfg: v.cfg, live: v.live || {}, polls: v.polls,
     };
     const str = JSON.stringify(body);
-    cache = { at: t, str, etag: '"' + crypto.createHash('sha1').update(str).digest('base64url').slice(0, 16) + '"' };
-    return cache;
+    cache[k] = { at: t, str, etag: '"' + crypto.createHash('sha1').update(str).digest('base64url').slice(0, 16) + '"' };
+    return cache[k];
   }
   return { tick, get };
 }

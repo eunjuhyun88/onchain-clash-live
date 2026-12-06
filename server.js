@@ -31,7 +31,7 @@ const { makeStore, makeKlines } = require('./candles.js');
 const { makeExec } = require('./exec.js');
 const { makeHlExec } = require('./exec-hl.js');
 const { makeRisexExec } = require('./exec-risex.js');
-const { createViewer, fail: vfail, DID_RE, ytLive, MAX_DELAY } = require('./viewer.js');
+const { createViewer, fail: vfail, DID_RE, ytLive, MAX_DELAY, makeLimiter } = require('./viewer.js');
 const { safeEq, makeTickets, makePool, makeSummary } = require('./live-gate.js');
 
 // ---------- 설정 ----------
@@ -976,6 +976,7 @@ const TICKET_KEY = (() => {
 const TICKETS = makeTickets(TICKET_KEY);
 // 입장권 없는 연결(심판 화면·예전 화면): 전체 STREAM_PUBLIC(기본 150), 주소당 4. 0이면 완전히 잠금. 좌석 표시는 입장권으로만
 const PUB_POOL = makePool(Math.max(0, Number.isFinite(+process.env.STREAM_PUBLIC) && process.env.STREAM_PUBLIC !== '' ? +process.env.STREAM_PUBLIC : 150), 4);
+const SUM_LIM = makeLimiter(600, 300, Date.now);
 const PER_TICKET = 4; const ticketConns = new Map();
 // 리그 사이트(시청자 앞단)와 나눈 비밀값. 정해 두면 요약·응원·투표는 이 값을 가진 요청만 받는다
 const LIVE_SECRET = process.env.LIVE_ORIGIN_SECRET || '';
@@ -1212,8 +1213,9 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/summary' && req.method === 'GET') {
     // 시청자 요약(순위·수익률·작은 차트·응원·투표, 지연 적용). 1초에 한 번만 만들고 같은 내용이면 304
     if (LIVE_SECRET && !fromLeague(req)) return json({ ok: false, reason: 'origin' }, 403);
-    if (!LIVE_SECRET && !VIEW.limit.read(clientIp(req) || req.socket.remoteAddress || 'x')) return json({ ok: false, reason: 'slow' }, 429);
-    const c = SUMMARY.get();
+    // 직접 받는 경우(리그 프록시 없이): 1초에 한 번 만든 글이라 싸지만, 한 주소가 퍼붓는 것은 막는다(현장 와이파이처럼 한 주소에 여럿이 있어도 되게 넉넉히)
+    if (!LIVE_SECRET && !SUM_LIM.take(clientIp(req) || req.socket.remoteAddress || 'x')) return json({ ok: false, reason: 'slow' }, 429);
+    const c = SUMMARY.get(u.searchParams.get('live') === '1');
     if (req.headers['if-none-match'] === c.etag) { res.writeHead(304, { etag: c.etag, 'cache-control': 'no-cache' }); return res.end(); }
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache', etag: c.etag });
     return res.end(c.str);

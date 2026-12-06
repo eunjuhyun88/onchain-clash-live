@@ -67,6 +67,8 @@ test('요약: 지연·작은 차트·기기 정보 없음', () => {
   delay = 10; t += 1;
   b = JSON.parse(S.get().str);
   assert.equal(b.late, 10); assert.ok(b.rows[0].roi < roi, 'delayed'); assert.ok(Math.abs(b.rows[0].roi - 0.05) < 1e-9, String(b.rows[0].roi));
+  // 스포일러 방지를 끈 시청자: 지연 없이 최신
+  const raw = JSON.parse(S.get(true).str); assert.equal(raw.late, 0); assert.ok(Math.abs(raw.rows[0].roi - roi) < 1e-9);
   // 경기가 바뀌면 지연 고리·차트를 비운다
   m.id = 'm2'; S.tick(); t += 1001;
   b = JSON.parse(S.get().str); assert.equal(b.status, 'wait'); assert.deepEqual(b.rows, []);

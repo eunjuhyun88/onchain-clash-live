@@ -96,11 +96,8 @@ header .seg button[aria-pressed=true]{background:#141414;color:var(--yel)}
 </div>
 <p class="conn" id="conn"></p>
 <script>
-/*@ENGINE@*/
-</script>
-<script>
 (() => {
-const E = window.ClashEngine, LIVE = window.CLASH_LIVE || {};
+const LIVE = window.CLASH_LIVE || {};
 const $ = (q) => document.querySelector(q);
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
@@ -119,58 +116,14 @@ let did = store.get('oc_did');
 if (!/^[A-Za-z0-9_-]{16,64}$/.test(did || '')) { const a = new Uint8Array(18); crypto.getRandomValues(a); did = btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); store.set('oc_did', did); }
 
 if ((window.CLASH_LIVE || {}).league) document.getElementById('home').href = window.CLASH_LIVE.league + '/';
-const G = { s: null, mid: null, cfg: { ytKo: '', ytEn: '', delaySec: 0, streams: [] }, live: {}, pick: 'main', cheers: {}, mine: null, polls: [], skew: 0, buf: [], errs: {}, conn: false, loading: false, q: [] };
+const G = { sum: null, cfg: { ytKo: '', ytEn: '', delaySec: 0, streams: [] }, live: {}, pick: 'main', cheers: {}, mine: null, polls: [], pollMine: {}, skew: 0, errs: {}, conn: false, sawOpen: false };
 const setHtml = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } };
 const spoilOn = () => store.get('oc_spoil') !== '0';
 
-// ---- 경기 상태: 방송·심판 화면과 같은 줄(/api/stream?lite=1)을 받아 이 화면의 엔진으로 똑같이 다시 만들어요
-async function fetchLog(id, from, to) {
-  const parts = []; for (let a = from; a < to; a += 2000) parts.push([a, Math.min(to, a + 2000)]);
-  const rs = await Promise.all(parts.map(([a, b]) => fetch(`/api/log?id=${encodeURIComponent(id)}&from=${a}&to=${b}`, { cache: 'no-store' }).then((x) => x.json())));
-  const out = []; for (const j of rs) { if (!j.ok) throw new Error(j.reason || 'log'); out.push(...j.evs); }
-  return out;
-}
-const applyEv = (ev) => { const r = E.apply(G.s, ev); if (!r.ok) console.warn('apply', ev.type, r.reason); };
-function evsIn(d) {
-  if (Array.isArray(d)) { if (G.s) d.forEach(applyEv); return; }
-  if (G.loading) { G.q.push(d); return; }
-  if (!G.s || String(d.id) !== String(G.mid)) return;
-  const have = G.s.log.length;
-  if (d.from > have) { G.q.push(d); G.loading = true; fetchLog(G.mid, have, d.from).then((evs) => evs.forEach(applyEv), () => setTimeout(() => location.reload(), 1500)).finally(() => { G.loading = false; const q = G.q; G.q = []; q.forEach(evsIn); }); return; }
-  for (let i = Math.max(0, have - d.from); i < d.evs.length; i++) applyEv(d.evs[i]);
-}
-async function helloIn(d) {
-  G.loading = true; G.q = [];
-  let lg = d.log;
-  if (!lg) { try { lg = await fetchLog(d.id, 0, d.seq); } catch (e) { G.loading = false; setTimeout(() => location.reload(), 1500); return; } }
-  G.mid = d.id; G.s = E.createMatch(d.opts); G.buf = [];
-  lg.forEach(applyEv);
-  if (d.viewer) viewerIn(d.viewer);
-  G.loading = false; const q = G.q; G.q = []; q.forEach(evsIn);
-  render();
-}
-function viewerIn(v) { if (v.cheers) G.cheers = v.cheers; if (v.cfg) G.cfg = v.cfg; if (v.live) G.live = v.live; }
-
-// ---- 순위 지연(스포일러 방지): 1초마다 순위를 쌓아 두고 N초 지난 것을 보여줘요. 서버는 늘 실시간을 보내요
-const myMatch = () => !LIVE.matchId || String(LIVE.matchId) === String(G.mid);
-function snap() {
-  if (!G.s || !myMatch()) return;
-  const now = Date.now();
-  G.buf.push({ at: now, rows: E.standings(G.s).map((r) => ({ id: r.id, name: r.name, en: r.en, roi: r.roi, rank: r.rank, out: r.out })), rd: roundLabel() });
-  const keep = (G.cfg.delaySec + 10) * 1000;
-  while (G.buf.length > 2 && now - G.buf[1].at > keep) G.buf.shift();
-}
-function shown() {
-  const d = G.cfg.delaySec;
-  if (!(d > 0) || !spoilOn()) return { snap: G.buf[G.buf.length - 1] || null, late: 0 };
-  const cut = Date.now() - d * 1000;
-  let pick = null; for (const b of G.buf) { if (b.at <= cut) pick = b; else break; }
-  return { snap: pick, late: d };
-}
-function roundLabel() {
-  const R = G.s && G.s.cfg && G.s.cfg.rounds && G.s.cfg.rounds[G.s.round];
-  return R ? (lang === 'ko' ? R.ko : R.en) || '' : '';
-}
+// ---- 경기 상태: 서버가 1초마다 만든 요약(순위·수익률·응원·투표)만 읽어요. 스포일러 방지 지연도 서버가 적용해요.
+// 수천 명이 같은 글을 받으니 앞단(CDN)이 1초 캐시하고, 같은 내용이면 304로 몸통 없이 끝나요
+const myMatch = () => !LIVE.matchId || !G.sum || String(LIVE.matchId) === String(G.sum.mid);
+const roundLabel = () => (G.sum && G.sum.round ? G.sum.round[lang] || '' : '');
 
 // ---- 그리기
 let vidKey = '';
@@ -204,13 +157,14 @@ function renderRank() {
   const wrap = $('#sp-wrap'); wrap.hidden = !(G.cfg.delaySec > 0);
   $('#sp-t').textContent = t().spoil(G.cfg.delaySec); $('#sp').checked = spoilOn();
   const rows = $('#rows');
-  if (!G.s) { $('#rk-s').textContent = ''; setHtml(rows, `<div class="note">${t().none}</div>`); $('#rk-r').textContent = ''; return; }
+  const S = G.sum;
+  if (!S || !S.mid) { $('#rk-s').textContent = ''; setHtml(rows, `<div class="note">${t().none}</div>`); $('#rk-r').textContent = ''; return; }
   if (!myMatch()) { $('#rk-s').textContent = ''; $('#rk-r').textContent = ''; setHtml(rows, `<div class="note">${t().other}</div>`); return; }
-  const sh = shown();
-  $('#rk-s').textContent = sh.late ? (sh.snap ? t().delayed(sh.late) : t().wait(sh.late)) : '';
-  $('#rk-r').textContent = sh.snap ? sh.snap.rd : '';
-  if (!sh.snap) { setHtml(rows, `<div class="note">${t().wait(sh.late)}</div>`); return; }
-  setHtml(rows, sh.snap.rows.map((r, i) => {
+  const late = S.late || 0, has = S.rows.length > 0;
+  $('#rk-s').textContent = late ? (has ? t().delayed(late) : t().wait(late)) : '';
+  $('#rk-r').textContent = has ? roundLabel() : '';
+  if (!has) { setHtml(rows, `<div class="note">${late ? t().wait(late) : t().none}</div>`); return; }
+  setHtml(rows, S.rows.map((r, i) => {
     const nm = lang === 'ko' ? r.name : r.en || r.name;
     const pct = (r.roi * 100); const cls = pct > 0.005 ? 'u' : pct < -0.005 ? 'd' : '';
     const n = G.cheers[r.id] || 0, on = G.mine === r.id;
@@ -222,7 +176,8 @@ function renderPolls() {
   const card = $('#polls-card'); card.hidden = !G.polls.length;
   $('#pl-t').textContent = t().polls;
   const now = Date.now() + G.skew;
-  setHtml($('#polls'), G.polls.slice().reverse().map((p) => {
+  setHtml($('#polls'), G.polls.slice().reverse().map((p0) => {
+    const p = Object.assign({}, p0, G.pollMine[p0.id] || {});
     const q = lang === 'ko' ? p.q.ko : p.q.en;
     const head = `<small class="sub">${p.closed ? t().closed : t().closesIn + ' ' + left(p.closeAt - now)}${p.closed ? ' · ' + t().total(p.total) : ''}</small>`;
     const opts = p.options.map((o, i) => {
@@ -241,13 +196,37 @@ function renderPolls() {
 function render() { renderVideo(); renderRank(); renderPolls(); $('#l-ko').setAttribute('aria-pressed', lang === 'ko'); $('#l-en').setAttribute('aria-pressed', lang === 'en'); document.documentElement.lang = lang; $('#conn').textContent = G.conn ? '' : (G.sawOpen ? t().off : t().conn); }
 
 // ---- 서버 통신
-const call = (url, body) => fetch(url, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ did }, body)) } : { cache: 'no-store' }).then((r) => r.json());
+// 응원·답에는 요청 번호(cid)를 붙여요. 같은 번호가 두 번 가도(재시도·두 번 탭) 서버는 한 번만 셈해요
+const cid = () => { const a = new Uint8Array(12); crypto.getRandomValues(a); return Array.from(a, (x) => x.toString(16).padStart(2, '0')).join(''); };
+const call = (url, body) => fetch(url, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ did, cid: cid() }, body)) } : { cache: 'no-store' }).then((r) => r.json());
+// 내 응원·내 답은 기기마다 달라서 요약에 없어요: 처음, 누른 뒤, 투표가 열리거나 닫힐 때만 따로 받아요
 function applyState(d) {
   if (!d || !d.ok) return;
   if (d.id && d.id !== did) { did = d.id; store.set('oc_did', did); }
-  G.skew = d.now - Date.now(); G.cfg = d.cfg; if (d.live) G.live = d.live; G.cheers = d.cheers; G.mine = d.mine; G.polls = d.polls;
+  G.mine = d.mine; G.pollMine = {};
+  for (const p of d.polls || []) G.pollMine[p.id] = { mine: p.mine, right: p.right };
 }
 const refresh = () => call(`/api/viewer/state?did=${encodeURIComponent(did)}`).then((d) => { applyState(d); render(); }).catch(() => {});
+let pollSig = '';
+function sumIn(d) {
+  G.sum = d; G.skew = d.now - Date.now(); G.cfg = d.cfg || G.cfg; G.live = d.live || {}; G.cheers = d.cheers || {}; G.polls = d.polls || [];
+  const sig = G.polls.map((p) => p.id + (p.closed ? 'c' : 'o')).join(',');
+  if (sig !== pollSig) { if (pollSig) refresh(); pollSig = sig; }
+}
+// 1초마다(탭이 가려져 있으면 10초) 요약을 읽어요. 실패하면 2배씩 최대 15초까지 늦춰요
+let failMs = 0;
+async function pull() {
+  let wait = document.hidden ? 10000 : 1000;
+  try {
+    const r = await fetch('/api/summary' + (spoilOn() ? '' : '?live=1'));
+    if (r.status === 200) sumIn(await r.json());
+    else if (r.status !== 304) throw new Error(String(r.status));
+    if (!G.conn) { G.conn = true; G.sawOpen = true; }
+    failMs = 0;
+  } catch (e) { G.conn = false; failMs = Math.min(15000, failMs ? failMs * 2 : 2000); wait = failMs; }
+  render();
+  setTimeout(pull, wait);
+}
 
 document.addEventListener('click', (e) => {
   const c = e.target.closest('button.cheer');
@@ -255,7 +234,7 @@ document.addEventListener('click', (e) => {
     c.disabled = true;
     call('/api/viewer/cheer', { pid: c.dataset.pid }).then((d) => {
       if (d.id) { did = d.id; store.set('oc_did', did); }
-      if (d.ok) { G.mine = d.mine; G.cheers = d.cheers; renderRank(); } else { c.disabled = false; $('#rk-s').textContent = (d.msg || {})[lang] || ''; }
+      if (d.ok) { G.mine = d.mine; if (d.cheers) G.cheers = d.cheers; renderRank(); } else { c.disabled = false; $('#rk-s').textContent = (d.msg || {})[lang] || ''; }
     }).catch(() => { c.disabled = false; });
     return;
   }
@@ -271,18 +250,10 @@ document.addEventListener('click', (e) => {
 $('#sp').addEventListener('change', (e) => { store.set('oc_spoil', e.target.checked ? '1' : '0'); renderRank(); });
 for (const l of ['ko', 'en']) $('#l-' + l).addEventListener('click', () => { lang = l; store.set('oc_lang', l); render(); });
 
-const es = new EventSource('/api/stream?lite=1');
-es.addEventListener('hello', (m) => helloIn(JSON.parse(m.data)));
-es.addEventListener('resume', (m) => { const d = JSON.parse(m.data); if (d.viewer) viewerIn(d.viewer); evsIn(d); });
-es.addEventListener('evs', (m) => evsIn(JSON.parse(m.data)));
 $('#vsw').addEventListener('click', (e) => { const b = e.target.closest('[data-vs]'); if (b) { G.pick = b.dataset.vs; renderVideo(); } });
-es.addEventListener('viewer', (m) => { viewerIn(JSON.parse(m.data)); render(); });
-es.onopen = () => { G.conn = true; G.sawOpen = true; render(); refresh(); };
-es.onerror = () => { G.conn = false; render(); };
 
-render(); refresh();
-setInterval(() => { snap(); renderRank(); renderPolls(); }, 1000);
-setInterval(refresh, 5000);
+render(); refresh(); pull();
+setInterval(renderPolls, 1000); // 마감까지 남은 시간
 })();
 </script>
 </body>
