@@ -1960,10 +1960,10 @@ function watchPost(body, okMsg) {
     $('#wt-info').textContent = d.ok ? '' : (d.msg ? d.msg.ko + ' / ' + d.msg.en : '');
   }).catch(() => toast('서버에 닿지 않았어요'));
 }
-function loadSeats(rotate) {
+function loadSeats() {
   if (!LIVE) return;
-  jpost('/api/seats', { code: code(), rotate: rotate || undefined }).then((d) => {
-    if (d.ok) { G.seatCodes = d.seats; G.keys.a3 = null; if (rotate) toast(rotate.slice(1) + '번 좌석 코드를 새로 만들었어요. 예전 링크는 이제 안 열려요'); }
+  jpost('/api/seats', { code: code() }).then((d) => {
+    if (d.ok) { G.seatCodes = d.seats; G.keys.a3 = null; }
     else if (d.reason === 'code') askCode();
   }).catch(() => {});
 }
@@ -2070,9 +2070,9 @@ function buildAdmin3() {
   h += `<div class="card wide"><h3>선수 입장</h3>${LIVE ? '' : '<p class="hint">데모에서는 링크가 없어요. 현장용 서버에서 좌석 링크와 코드가 보여요.</p>'}
 <div class="scroll"><table class="stack"><thead><tr><th class="num">좌석</th><th>선수</th><th>접속</th><th>준비</th><th>마지막 입력</th><th>입장 링크</th><th></th></tr></thead><tbody>${pl.map((p) => {
     const k = p.id, sh = G.seatShow && G.seatShow[k];
-    return `<tr><td class="num">${k.slice(1)}</td><td>${esc(p.name)}${p.out != null ? ' <span class="tag">탈락</span>' : ''}</td><td data-pres="${k}"></td><td data-rdy="${k}"></td><td data-ago="${k}"></td><td>${LIVE && G.seatCodes ? `<code class="lnk">${esc(location.origin)}/player/${k.slice(1)}#c=${sh ? esc(G.seatCodes[k]) : '••••••'}</code>` : '—'}</td><td>${LIVE ? `<div class="btns"><button type="button" data-cp="${k}">링크 복사</button><button type="button" data-show="${k}">${sh ? '가리기' : '코드 보기'}</button><button type="button" data-rot="${k}">새 코드</button></div>` : ''}</td></tr>`;
+    return `<tr><td class="num">${k.slice(1)}</td><td>${esc(p.name)}${p.out != null ? ' <span class="tag">탈락</span>' : ''}</td><td data-pres="${k}"></td><td data-rdy="${k}"></td><td data-ago="${k}"></td><td>${LIVE && G.seatCodes ? `<code class="lnk">${esc(location.origin)}/player/${k.slice(1)}#c=${sh ? esc(G.seatCodes[k]) : '••••••'}</code>` : '—'}</td><td>${LIVE ? `<div class="btns"><button type="button" data-cp="${k}">링크 복사</button><button type="button" data-show="${k}">${sh ? '가리기' : '코드 보기'}</button></div>` : ''}</td></tr>`;
   }).join('')}</tbody></table></div>
-${LIVE ? `<div class="btns"><button type="button" id="cp-all">좌석 링크 전체 복사</button><button type="button" data-cpu="/broadcast/ko?obs=1">방송 KO 링크</button><button type="button" data-cpu="/broadcast/en?obs=1">방송 EN 링크</button><button type="button" data-cpu="/referee">심판석 링크</button></div><p class="hint">링크에 좌석 코드가 들어 있어서 누르면 바로 그 좌석으로 들어가요. 그 선수에게만 DM으로 보내 주세요. 새어 나갔으면 '새 코드'를 누르세요. 예전 링크는 바로 막혀요.</p>` : ''}</div>`;
+${LIVE ? `<div class="btns"><button type="button" id="cp-all">좌석 링크 전체 복사</button><button type="button" data-cpu="/broadcast/ko?obs=1">방송 KO 링크</button><button type="button" data-cpu="/broadcast/en?obs=1">방송 EN 링크</button><button type="button" data-cpu="/referee">심판석 링크</button></div><p class="hint">링크에 좌석 코드가 들어 있어서 누르면 바로 그 좌석으로 들어가요. 그 선수에게만 DM으로 보내 주세요. 좌석 코드는 고정이라 바뀌지 않아요.</p>` : ''}</div>`;
   const inp = (i, k, v, lab, ex) => `<input type="number" inputmode="decimal" data-spr="${i}:${k}" value="${v}" aria-label="${i + 1}라운드 ${lab}"${ex ? ' ' + ex : ''}>`;
   const csel = (i, k, v, lab) => `<select data-spr="${i}:${k}" aria-label="${i + 1}라운드 ${lab}">${opt(all, v)}</select>`;
   h += `<div class="card wide"><h3>경기 설정 <small>생존전</small></h3>
@@ -2175,7 +2175,6 @@ $('#ag3').addEventListener('click', (e) => {
   else if (b.dataset.i3t) act({ type: 'item', kind: 'time', sec: +b.dataset.i3t }, '시간을 늘렸어요');
   else if (b.dataset.cp) copyText(linkOf(b.dataset.cp), b.dataset.cp.slice(1) + '번 좌석 입장 링크를 복사했어요');
   else if (b.dataset.show) { G.seatShow = G.seatShow || {}; G.seatShow[b.dataset.show] = !G.seatShow[b.dataset.show]; }
-  else if (b.dataset.rot) { if (window.confirm(b.dataset.rot.slice(1) + '번 좌석 코드를 새로 만들까요? 예전 링크와 코드는 바로 막혀요.')) loadSeats(b.dataset.rot); }
   else if (b.id === 'cp-all') copyText(G.s.order.map((id) => `${id.slice(1)}번 좌석 · ${G.s.players[id].name}: ${linkOf(id)}`).join('\n'), '좌석 링크를 모두 복사했어요');
   else if (b.dataset.cpu) copyText(location.origin + b.dataset.cpu, '링크를 복사했어요');
   else if (b.id === 'sp-add') { const R = G.set.rounds, lastR = R[R.length - 1] || {}; R.push({ min: 6, keep: Math.max(1, (lastR.keep || 2) - 1), lev: Math.min(125, (lastR.lev || 20) * 2), hot: 0, hotCoin: lastR.hotCoin, x500: false, xCoin: lastR.xCoin, xLev: 500, xMin: 2 }); G.keys.a3 = null; }

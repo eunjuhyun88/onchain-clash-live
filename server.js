@@ -1375,13 +1375,7 @@ const server = http.createServer(async (req, res) => {
       return json({ ok: true });
     }
     if (p === '/api/seats') {
-      // 좌석 코드 보기·새로 발급(관리자 로그인 필요). 바꾸면 그 좌석의 예전 코드는 바로 막혀요.
-      if (b.rotate) {
-        const k = String(b.rotate);
-        if (!/^p[1-8]$/.test(k)) return json({ ok: false, reason: 'player' });
-        CODES.seats[k] = newPin(4); saveCodes(CODES);
-        log(`[코드] ${k.slice(1)}번 좌석 코드를 새로 발급했어요`);
-      }
+      // 좌석 코드 보기(관리자 로그인 필요). 코드는 data/codes.json 에 고정, 화면에서 새로 발급하지 않는다
       return json({ ok: true, seats: CODES.seats, referee: CODES.referee });
     }
     if (p === '/api/presets') {

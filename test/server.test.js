@@ -191,14 +191,13 @@ test('0.3 경기 설정·프리셋·좌석 링크·접속 표시·운영자 아�
   assert.ok(sv.ok && sv.presets.some((x) => x.name === '내 시험'));
   assert.equal((await post(base, '/api/presets', { code: codes.admin, name: sv.presets[0].name, settings: set })).reason, 'builtin');
   assert.ok((await post(base, '/api/presets', { code: codes.admin, name: '내 시험', remove: true })).presets.every((x) => x.name !== '내 시험'));
-  // 좌석 코드 보기·재발급: 예전 코드는 바로 막힘
+  // 좌석 코드 보기: 코드는 고정, 새로 발급해 달라고 해도 그대로
   const seats = await post(base, '/api/seats', { code: codes.admin });
   assert.equal(seats.seats.p2, codes.seats.p2);
   assert.equal((await post(base, '/api/seats', { code: codes.seats.p1, seat: 'p1' })).reason, 'code');
   const rot = await post(base, '/api/seats', { code: codes.admin, rotate: 'p2' });
-  assert.notEqual(rot.seats.p2, codes.seats.p2);
+  assert.equal(rot.seats.p2, codes.seats.p2);
   assert.ok((await post(base, '/api/act', { code: codes.admin, ev: { type: 'start' } })).ok);
-  assert.equal((await post(base, '/api/act', { code: codes.seats.p2, seat: 'p2', ev: { type: 'order', coin: 'BTC', side: 'long', margin: 1000, lev: 5 } })).reason, 'code');
   assert.ok((await post(base, '/api/act', { code: rot.seats.p2, seat: 'p2', ev: { type: 'order', coin: 'BTC', side: 'long', margin: 1000, lev: 5 } })).ok);
   // 접속 표시: p1 화면 1개, p2는 방금 주문
   const pr = await waitFor(async () => { const r = await fetch(base + '/api/stream?seat=p3'); const rd = r.body.getReader(); let txt = ''; const t0 = Date.now(); while (Date.now() - t0 < 3000) { const { value } = await rd.read(); txt += new TextDecoder().decode(value); const m = /event: presence\ndata: (.*)\n/.exec(txt); if (m) { rd.cancel(); return JSON.parse(m[1]); } } rd.cancel(); return null; }, 8000, 'presence');
