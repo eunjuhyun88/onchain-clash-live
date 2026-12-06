@@ -77,8 +77,7 @@ test('연습 시세로 경기 한 판: 코드, 좌석, 주문(서버 호가), �
   srv.kill('SIGKILL'); await sleep(300);
   srv = start(['--venue', 'sim', '--port', String(port), '--data', data]);
   await waitFor(() => fetch(base + '/').then((r) => r.ok), 8000, 'restart');
-  assert.equal((await A({ type: 'pause' })).reason, 'code'); // 로그인 세션은 서버 메모리에만: 다시 켜면 다시 로그인
-  codes.admin = await adminToken(base);
+  assert.notEqual((await A({ type: 'pause' })).reason, 'code'); // 로그인 세션은 sessions.json에 남아 다시 켜도 그대로
   es = stream(base + '/api/stream');
   const h3 = await waitFor(() => es.hello[0], 4000, 'hello3');
   s = E.replay(h3.opts, h3.log);

@@ -782,7 +782,10 @@ function act(ev, okMsg) {
   return r.ok;
 }
 
-const code = () => (LIVE && (LIVE.code || sessionStorage.getItem('clash-code-' + LIVE.role + (LIVE.seat || '')))) || '';
+// 관리자 토큰은 탭을 닫아도 남게 localStorage에(30일 세션), 좌석·운영 코드는 예전처럼 탭에만
+const codeKey = () => 'clash-code-' + LIVE.role + (LIVE.seat || '');
+const codeStore = () => { try { return LIVE.role === 'admin' ? localStorage : sessionStorage; } catch (e) { return sessionStorage; } };
+const code = () => (LIVE && (LIVE.code || codeStore().getItem(codeKey()) || sessionStorage.getItem(codeKey()))) || '';
 function send(ev, okMsg) {
   fetch('/api/act', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code(), seat: LIVE.seat || null, ev }) })
     .then((r) => r.json())
@@ -2204,7 +2207,7 @@ function askCode() {
   box.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); sessionStorage.setItem('clash-code-' + LIVE.role + (LIVE.seat || ''), $('#lcode').value.trim()); box.remove(); toast('코드를 넣었어요. 틀리면 주문할 때 다시 물어봐요'); if (LIVE.role === 'admin') { loadSeats(); loadVenue(); } });
   $('#lcode').focus();
 }
-// 관리자는 아이디·비밀번호로 로그인하고, 받은 세션 토큰을 운영 코드 자리에 넣어 보낸다(12시간)
+// 관리자는 아이디·비밀번호로 로그인하고, 받은 세션 토큰을 운영 코드 자리에 넣어 보낸다(30일, 이 기기에 남김)
 function adminLogin(box) {
   box.innerHTML = `<form><h3>관리자 로그인</h3><p>운영팀이 만든 관리자 계정이에요. 이 화면에서 바꾼 것은 모두 계정 이름과 함께 기록에 남아요.</p><input id="lid" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="아이디" placeholder="아이디"><input id="lpw" type="password" autocomplete="current-password" aria-label="비밀번호" placeholder="비밀번호"><button class="pri" type="submit">로그인</button></form>`;
   document.body.appendChild(box);
@@ -2212,7 +2215,7 @@ function adminLogin(box) {
     e.preventDefault();
     jpost('/api/login', { id: $('#lid').value.trim(), password: $('#lpw').value }).then((d) => {
       if (!d.ok) { $('#lpw').value = ''; return toast(d.reason === 'locked' ? '틀린 시도가 많아 5분 동안 막혔어요' : '아이디나 비밀번호가 맞지 않아요'); }
-      sessionStorage.setItem('clash-code-admin', d.token); box.remove(); toast(d.id + ' 계정으로 들어왔어요'); loadSeats(); loadVenue();
+      codeStore().setItem('clash-code-admin', d.token); box.remove(); toast(d.id + ' 계정으로 들어왔어요 · 이 기기는 30일 동안 다시 묻지 않아요'); loadSeats(); loadVenue();
     }).catch(() => toast('서버에 닿지 않았어요'));
   });
   $('#lid').focus();
@@ -2253,6 +2256,8 @@ function startLive() {
   es.onopen = () => { G.conn = true; };
   es.onerror = () => { G.conn = false; };
   if ((LIVE.role === 'player' || LIVE.role === 'admin') && !code()) askCode();
+  // 남아 있던 관리자 토큰이 만료됐거나 서버에서 지워졌으면, 무엇을 누르기 전에 바로 로그인 창을 띄운다
+  else if (LIVE.role === 'admin') jpost('/api/whoami', { code: code() }).then((d) => { if (!d.ok) { codeStore().removeItem(codeKey()); sessionStorage.removeItem(codeKey()); askCode(); } }).catch(() => {});
   requestAnimationFrame(frame);
 }
 

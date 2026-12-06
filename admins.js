@@ -1,6 +1,7 @@
 // 관리자 계정·로그인·감사 기록(OPS-4)
 // - 관리자마다 아이디·비밀번호(scrypt 해시만 저장). 데이터 폴더 admins.json 또는 환경변수 ADMIN_USERS("아이디:salt:hash,…", 서버에 셸이 없는 배포용)
-// - 로그인하면 12시간짜리 세션 토큰. 화면은 이 토큰을 예전 운영 코드 자리에 넣어 보낸다
+// - 로그인하면 30일짜리 세션 토큰. 화면은 이 토큰을 예전 운영 코드 자리에 넣어 보낸다.
+//   세션은 sessions.json에 토큰 해시로만 남겨 서버를 다시 켜도 이어진다. 계정을 지우면 그 세션도 끝난다
 // - 감사 기록 audit.jsonl: 한 줄에 { t, admin, action, detail, prev, hash }, hash = sha256(prev + 이 줄 내용). 한 줄이라도 고치거나 빼면 verify가 그 줄을 짚는다
 // 명령: node admins.js add 아이디 [--data 폴더] · node admins.js hash 아이디 · node admins.js verify [--data 폴더]
 'use strict';
@@ -9,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 
 const GENESIS = '0'.repeat(64);
-const SESSION_MS = 12 * 3600e3;
+const SESSION_MS = 30 * 24 * 3600e3;
 const ID_RE = /^[a-z0-9_.-]{2,32}$/;
 const SECRET_RE = /code|key|secret|pass|priv|sig|token|mnemonic/i;
 
@@ -39,7 +40,13 @@ function createAdmins({ dir, env = process.env.ADMIN_USERS, now = Date.now }) {
   const file = path.join(dir, 'admins.json');
   const auditFile = path.join(dir, 'audit.jsonl');
   const users = () => Object.assign(fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}, parseEnv(env));
-  const sessions = new Map();
+  const sessFile = path.join(dir, 'sessions.json');
+  const sessions = new Map(fs.existsSync(sessFile) ? Object.entries(JSON.parse(fs.readFileSync(sessFile, 'utf8'))) : []);
+  const saveSessions = () => {
+    for (const [k, s] of sessions) if (s.exp < now()) sessions.delete(k);
+    fs.writeFileSync(sessFile + '.tmp', JSON.stringify(Object.fromEntries(sessions)), { mode: 0o600 });
+    fs.renameSync(sessFile + '.tmp', sessFile);
+  };
   let last = GENESIS;
   if (fs.existsSync(auditFile)) {
     const lines = fs.readFileSync(auditFile, 'utf8').trim().split('\n').filter(Boolean);
@@ -61,16 +68,18 @@ function createAdmins({ dir, env = process.env.ADMIN_USERS, now = Date.now }) {
       audit(ok ? id : null, ok ? 'login' : 'login-failed', { id, ip: ip || null });
       if (!ok) return null;
       const token = crypto.randomBytes(24).toString('hex');
-      sessions.set(token, { id, exp: now() + SESSION_MS });
+      sessions.set(sha(token), { id, exp: now() + SESSION_MS });
+      saveSessions();
       return token;
     },
     session(token) {
-      const s = sessions.get(String(token || ''));
+      const k = sha(String(token || ''));
+      const s = sessions.get(k);
       if (!s) return null;
-      if (s.exp < now()) { sessions.delete(token); return null; }
+      if (s.exp < now() || !users()[s.id]) { sessions.delete(k); saveSessions(); return null; }
       return s.id;
     },
-    logout(token) { const id = this.session(token); if (id) { sessions.delete(token); audit(id, 'logout', {}); } return !!id; },
+    logout(token) { const id = this.session(token); if (id) { sessions.delete(sha(String(token))); saveSessions(); audit(id, 'logout', {}); } return !!id; },
     audit
   };
 }

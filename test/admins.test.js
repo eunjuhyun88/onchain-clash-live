@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('fs'); const os = require('os'); const path = require('path');
 const { createAdmins, verifyAudit, hashPassword, parseEnv, scrub, GENESIS } = require('../admins');
 
-test('관리자: 아이디·비밀번호 로그인, 세션 만료, 로그아웃', () => {
+test('관리자: 아이디·비밀번호 로그인, 세션 유지·만료, 로그아웃', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adm-'));
   const h = hashPassword('correct-horse-battery');
   let t = 1e12;
@@ -16,7 +16,11 @@ test('관리자: 아이디·비밀번호 로그인, 세션 만료, 로그아웃'
   assert.match(tok, /^[0-9a-f]{48}$/);
   assert.equal(A.session(tok), 'alice');
   assert.equal(A.session('nope'), null);
-  t += 12 * 3600e3 + 1;
+  // 서버를 다시 켜도 세션이 이어지고, 파일에는 토큰이 아니라 해시만 남는다
+  assert.equal(createAdmins({ dir, env: `alice:${h.salt}:${h.hash}`, now: () => t }).session(tok), 'alice');
+  assert.ok(!fs.readFileSync(path.join(dir, 'sessions.json'), 'utf8').includes(tok));
+  assert.equal(createAdmins({ dir, env: '', now: () => t }).session(tok), null); // 계정을 지우면 세션도 끝
+  t += 30 * 24 * 3600e3 + 1;
   assert.equal(A.session(tok), null);
   const tok2 = A.login('alice', 'correct-horse-battery');
   assert.ok(A.logout(tok2));
