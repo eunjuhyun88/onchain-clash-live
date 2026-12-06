@@ -174,7 +174,7 @@ async function refreshLeague() {
     const [snap, info] = await Promise.all([get('/snapshot.v1.json'), get('/api/entry').catch(() => ({}))]);
     const sq = new Map(((info && info.squads) || []).map((q) => [q.id, { name: q.name, color: q.color }]));
     const rows = new Map();
-    if (!snap.demo) (snap.rows || []).forEach((r, i) => rows.set(String(r.address).toLowerCase(), { nick: r.nick || null, x: r.x || null, squad: sq.get(r.squad) || null, rank: i + 1, of: snap.rows.length, ret: r.chained == null ? null : r.chained, seat: r.seat || null }));
+    if (!snap.demo) (snap.rows || []).forEach((r, i) => rows.set(String(r.address).toLowerCase(), { nick: r.nick || null, x: r.x || null, squad: sq.get(r.squad) || null, rank: i + 1, of: snap.rows.length, ret: r.chained == null ? null : r.chained, seat: r.seat || null, yt: r.yt || null }));
     LEAGUE.rows = rows; LEAGUE.at = Date.now();
   } catch (e) { log(`[리그] 프로필을 못 가져왔어요: ${e.message}`); }
 }
@@ -940,7 +940,9 @@ function brandEv(b) {
 
 // ---------- 시청자(/watch): 응원·예측 투표·유튜브 주소·순위 지연·src 집계 ----------
 // 경기 엔진 기록과 주문·키·운영 상태에는 닿지 않는다. 설정·응원·투표는 data/viewer.json 에 저장한다(viewer.js)
-const VIEW = createViewer({ file: path.join(DATA, 'viewer.json') });
+// 지금 경기 좌석 선수가 리그 프로필에 유튜브 채널을 적었으면 시청 페이지 방송 목록에 자동으로 붙는다(라이브 중일 때만 보인다)
+const seatStreams = () => (M ? M.s.order : []).map((id) => { const p = M.s.players[id]; const r = p && p.pf && p.pf.addr ? LEAGUE.rows.get(String(p.pf.addr).toLowerCase()) : null; return r && r.yt ? { name: r.nick || p.name, yt: r.yt } : null; }).filter(Boolean);
+const VIEW = createViewer({ file: path.join(DATA, 'viewer.json'), auto: seatStreams });
 let viewerLast = '';
 function viewerSend() {
   if (M) VIEW.matchSeen(M.id);

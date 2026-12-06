@@ -121,7 +121,14 @@ function createViewer(opts) {
   // 채널 → 지금 라이브 영상. 저장하지 않는다(서버를 켜면 곧 다시 읽는다)
   let LIVE = {};
   const cfgOut = () => Object.assign({}, S.cfg, { streams: S.cfg.streams.map((x) => Object.assign({}, x)) });
-  const chans = () => [...new Set([S.cfg.ytKo, S.cfg.ytEn, ...S.cfg.streams.map((x) => x.yt)].filter(isChannel))];
+  // 좌석 선수가 리그 프로필에 적은 유튜브 채널(o.auto). 저장하지 않고, 운영자가 넣은 방송 뒤에 붙여 시청자에게만 보낸다
+  const autoOut = () => {
+    let a = []; try { a = (o.auto ? o.auto() : []).map((x) => (parseStreams([{ name: String((x && x.name) || '').trim().slice(0, 30), yt: x && x.yt }]) || [])[0]).filter(Boolean); } catch (e) { /* 리그 정보가 이상하면 자동 방송은 없음 */ }
+    const have = new Set([S.cfg.ytKo, S.cfg.ytEn, ...S.cfg.streams.map((x) => x.yt)]);
+    return a.filter((x) => !have.has(x.yt) && have.add(x.yt));
+  };
+  const viewCfg = () => { const c = cfgOut(); c.streams = c.streams.concat(autoOut()).slice(0, 12); return c; };
+  const chans = () => [...new Set([S.cfg.ytKo, S.cfg.ytEn, ...S.cfg.streams.map((x) => x.yt), ...autoOut().map((x) => x.yt)].filter(isChannel))];
   const liveMap = () => { const o = {}; for (const [k, v] of Object.entries(LIVE)) if (v.vid) o[k] = v.vid; return o; };
   let timer = null;
   function flush() {
@@ -245,15 +252,15 @@ function createViewer(opts) {
     // 시청자에게 보여 주는 전체 상태(기기별 내 선택 포함)
     state(did) {
       const t = now();
-      return { ok: true, now: t, cfg: cfgOut(), live: liveMap(), cheers: counts(), mine: did ? S.cheers[did] || null : null, polls: S.polls.slice(-10).map((p) => pollPub(p, did, t)) };
+      return { ok: true, now: t, cfg: viewCfg(), live: liveMap(), cheers: counts(), mine: did ? S.cheers[did] || null : null, polls: S.polls.slice(-10).map((p) => pollPub(p, did, t)) };
     },
     // 방송·실시간 줄에 싣는 기기 없는 요약
-    pub: () => ({ cheers: counts(), cfg: cfgOut(), live: liveMap() }),
+    pub: () => ({ cheers: counts(), cfg: viewCfg(), live: liveMap() }),
     // 운영 화면: 모든 투표(집계는 마감 전에도 운영자는 본다)와 src 집계
     admin() {
       const t = now();
       return {
-        ok: true, now: t, cfg: cfgOut(), live: Object.assign({}, LIVE), cheers: counts(), src: Object.assign({}, S.src),
+        ok: true, now: t, cfg: cfgOut(), auto: autoOut(), live: Object.assign({}, LIVE), cheers: counts(), src: Object.assign({}, S.src),
         polls: S.polls.map((p) => {
           const c = tally(p);
           return Object.assign(pollPub(p, null, t), { counts: c, total: c.reduce((a, b) => a + b, 0) });

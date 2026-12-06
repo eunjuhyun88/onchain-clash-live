@@ -252,3 +252,26 @@ test('3만 명: 응원·마감된 투표 읽기가 매번 전체를 세지 않�
   assert.deepStrictEqual(s.cheers, { p1: 10000, p2: 10000, p3: 10000 });
   assert.deepStrictEqual(s.polls[0].counts, [15000, 15000]);
 });
+
+test('좌석 선수가 리그 프로필에 적은 채널은 시청자 목록에만 자동으로 붙어요(저장·운영 입력칸에는 안 들어가요)', async () => {
+  let seats = [{ name: '민수', yt: '@minsu1' }, { name: '지수', yt: '@jisu1' }, { name: '이상', yt: 'https://evil.com/x' }, { name: '', yt: '@noname' }];
+  const v = createViewer({ auto: () => seats });
+  v.setConfig({ ytKo: '@official', streams: '민수 직접, @minsu1' });
+  // 운영자가 이미 넣은 채널은 한 번만, 틀린 채널·이름 없는 건 빠진다
+  assert.deepStrictEqual(v.pub().cfg.streams, [{ name: '민수 직접', yt: '@minsu1' }, { name: '지수', yt: '@jisu1' }]);
+  assert.deepStrictEqual(v.state(null).cfg.streams, v.pub().cfg.streams);
+  // 운영 화면은 직접 넣은 것만 입력칸에, 자동은 따로
+  const a = v.admin();
+  assert.deepStrictEqual(a.cfg.streams, [{ name: '민수 직접', yt: '@minsu1' }]);
+  assert.deepStrictEqual(a.auto, [{ name: '지수', yt: '@jisu1' }]);
+  assert.deepStrictEqual(v.cfg().streams, [{ name: '민수 직접', yt: '@minsu1' }]);
+  // 자동 채널도 라이브를 확인한다
+  const asked = [];
+  await v.refreshLive(async (ref) => { asked.push(ref); return { vid: '', why: 'offline' }; });
+  assert.deepStrictEqual(asked.sort(), ['@jisu1', '@minsu1', '@official']);
+  // 좌석이 바뀌면 바로 따라간다, 12개를 넘지 않는다
+  seats = Array.from({ length: 20 }, (_, i) => ({ name: '선수' + i, yt: '@player' + i }));
+  assert.strictEqual(v.pub().cfg.streams.length, 12);
+  seats = null; // 리그 정보가 깨져도 시청 페이지는 그대로
+  assert.deepStrictEqual(v.pub().cfg.streams, [{ name: '민수 직접', yt: '@minsu1' }]);
+});
