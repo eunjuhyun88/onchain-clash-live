@@ -129,7 +129,9 @@ test('녹화 재생(Aster 형식): 시세가 3초 끊기면 그 코인 주문 �
   const ok = await P({ type: 'order', coin: 'ETH', side: 'short', margin: 1000, lev: 5 });
   assert.ok(ok.ok, JSON.stringify(ok));
   const o = await waitFor(() => es.evs.find((e) => e.type === 'order'), 3000, 'order');
-  assert.ok(Math.abs(o.ob[0][0] / 3500 - 0.9999) < 0.0003, 'filled on recorded bid');
+  // 녹화는 100ms마다 값이 오르니, 서버가 늦게 뜨면 뒤쪽 틱에서 체결돼요. 어느 틱이든 녹화된 매수 1호가여야 해요
+  const bids = L.filter((x) => x.m.data.s === 'ETHUSDT' && x.m.data.b).map((x) => Number(x.m.data.b[0][0]));
+  assert.ok(bids.includes(o.ob[0][0]), 'filled on recorded bid ' + o.ob[0][0]);
   await sleep(Math.max(0, t0 + 7000 - Date.now())); // 녹화는 2초 분량 → 서버가 켜진 뒤 2초쯤 끊김, 그 뒤 3초가 넘게 기다린다
   const st = await P({ type: 'order', coin: 'BTC', side: 'long', margin: 1000, lev: 5 });
   assert.equal(st.reason, 'stale', JSON.stringify(st) + ' since start ' + (Date.now() - t0) + 'ms');
