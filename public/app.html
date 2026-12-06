@@ -2142,7 +2142,7 @@ const L = {
   ko: { entry: '진입', liq: '청산가', eq: '평가자산', cash: '잔고', pov: '선수 화면', ls: '롱 대 숏', open: '열린 포지션 합계', danger: '청산까지 남은 거리', mover: '1분 최대 변동', avgLev: '평균 레버리지', openN: '열린 포지션', liqItems: '강제청산 · 아이템', race: '평가자산 레이스', itemBattle: '아이템전', itemNone: '아직 쓴 아이템이 없어요 · 보유 현황', noItem: '없음', used: '씀', ready: '있음', blocked: '막힘', banN: '코인 밴', banT: '경기 끝까지 새 진입 불가 · 닫기만 가능', by: '밴 건 선수', target: '밴 당한 선수', undoN: '거래 취소권', openW: '진입 되돌림', closeW: '청산 되돌림', undoT2: '마지막 체결 하나를 없던 일로', before: '쓰기 전 평가자산', after: '쓴 뒤 평가자산', undoT: '그 코인의 마지막 체결 하나를 되돌려요. 뒤이은 강제청산과 수수료까지 함께 돌아와요.', long: '롱', short: '숏', undo: '취소권', ban: '밴', adv: '진출', champ: '우승', final: '최종 결과', stopped: '경기 중단 · 재경기 예정', x2: '손익 2배', x500: '마지막 2분', upto: '최대', teams: '팀 순위', px: '시세 · 시작 대비', feed: '실시간 기록', gap: '1위와 2위 차이', demo: '데모 · 가짜 시세', none: '포지션 없음', wait: '첫 거래를 기다려요', why: '순위 기준', whyT: '종료 순간 시세로 열린 포지션까지 평가한 평가자산 순이에요. 동점이면 경기 중 최고 평가자산이 높은 선수가 앞서요.' },
   en: { entry: 'Entry', liq: 'Liq.', eq: 'Equity', cash: 'Cash', pov: 'Player cam', ls: 'Long vs short', open: 'Open notional', danger: 'Distance to liquidation', mover: 'Biggest 1-min swing', avgLev: 'Avg leverage', openN: 'Open positions', liqItems: 'Liquidations · items', race: 'Equity race', itemBattle: 'Item battle', itemNone: 'No items used yet · who holds what', noItem: 'none', used: 'used', ready: 'ready', blocked: 'Blocked', banN: 'Coin ban', banT: 'No new entries until the final bell · close only', by: 'Banned by', target: 'Banned player', undoN: 'Trade Undo', openW: 'entry rewound', closeW: 'close rewound', undoT2: 'Last fill erased', before: 'Equity before', after: 'Equity after', undoT: 'The last fill on that coin is erased, along with any liquidation that followed and its fees.', long: 'Long', short: 'Short', undo: 'Undo', ban: 'Ban', adv: 'Advances', champ: 'Champion', final: 'Final standings', stopped: 'Match stopped · rematch next', x2: 'Double PnL', x500: 'Final 2 min', upto: 'up to', teams: 'Teams', px: 'Prices · since start', feed: 'Live log', gap: 'Gap, 1st to 2nd', demo: 'Demo · simulated prices', none: 'No position', wait: 'Waiting for the first trade', why: 'How it was decided', whyT: 'Equity at the final bell, with open positions marked to the last price. Ties go to the higher peak during the match.' }
 };
-const WHY = { status: '지금은 주문을 받지 않아요', banned: '코인 밴으로 막힌 코인이에요. 열린 포지션은 닫을 수 있어요', lev: '레버리지 한도를 넘었어요', margin: '증거금은 $1 이상이에요', opposite: '반대 방향 포지션이 있어요. 먼저 닫아 주세요', cash: '잔고가 모자라요', noitem: '남은 아이템이 없어요', nofill: '되돌릴 체결이 없어요', prematch: '1대1 코인 밴은 경기 시작 전에만 써요', eventcoin: '이벤트 코인은 밴할 수 없어요', already: '이미 막힌 코인이에요', player: '선수를 확인해 주세요', coin: '코인을 확인해 주세요', started: '경기 시작 전에만 바꿀 수 있어요', fixed: '파이널의 손익 2배 코인은 타이틀 파트너 코인으로 고정이에요', x2: '손익 2배가 이미 시작됐어요', x500: '500배 구간이 이미 시작됐어요', ranks: '서로 다른 선수 세 명을 골라 주세요', minutes: '경기 시간은 2–60분이에요', amount: '금액을 확인해 주세요', nopos: '열린 포지션이 없어요', ended: '끝난 경기예요', prices: '시세가 아직 없어요', side: '방향을 골라 주세요', ev: '알 수 없는 이벤트예요', when: '시각을 확인해 주세요 (10초 뒤부터 24시간 안)', nosched: '예약된 시작이 없어요', sec: '쉬는 시간은 0–600초예요' };
+const WHY = { stale: '다른 운영 화면이 먼저 바꿨어요. 화면이 새 상태로 바뀌었으니 확인하고 다시 눌러 주세요', status: '지금은 주문을 받지 않아요', banned: '코인 밴으로 막힌 코인이에요. 열린 포지션은 닫을 수 있어요', lev: '레버리지 한도를 넘었어요', margin: '증거금은 $1 이상이에요', opposite: '반대 방향 포지션이 있어요. 먼저 닫아 주세요', cash: '잔고가 모자라요', noitem: '남은 아이템이 없어요', nofill: '되돌릴 체결이 없어요', prematch: '1대1 코인 밴은 경기 시작 전에만 써요', eventcoin: '이벤트 코인은 밴할 수 없어요', already: '이미 막힌 코인이에요', player: '선수를 확인해 주세요', coin: '코인을 확인해 주세요', started: '경기 시작 전에만 바꿀 수 있어요', fixed: '파이널의 손익 2배 코인은 타이틀 파트너 코인으로 고정이에요', x2: '손익 2배가 이미 시작됐어요', x500: '500배 구간이 이미 시작됐어요', ranks: '서로 다른 선수 세 명을 골라 주세요', minutes: '경기 시간은 2–60분이에요', amount: '금액을 확인해 주세요', nopos: '열린 포지션이 없어요', ended: '끝난 경기예요', prices: '시세가 아직 없어요', side: '방향을 골라 주세요', ev: '알 수 없는 이벤트예요', when: '시각을 확인해 주세요 (10초 뒤부터 24시간 안)', nosched: '예약된 시작이 없어요', sec: '쉬는 시간은 0–600초예요' };
 const BIG = new Set(['liq', 'undo', 'ban', 'x2', 'x2end', 'x500', 'lead', 'big', 'end', 'abort', 'start', 'rend', 'rstart', 'out', 'sweep', 'champ']);
 Object.assign(STAT.ko, { break: '라운드 사이' }); Object.assign(STAT.en, { break: 'Between rounds' });
 Object.assign(L.ko, { hot: '핫마켓', out: '탈락', alive: '생존', recap: '라운드 결과', nextR: '다음', runner: '준우승', live: '실시간 시세', champ1: '마지막 생존자', starts: '뒤 시작', wait2: '운영자가 시작해요', outR: '라운드 탈락', tbd: '대기' });
@@ -2256,8 +2256,10 @@ function act(ev, okMsg) {
 const codeKey = () => 'clash-code-' + LIVE.role + (LIVE.seat || '');
 const codeStore = () => { try { return LIVE.role === 'admin' ? localStorage : sessionStorage; } catch (e) { return sessionStorage; } };
 const code = () => (LIVE && (LIVE.code || codeStore().getItem(codeKey()) || sessionStorage.getItem(codeKey()))) || '';
+// 진행 명령은 이 화면이 본 상태를 함께 보낸다. 다른 운영자가 먼저 바꿨으면 서버가 stale로 거절(두 번 눌림·동시 조작 방지)
+const CAS_EV = new Set(['start', 'pause', 'resume', 'next', 'end', 'abort']);
 function send(ev, okMsg) {
-  fetch('/api/act', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code(), seat: LIVE.seat || null, ev }) })
+  fetch('/api/act', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ code: code(), seat: LIVE.seat || null, ev }, CAS_EV.has(ev.type) && G.s ? { expect: { status: G.s.status, round: G.s.round } } : {})) })
     .then((r) => r.json())
     .then((r) => { if (!r.ok) { toast(r.reason === 'venue' && r.msg ? r.msg : WHY[r.reason] || '처리하지 못했어요 (' + r.reason + ')'); if (r.reason === 'code') askCode(); } else if (okMsg) toast(okMsg); })
     .catch(() => toast('서버에 닿지 않아요. 운영 노트북과 같은 네트워크인지 확인해 주세요'));
@@ -2343,7 +2345,7 @@ function archiveNow() {
 }
 
 function liveNew(type, capital) {
-  fetch('/api/new', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code(), type, capital }) })
+  fetch('/api/new', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code(), type, capital, expect: { mid: G.midU } }) })
     .then((r) => r.json()).then((r) => toast(r.ok ? '새 경기를 열었어요. 모든 화면이 새 경기로 바뀌어요' : WHY[r.reason] || '새 경기를 열지 못했어요 (' + r.reason + ')'))
     .catch(() => toast('서버에 닿지 않아요'));
 }
@@ -3196,7 +3198,14 @@ for (const [id, k] of [['#btheme', 'theme'], ['#bconv', 'conv']]) $(id).addEvent
   stageLookSave(lang, k, k === 'theme' ? (look.dark ? 'light' : 'dark') : (look.gl ? 'kr' : 'gl'));
   render();
 });
-$('#bobs').addEventListener('click', () => copyText(location.origin + '/broadcast/' + (G.view === 'broadcast-en' ? 'en' : 'ko') + '?obs=1', 'OBS link copied'));
+// OBS 링크에는 3일짜리 방송 입장권(t=)을 붙인다. 운영 로그인이 있어야 만들 수 있고, 만든 기록은 감사 기록에 남는다
+function obsLink(path, msg) {
+  jpost('/api/ticket', { code: code(), kind: 'broadcast', days: 3 }).then((d) => {
+    if (!d.ok) { toast(WHY[d.reason] || '방송 입장권을 만들지 못했어요 (' + d.reason + ')'); if (d.reason === 'code') askCode(); return; }
+    copyText(location.origin + path + (path.includes('?') ? '&' : '?') + 't=' + encodeURIComponent(d.t), msg + ' · ' + new Date(d.exp).toLocaleString() + '까지');
+  }).catch(() => toast('서버에 닿지 않아요'));
+}
+$('#bobs').addEventListener('click', () => obsLink('/broadcast/' + (G.view === 'broadcast-en' ? 'en' : 'ko') + '?obs=1', 'OBS link copied'));
 $('#bfull').addEventListener('click', () => {
   const w = $('#bwrap'), p = w.requestFullscreen ? w.requestFullscreen() : null;
   if (p && p.catch) p.catch(() => toast('이 창에서는 전체 화면을 쓸 수 없어요. 링크를 새 탭으로 열면 돼요'));
@@ -3603,7 +3612,7 @@ $('#ag3').addEventListener('click', (e) => {
   else if (b.dataset.cp) copyText(linkOf(b.dataset.cp), b.dataset.cp.slice(1) + '번 좌석 입장 링크를 복사했어요');
   else if (b.dataset.show) { G.seatShow = G.seatShow || {}; G.seatShow[b.dataset.show] = !G.seatShow[b.dataset.show]; }
   else if (b.id === 'cp-all') copyText(G.s.order.map((id) => `${id.slice(1)}번 좌석 · ${G.s.players[id].name}: ${linkOf(id)}`).join('\n'), '좌석 링크를 모두 복사했어요');
-  else if (b.dataset.cpu) copyText(location.origin + b.dataset.cpu, '링크를 복사했어요');
+  else if (b.dataset.cpu) b.dataset.cpu.startsWith('/broadcast/') ? obsLink(b.dataset.cpu, '링크를 복사했어요') : copyText(location.origin + b.dataset.cpu, '링크를 복사했어요');
   else if (b.id === 'sp-add') { const R = G.set.rounds, lastR = R[R.length - 1] || {}; R.push({ min: 6, keep: Math.max(1, (lastR.keep || 2) - 1), lev: Math.min(125, (lastR.lev || 20) * 2), hot: 0, hotCoin: lastR.hotCoin, x500: false, xCoin: lastR.xCoin, xLev: 500, xMin: 2 }); G.keys.a3 = null; }
   else if (b.dataset.spdel) { G.set.rounds.splice(+b.dataset.spdel, 1); G.keys.a3 = null; }
   else if (b.id === 'sp-apply') applySettings();
@@ -3742,7 +3751,7 @@ function applyLive(ev) {
 // 기록 묶음 {id, from, evs}: 번호로 겹친 것은 거르고 빠진 번호는 서버에서 받아 메운다
 async function fetchLogU(id, from, to) {
   const parts = []; for (let a = from; a < to; a += 2000) parts.push([a, Math.min(to, a + 2000)]);
-  const rs = await Promise.all(parts.map(([a, b]) => fetch(`/api/log?id=${encodeURIComponent(id)}&from=${a}&to=${b}`, { cache: 'no-store' }).then((x) => x.json())));
+  const rs = await Promise.all(parts.map(([a, b]) => fetch(`/api/log?id=${encodeURIComponent(id)}&from=${a}&to=${b}${ticketNow ? "&t=" + encodeURIComponent(ticketNow.t) : urlTicket ? "&t=" + encodeURIComponent(urlTicket) : ""}`, { cache: 'no-store' }).then((x) => x.json())));
   const out = []; for (const j of rs) { if (!j.ok) throw new Error(j.reason || 'log'); out.push(...j.evs); }
   return out;
 }
@@ -3802,7 +3811,7 @@ function askCode() {
   if (LIVE.role === 'admin') return adminLogin(box);
   box.innerHTML = `<form><h3>${LIVE.role === 'player' ? '좌석 코드' : '운영 코드'}</h3><p>${LIVE.role === 'player' ? '운영팀이 보낸 좌석 코드예요. 입장 링크로 들어왔다면 자동으로 들어가요.' : '서버를 켤 때 화면과 data/codes.txt에 나온 운영 코드예요.'}</p><input id="lcode" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="코드"><button class="pri" type="submit">들어가기</button></form>`;
   document.body.appendChild(box);
-  box.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); sessionStorage.setItem('clash-code-' + LIVE.role + (LIVE.seat || ''), $('#lcode').value.trim()); box.remove(); toast('코드를 넣었어요. 틀리면 주문할 때 다시 물어봐요'); if (LIVE.role === 'admin') { loadSeats(); loadVenue(); } });
+  box.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); sessionStorage.setItem('clash-code-' + LIVE.role + (LIVE.seat || ''), $('#lcode').value.trim()); box.remove(); toast('코드를 넣었어요. 틀리면 주문할 때 다시 물어봐요'); ticketNow = null; retryMs = 1000; connect(); if (LIVE.role === 'admin') { loadSeats(); loadVenue(); } });
   $('#lcode').focus();
 }
 // 관리자는 아이디·비밀번호로 로그인하고, 받은 세션 토큰을 운영 코드 자리에 넣어 보낸다(30일, 이 기기에 남김)
@@ -3813,7 +3822,7 @@ function adminLogin(box) {
     e.preventDefault();
     jpost('/api/login', { id: $('#lid').value.trim(), password: $('#lpw').value }).then((d) => {
       if (!d.ok) { $('#lpw').value = ''; return toast(d.reason === 'locked' ? '틀린 시도가 많아 5분 동안 막혔어요' : '아이디나 비밀번호가 맞지 않아요'); }
-      codeStore().setItem('clash-code-admin', d.token); box.remove(); toast(d.id + ' 계정으로 들어왔어요 · 이 기기는 30일 동안 다시 묻지 않아요'); loadSeats(); loadVenue(); loadWatch();
+      codeStore().setItem('clash-code-admin', d.token); box.remove(); toast(d.id + ' 계정으로 들어왔어요 · 이 기기는 30일 동안 다시 묻지 않아요'); loadSeats(); loadVenue(); loadWatch(); ticketNow = null; retryMs = 1000; connect();
     }).catch(() => toast('서버에 닿지 않았어요'));
   });
   $('#lid').focus();
@@ -3824,6 +3833,46 @@ function liveNote(x) {
     ? `현장용 · ${LIVE.venue || ''} 실시간 시세. 테스트넷 경기라 선수가 지갑을 연결해 ${x.label || '거래소'}에 실제 주문을 내요(테스트넷 자금만). 체결가와 수량은 거래소 값으로 기록해요.`
     : `현장용 · ${LIVE.venue || ''} 실시간 시세. 주문·지갑·자금은 없고, 모든 체결은 운영 서버가 그 순간 호가로 계산해 기록에 남겨요.`;
 }
+// 실시간 줄은 입장권으로 붙는다: 운영·선수는 코드로 받고, 방송(OBS)은 주소의 t=, 심판·예전 링크는 입장권 없이(공용 자리).
+// 끊기면 1초부터 두 배씩 최대 15초 간격으로 다시 붙고, 입장권이 거절되면(401) 새로 받는다
+const urlTicket = new URLSearchParams(location.search).get('t') || '';
+let ticketNow = null, esNow = null, retryMs = 1000;
+async function ticketFor() {
+  if (LIVE.role === 'broadcast') return urlTicket;
+  if (LIVE.role !== 'admin' && LIVE.role !== 'player') return '';
+  if (ticketNow && ticketNow.exp - Date.now() > 60e3) return ticketNow.t;
+  if (!code()) return '';
+  try { const d = await jpost('/api/ticket', { code: code(), seat: LIVE.seat || null }); ticketNow = d.ok ? d : null; if (!d.ok && d.reason === 'code') askCode(); } catch (e) { ticketNow = null; }
+  return ticketNow ? ticketNow.t : '';
+}
+async function connect() {
+  if (esNow) { esNow.close(); esNow = null; }
+  const t = await ticketFor();
+  const q = new URLSearchParams();
+  // 방송·운영·심판은 호가·체결 없이 가벼운 줄(lite)로. 선수 화면만 호가를 받는다(좌석은 입장권이 정한다)
+  if (LIVE.role === 'player' && LIVE.seat) q.set('seat', LIVE.seat); else q.set('lite', '1');
+  if (t) q.set('t', t);
+  const es = esNow = new EventSource('/api/stream?' + q);
+  es.addEventListener('hello', (m) => { retryMs = 1000; helloInU(JSON.parse(m.data)); });
+  es.addEventListener('resume', (m) => { const d = JSON.parse(m.data); if (d.flow) setFlowU(d.flow); if (d.skin) G.skin = d.skin; evsInU(d); if (d.cam) camFromSrv(d.cam); G.keys = {}; });
+  es.addEventListener('flow', (m) => setFlowU(JSON.parse(m.data)));
+  es.addEventListener('skin', (m) => { G.skin = JSON.parse(m.data).id; G.keys = {}; route(); });
+  es.addEventListener('skins', (m) => { LIVE.skins = JSON.parse(m.data).skins; G.keys = {}; route(); });
+  es.addEventListener('cam', (m) => { camFromSrv(JSON.parse(m.data)); });
+  es.addEventListener('evs', (m) => evsInU(JSON.parse(m.data)));
+  es.addEventListener('book', (m) => { G.books = JSON.parse(m.data); G.lastMsg = Date.now(); });
+  es.addEventListener('presence', (m) => { G.pres = JSON.parse(m.data); });
+  // 연결이 살아 있는지는 1초마다 오는 시세 상태로 잰다(가벼운 줄은 호가를 안 받고, 호가는 안 바뀌면 안 온다)
+  es.addEventListener('feed', (m) => { G.feed = JSON.parse(m.data); G.lastMsg = Date.now(); });
+  es.onopen = () => { G.conn = true; };
+  es.onerror = () => {
+    G.conn = false;
+    if (es !== esNow || es.readyState !== 2) return; // 브라우저가 스스로 다시 붙는 중
+    es.close(); esNow = null; ticketNow = null;
+    setTimeout(connect, retryMs + Math.random() * 300); retryMs = Math.min(15000, retryMs * 2);
+  };
+}
+
 function startLive() {
   document.title = 'Onchain Clash · ' + ({ admin: '운영', player: '선수 좌석', broadcast: '방송', referee: '심판석' }[LIVE.role] || '');
   $('#brand-sub').textContent = ({ admin: '운영 화면', player: '선수 좌석', broadcast: '방송 화면', referee: '심판석' }[LIVE.role] || '경기 화면') + ' · ' + (LIVE.venue || '') + ' 실시간';
@@ -3835,24 +3884,10 @@ function startLive() {
   // 입장 링크(#c=코드)로 들어오면 코드를 기억하고 주소창에서는 지운다
   const hm = /(?:^#|[#&])c=([A-Za-z0-9]{4,32})/.exec(location.hash);
   if (hm && LIVE.role === 'player') { sessionStorage.setItem('clash-code-' + LIVE.role + (LIVE.seat || ''), hm[1]); history.replaceState(null, '', location.pathname + location.search); }
-  // 방송·운영·심판은 호가·체결 없이 가벼운 줄(lite)로. 예전 선수 화면만 호가를 받는다
   G.qU = []; G.loadingU = false;
-  const es = new EventSource('/api/stream' + (LIVE.role === 'player' && LIVE.seat ? '?seat=' + LIVE.seat : '?lite=1'));
-  es.addEventListener('hello', (m) => helloInU(JSON.parse(m.data)));
-  es.addEventListener('resume', (m) => { const d = JSON.parse(m.data); if (d.flow) setFlowU(d.flow); if (d.skin) G.skin = d.skin; evsInU(d); if (d.cam) camFromSrv(d.cam); G.keys = {}; });
-  es.addEventListener('flow', (m) => setFlowU(JSON.parse(m.data)));
-  es.addEventListener('skin', (m) => { G.skin = JSON.parse(m.data).id; G.keys = {}; route(); });
-  es.addEventListener('skins', (m) => { LIVE.skins = JSON.parse(m.data).skins; G.keys = {}; route(); });
-  es.addEventListener('cam', (m) => { camFromSrv(JSON.parse(m.data)); });
-  es.addEventListener('evs', (m) => evsInU(JSON.parse(m.data)));
-  es.addEventListener('book', (m) => { G.books = JSON.parse(m.data); G.lastMsg = Date.now(); });
-  es.addEventListener('presence', (m) => { G.pres = JSON.parse(m.data); });
+  connect();
   setInterval(connTick, 500);
   if (LIVE.role === 'admin') { loadSettings(); buildWatch(); loadWatch(); if (code()) loadSeats(); }
-  // 연결이 살아 있는지는 1초마다 오는 시세 상태로 잰다(가벼운 줄은 호가를 안 받고, 호가는 안 바뀌면 안 온다)
-  es.addEventListener('feed', (m) => { G.feed = JSON.parse(m.data); G.lastMsg = Date.now(); });
-  es.onopen = () => { G.conn = true; };
-  es.onerror = () => { G.conn = false; };
   if ((LIVE.role === 'player' || LIVE.role === 'admin') && !code()) askCode();
   // 남아 있던 관리자 토큰이 만료됐거나 서버에서 지워졌으면, 무엇을 누르기 전에 바로 로그인 창을 띄운다
   else if (LIVE.role === 'admin') jpost('/api/whoami', { code: code() }).then((d) => { if (!d.ok) { codeStore().removeItem(codeKey()); sessionStorage.removeItem(codeKey()); askCode(); } }).catch(() => {});

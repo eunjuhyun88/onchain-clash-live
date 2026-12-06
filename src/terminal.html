@@ -1105,7 +1105,7 @@ function evsIn(d) {
 }
 async function fetchLog(id, from, to) {
   const parts = []; for (let a = from; a < to; a += 2000) parts.push([a, Math.min(to, a + 2000)]);
-  const rs = await Promise.all(parts.map(([a, b]) => fetch(`/api/log?id=${encodeURIComponent(id)}&from=${a}&to=${b}`, { cache: 'no-store' }).then((x) => x.json())));
+  const rs = await Promise.all(parts.map(([a, b]) => fetch(`/api/log?id=${encodeURIComponent(id)}&from=${a}&to=${b}${TK ? '&t=' + encodeURIComponent(TK.t) : ''}`, { cache: 'no-store' }).then((x) => x.json())));
   const out = []; for (const j of rs) { if (!j.ok) throw new Error(j.reason || 'log'); out.push(...j.evs); }
   return out;
 }
@@ -1144,9 +1144,21 @@ function lagSample(w) {
   NETS.lags.push(Math.max(0, Date.now() + NETS.off - w)); if (NETS.lags.length > 40) NETS.lags.shift();
   const x = [...NETS.lags].sort((p, q) => p - q); NETS.lag = Math.round(x[Math.floor(x.length * 0.9)]);
 }
-function connect() {
+// 실시간 줄 입장권: 좌석 코드로 받는다(좌석은 입장권이 정해서 남의 좌석으로 붙을 수 없다). 만료 1분 전이면 새로
+let TK = null, connN = 0, retryMs = 1000;
+async function ticket() {
+  if (TK && TK.exp - Date.now() > 60e3) return TK.t;
+  if (!code()) return '';
+  try { const d = await fetch('/api/ticket', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code(), seat: LIVE.seat || null }) }).then((r) => r.json()); TK = d.ok ? d : null; if (!d.ok && d.reason === 'code') askCode(true); } catch (e) { TK = null; }
+  return TK ? TK.t : '';
+}
+async function connect() {
+  const n = ++connN;
+  const t = await ticket();
+  if (n !== connN) return; // 그 사이 더 새 연결이 시작됐다
+  try { if (G.es) G.es.close(); } catch (e) {}
   // 호가·체결은 보고 있는 코인 것만 받는다(코인 20개라 전부 받으면 무거움)
-  const es = new EventSource('/api/stream?seat=' + encodeURIComponent(LIVE.seat || '') + '&book=' + encodeURIComponent(G.coin || LS.get('coin', '') || ''));
+  const es = new EventSource('/api/stream?seat=' + encodeURIComponent(LIVE.seat || '') + '&book=' + encodeURIComponent(G.coin || LS.get('coin', '') || '') + (t ? '&t=' + encodeURIComponent(t) : ''));
   G.es = es;
   es.addEventListener('sid', (m) => { G.sid = JSON.parse(m.data).sid; G.watchSent = ''; ping(); });
   es.addEventListener('hello', (m) => helloIn(JSON.parse(m.data)));
@@ -1175,8 +1187,13 @@ function connect() {
   // 호가는 안 바뀌면 안 와서(테스트넷처럼 얇은 호가) 1초마다 오는 시세 상태로도 연결을 잰다
   es.addEventListener('feed', (m) => { G.feed = JSON.parse(m.data); G.lastMsg = Date.now(); });
   es.addEventListener('presence', (m) => { G.pres = JSON.parse(m.data); });
-  es.onopen = () => { G.conn = true; };
-  es.onerror = () => { G.conn = false; };
+  es.onopen = () => { G.conn = true; retryMs = 1000; };
+  // 끊겨 브라우저가 포기하면(입장권 거절 401·서버 꽉 참 503) 1초부터 두 배씩 최대 15초 간격으로 새 입장권으로 다시 붙는다
+  es.onerror = () => {
+    G.conn = false;
+    if (es !== G.es || es.readyState !== 2) return;
+    TK = null; setTimeout(connect, retryMs + Math.random() * 300); retryMs = Math.min(15000, retryMs * 2);
+  };
 }
 function askCode(again) {
   if ($('#login')) return;
@@ -1184,7 +1201,7 @@ function askCode(again) {
   box.className = 'modal'; box.id = 'login';
   box.innerHTML = `<div><form><h3>${again ? $t('좌석 코드를 다시 넣어 주세요', 'Enter your seat code again') : $t('좌석 코드', 'Seat code')}</h3><p>${$t('운영팀이 보낸 좌석 코드예요. 입장 링크로 들어왔다면 자동으로 들어가요.', 'The seat code the organizers sent you. If you opened your entry link, it fills in by itself.')}</p><input id="lcode" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="${$t('좌석 코드', 'Seat code')}"><div class="row"><button class="sbtn pri" type="submit">${$t('들어가기', 'Enter')}</button></div></form></div>`;
   document.body.appendChild(box);
-  box.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); sessionStorage.setItem('clash-code-player' + (LIVE.seat || ''), $('#lcode').value.trim()); box.remove(); });
+  box.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); sessionStorage.setItem('clash-code-player' + (LIVE.seat || ''), $('#lcode').value.trim()); box.remove(); TK = null; retryMs = 1000; connect(); });
   $('#lcode').focus();
 }
 
