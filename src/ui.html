@@ -427,6 +427,11 @@ td.num,th.num{text-align:right}
 .log time{font-family:var(--ft);color:var(--mut);margin-right:8px}
 .ag{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;margin-top:16px;align-items:start}
 .ag .wide{grid-column:1/-1}
+body:has(#v-admin:not([hidden])) header.top{position:sticky;top:0;z-index:8}
+.atabs{display:flex;gap:6px;margin-top:16px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)}
+.atabs button{flex:none;border:0;border-radius:10px 10px 0 0;background:transparent;color:var(--mut);font-weight:700;min-height:44px;padding:0 14px}
+.atabs button[aria-current]{background:var(--pan);color:var(--ink);box-shadow:inset 0 -3px 0 var(--ink)}
+#v-admin .ag:not(:has(> .card:not([hidden]))){display:none}
 .ev{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
 .ev p{margin:2px 0 0;font-size:14px;color:var(--mut)}
 .ev .ctrl{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
@@ -453,6 +458,7 @@ td.num,th.num{text-align:right}
 @media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;align-items:center;gap:12px;border:0}.stack td::before{content:attr(data-l);color:var(--mut);font-weight:700;flex:none}.stack td input,.stack td select{max-width:60%}}
 </style>
 <section class="view wrap" id="v-admin" hidden>
+  <nav class="atabs" id="atabs" aria-label="관리자 메뉴"></nav>
   <div class="ag" id="ag3"></div>
   <div class="ag" id="ag4" hidden></div>
   <div class="ag" id="ag5"></div>
@@ -2013,6 +2019,24 @@ function copyText(t, msg) {
   };
   if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(done, fb); else fb();
 }
+
+// Admin tabs: the cards stay where their builders put them; this only shows the ones of the chosen tab
+const ATABS = [['play', '진행'], ['set', '경기 설정'], ['seat', '선수·좌석'], ['cast', '방송'], ['watch', '시청·투표'], ['net', '테스트넷'], ['log', '기록']];
+const ATAB_OF = { '경기 설정': 'set', '새 경기 만들기': 'set', '선수 입장': 'seat', '선수와 팀': 'seat', '방송 연출': 'cast', '선수 화면 스킨': 'cast', '팬 투표 결과 넣기': 'watch', '이벤트 기록': 'log' };
+G.atab = localStorage.getItem('oc-atab') || 'play';
+function adminTabs() {
+  const n = {};
+  for (const c of $$('#v-admin .ag > .card')) {
+    const box = c.parentElement.id, h = c.querySelector('h3'), title = h ? (h.firstChild.textContent || '').trim() : '';
+    const t = box === 'ag5' ? 'watch' : box === 'ag4' ? 'net' : ATAB_OF[title] || 'play';
+    if (!c.parentElement.hidden) n[t] = (n[t] || 0) + 1;
+    c.hidden = t !== G.atab;
+  }
+  setHTML($('#atabs'), ATABS.filter(([k]) => n[k] || k === G.atab).map(([k, t]) => `<button type="button" data-atab="${k}"${k === G.atab ? ' aria-current="page"' : ''}>${t}</button>`).join(''));
+}
+$('#atabs').addEventListener('click', (e) => { const b = e.target.closest('[data-atab]'); if (!b) return; G.atab = b.dataset.atab; localStorage.setItem('oc-atab', G.atab); adminTabs(); });
+const moTabs = new MutationObserver(adminTabs);
+for (const id of ['#ag3', '#ag4', '#ag5', '#ag']) moTabs.observe($(id), { childList: true, attributes: true, attributeFilter: ['hidden'] });
 
 function buildAdmin3() {
   initSet();
