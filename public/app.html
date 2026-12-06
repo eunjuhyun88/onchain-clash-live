@@ -2598,15 +2598,17 @@ function syncCamCtl() {
 }
 
 // 관리자: 선수 화면 전체를 모아 보는 칸(누르면 그 화면을 방송에 고정)
+// Only touch the DOM when the markup changed: render() runs every 200ms and rewriting identical HTML makes the admin view flicker
+function setHTML(el, h) { if (el && el.__h !== h) { el.__h = h; el.innerHTML = h; } }
 function renderMV() {
   const el = $('#a-mv');
   if (!el) return;
   const s = G.s, rows = E.standings(s);
-  el.innerHTML = s.order.map((id) => {
+  setHTML(el, s.order.map((id) => {
     const p = s.players[id], r = rows.find((x) => x.id === id), on = G.cam.scene === 'pov' && G.cam.pid === id, coin = focusCoin(p), ps = Object.values(p.pos), st = stampFor(id, 'ko');
     if (p.out != null) return `<button type="button" class="mvc tv" disabled aria-label="${esc(p.name)} 탈락"><span class="mvh"><b>${esc(p.name)}</b><span>${p.out + 1}라운드 탈락</span></span></button>`;
     return `<button type="button" class="mvc tv${on ? ' on' : ''}" data-onair="${id}" aria-label="${esc(p.name)} 선수 화면을 방송에 내보내기"><span class="mvh"><b>${r.rank}. ${esc(p.name)}</b><span class="num">${usd(r.equity)}</span><span class="num ${tone(r.roi)}">${pct(r.roi)}</span></span><span class="mvg">${chart(coin, id, 280, 84, { n: 36, marks: true, stretch: true })}${st ? `<span class="stamp k-${st.k}">${esc(st.t)}</span>` : ''}</span><span class="mvp">${coin} 차트 · ${ps.map((x) => `${x.coin} ${sideKo(x.side)} ${x.lev}×`).join(', ') || '포지션 없음'}${Object.keys(p.banned).length ? ' · 막힘 ' + Object.keys(p.banned).join(', ') : ''}</span>${on ? '<i>방송 중</i>' : ''}</button>`;
-  }).join('');
+  }).join(''));
 }
 
 // 방송판 모양: 밝게(기본)·어둡게, 한국식(상승 빨강)·해외식(상승 초록). 주소의 ?theme=dark&conv=gl이 먼저고, 없으면 이 브라우저에 저장한 값
@@ -2785,7 +2787,7 @@ function fit() {
 
 function renderBoard() {
   const s = G.s, c = s.cfg, ev = evInfo('ko');
-  $('#board').innerHTML = `<div class="bm"><b>${esc(mlabel('ko'))}</b><span>${STAT.ko[s.status]} · ${mmss(s.t)} / ${mmss(c.durationMs)}</span></div><div class="bc tn" aria-label="남은 시간">${tnh(flowLeftU() != null ? left(flowLeftU()) : s.status === 'break' ? (LIVE ? '--:--' : left(BRK - G.brk)) : left(c.durationMs - s.t))}</div>${ev ? `<div class="be${ev.on ? ' on' : ''}">${esc(ev.t)}</div>` : ''}`;
+  setHTML($('#board'), `<div class="bm"><b>${esc(mlabel('ko'))}</b><span>${STAT.ko[s.status]} · ${mmss(s.t)} / ${mmss(c.durationMs)}</span></div><div class="bc tn" aria-label="남은 시간">${tnh(flowLeftU() != null ? left(flowLeftU()) : s.status === 'break' ? (LIVE ? '--:--' : left(BRK - G.brk)) : left(c.durationMs - s.t))}</div>${ev ? `<div class="be${ev.on ? ' on' : ''}">${esc(ev.t)}</div>` : ''}`);
   const t = { setup: '시작', running: '일시정지', paused: '재개', ended: '재경기', aborted: '재경기', break: '다음 라운드' }[s.status], b = $('#play');
   if (b.textContent !== t) b.textContent = t;
   for (const x of $$('#speed button')) x.setAttribute('aria-pressed', String(+x.dataset.sp === G.speed));
@@ -2837,7 +2839,7 @@ function renderAdmin() {
   $('#ax2st').textContent = s.x2.state === 'on' ? `진행 중 · ${s.x2.coin} · ${left(s.x2.endT - s.t)} 남음` : s.x2.state === 'done' ? `끝남 · ${s.x2.coin}` : c.x2.on ? `대기 · ${mmss(c.x2.atMs)}에 ${c.x2.coin}로 자동 시작` : '꺼짐 · 지금 실행으로만 시작해요';
   $('#ax5st').textContent = s.x500on ? `진행 중 · ${c.x500.coin} 최대 ${c.eventLev}배` : c.x500.on ? `대기 · ${mmss(c.durationMs - c.x500.windowMs)}에 ${c.x500.coin}로 자동 시작` : '꺼짐';
   const rows = E.standings(s);
-  $('#a-mon').innerHTML = `<table class="stack"><thead><tr><th class="num">순위</th><th>선수</th><th class="num">평가자산</th><th class="num">수익률</th><th class="num">증거금 사용</th><th>포지션</th><th>아이템</th><th>살펴볼 것</th></tr></thead><tbody>${rows.map((r) => {
+  setHTML($('#a-mon'), `<table class="stack"><thead><tr><th class="num">순위</th><th>선수</th><th class="num">평가자산</th><th class="num">수익률</th><th class="num">증거금 사용</th><th>포지션</th><th>아이템</th><th>살펴볼 것</th></tr></thead><tbody>${rows.map((r) => {
     const p = s.players[r.id], ps = Object.values(p.pos), m = ps.reduce((a, x) => a + x.margin, 0), w = [];
     if (ps.length && p.cash < p.start * 0.05) w.push('잔고 바닥');
     if (p.liqs >= 2) w.push(`강제청산 ${p.liqs}회`);
@@ -2845,8 +2847,8 @@ function renderAdmin() {
     if (r.roi <= -0.3) w.push('−30% 아래');
     if (p.out != null) w.push(`${p.out + 1}라운드 탈락`);
     return `<tr><td class="num">${r.rank}</td><td>${esc(p.name)}${isHuman(r.id) ? ' <span class="tag">사람</span>' : ''}</td><td class="num">${usd(r.equity)}</td><td class="num ${tone(r.roi)}">${pct(r.roi)}</td><td class="num">${r.equity > 0 ? Math.round((m / r.equity) * 100) : 0}%</td><td>${ps.map((x) => `${x.coin} ${sideKo(x.side)} ${x.lev}×`).join(', ') || '—'}</td><td>${itemTxt(p)}</td><td class="warn">${w.join(' · ')}</td></tr>`;
-  }).join('')}</tbody></table>`;
-  $('#a-log').innerHTML = s.notes.slice(-40).reverse().map((n) => `<p><time>${mmss(n.t)}</time>${esc(n.ko)}</p>`).join('') || '<p class="hint">아직 기록이 없어요.</p>';
+  }).join('')}</tbody></table>`);
+  setHTML($('#a-log'), s.notes.slice(-40).reverse().map((n) => `<p><time>${mmss(n.t)}</time>${esc(n.ko)}</p>`).join('') || '<p class="hint">아직 기록이 없어요.</p>');
   renderMV();
   renderAdmin3();
 }
