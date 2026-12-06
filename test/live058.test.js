@@ -53,7 +53,8 @@ test('0.5.8 실시간·주문·연출·로고', { timeout: 120000 }, async () =>
 
   // 가벼운 줄(방송·운영): 호가·시장·체결 없음
   const L = stream(base, '?lite=1');
-  const P = stream(base, '?seat=p1&book=BTC');
+  const tk = await post(base, '/api/ticket', { code: codes.seats.p1, seat: 'p1' });
+  const P = stream(base, '?seat=p1&book=BTC&t=' + encodeURIComponent(tk.t));
   await waitFor(() => L.of('hello').length && P.of('hello').length, 5000, 'hello');
   const h = P.of('hello')[0];
   assert.ok(h.cam && h.cam.scene, 'hello carries the broadcast scene');

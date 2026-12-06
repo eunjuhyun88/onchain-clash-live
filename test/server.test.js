@@ -179,7 +179,9 @@ test('0.3 경기 설정·프리셋·좌석 링크·접속 표시·운영자 아�
   assert.equal(bad.reason, 'settings'); assert.ok(bad.errors.length >= 2);
   assert.equal((await post(base, '/api/new', { code: 'nope', settings: {} })).reason, 'code');
   // 4인 2라운드로 새 경기
-  const es = stream(base + '/api/stream?seat=p1');
+  // 좌석 표시는 입장권으로만(선수 코드로 받은 입장권은 그 좌석에 묶인다)
+  const tk1 = await post(base, '/api/ticket', { code: codes.seats.p1, seat: 'p1' });
+  const es = stream(base + '/api/stream?seat=p2&t=' + encodeURIComponent(tk1.t));
   await waitFor(() => es.hello.length, 8000, 'hello');
   const set = { players: 4, capital: 50000, rank: 'roi', minTrades: 1, rounds: [{ min: 2, keep: 2, lev: 30, hot: 2, hotCoin: 'SOL' }, { min: 2, keep: 1, lev: 60, x500: true, xCoin: 'ETH', xLev: 300, xMin: 1 }] };
   const ok = await post(base, '/api/new', { code: codes.admin, settings: set });
