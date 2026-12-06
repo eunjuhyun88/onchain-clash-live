@@ -984,6 +984,12 @@ const PER_TICKET = 4; const ticketConns = new Map();
 // 리그 사이트(시청자 앞단)와 나눈 비밀값. 정해 두면 요약·응원·투표는 이 값을 가진 요청만 받는다
 const LIVE_SECRET = process.env.LIVE_ORIGIN_SECRET || '';
 const fromLeague = (req) => !!LIVE_SECRET && safeEq(String(req.headers['x-live-secret'] || ''), LIVE_SECRET);
+// 시청자 요청 전체 한도(초당 VIEWER_RPS, 기본 1000·순간 2배): 넘치면 곧바로 429로 돌려 운영·선수 요청이 줄 서지 않게 한다
+const VIEWER_RPS = Math.max(1, +process.env.VIEWER_RPS || 1000);
+const VIEW_GATE = makeLimiter(VIEWER_RPS * 2, VIEWER_RPS, Date.now);
+// 시청자 같은 누름(cid) 기억은 운영·선수 주문 기억(CIDS)과 따로: 시청자가 몰려도 주문 중복 막이가 밀려나지 않게. 기기·종류마다 마지막 하나(2분)
+const VCIDS = new Map();
+setInterval(() => { const t = Date.now(); for (const [k, v] of VCIDS) if (t - v.at > 120000) VCIDS.delete(k); }, 30000).unref();
 const SUMMARY = makeSummary({ match: () => M, standings: E.standings, roundName: E.roundName, maxDelaySec: MAX_DELAY, viewer: () => { if (M) VIEW.matchSeen(M.id); return VIEW.state(null); } });
 setInterval(() => SUMMARY.tick(), 1000).unref();
 
@@ -1162,6 +1168,7 @@ const server = http.createServer(async (req, res) => {
   if (p.startsWith('/api/viewer/') && p !== '/api/viewer/admin') {
     // 시청자 요청: 코드도 없고 경기·주문·키·운영 상태에는 닿지 않는다. 주소·기기별 토큰 버킷으로 속도를 막고 본문은 1KB까지
     if (LIVE_SECRET && !fromLeague(req)) { res.writeHead(403, { 'content-type': 'application/json' }); return res.end('{"ok":false,"reason":"origin"}'); }
+    if (!VIEW_GATE.take('*')) { NET.shed = (NET.shed || 0) + 1; res.writeHead(429, { 'content-type': 'application/json', 'cache-control': 'no-store', 'retry-after': '1' }); return res.end('{"ok":false,"reason":"slow"}'); }
     // 리그 사이트를 거쳐 온 요청은 리그가 알려 준 시청자 주소로 센다(비밀값이 맞을 때만 믿는다)
     const fwd = LIVE_SECRET ? String(req.headers['x-viewer-ip'] || '').slice(0, 64) : '';
     const ip = fwd || clientIp(req) || req.socket.remoteAddress || 'x';
@@ -1179,14 +1186,15 @@ const server = http.createServer(async (req, res) => {
       const did = viewerId(req, b.did);
       if (!VIEW.limit.dev(did)) return vj(vfail('slow'), 429, did);
       // 같은 누름(cid)을 다시 보내면 처음 결과를 그대로(네트워크 재시도·두 번 클릭)
-      const cid = typeof b.cid === 'string' && /^[A-Za-z0-9_-]{6,40}$/.test(b.cid) ? 'v|' + did + '|' + b.cid : null;
-      const hit = cid && CIDS.get(cid);
+      const cid = typeof b.cid === 'string' && /^[A-Za-z0-9_-]{6,40}$/.test(b.cid) ? b.cid : null;
+      const vk = p + '|' + did; const last = cid && VCIDS.get(vk);
+      const hit = last && last.cid === cid ? last : null;
       if (hit) { NET.dups++; return vj(Object.assign({}, hit.r, { dup: true }), 200, did); }
       if (M) VIEW.matchSeen(M.id);
       const r = p === '/api/viewer/cheer' ? VIEW.cheer(did, String(b.pid || ''), M ? Object.keys(M.s.players) : null) : VIEW.answer(did, String(b.poll || ''), b.opt);
       if (r.ok && p === '/api/viewer/cheer') viewerSoon();
       const out = Object.assign(r, { id: did });
-      if (cid) { CIDS.set(cid, { at: Date.now(), r: out }); if (CIDS.size > 5000) CIDS.delete(CIDS.keys().next().value); }
+      if (cid) { VCIDS.delete(vk); VCIDS.set(vk, { cid, at: Date.now(), r: out }); if (VCIDS.size > 200000) VCIDS.delete(VCIDS.keys().next().value); }
       return vj(out, 200, did);
     }
     res.writeHead(404); return res.end('not found');

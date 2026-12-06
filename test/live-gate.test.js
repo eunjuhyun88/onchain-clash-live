@@ -116,3 +116,34 @@ test('서버: 잠긴 실시간 줄 · 요약 비밀값 · 같은 응원 한 번 
   const a2 = await pj(base, '/api/act', { code: admin, ev: { type: 'start' }, expect: x }); assert.equal(a2.reason, 'stale');
   const n1 = await pj(base, '/api/new', { code: admin, type: 'survival', expect: { mid: 'not-this-one' } }); assert.equal(n1.reason, 'stale');
 });
+
+test('시청자가 몰려도: 같은 응원 막이가 밀려나지 않고, 전체 한도를 넘으면 바로 429', { timeout: 60000 }, async () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'clash-gate2-'));
+  const port = 29000 + Math.floor(Math.random() * 900); const base = 'http://127.0.0.1:' + port;
+  const SECRET = 'live-secret-for-test-0123456789';
+  start(['--venue', 'sim', '--port', String(port), '--data', data, '--fresh'], { STREAM_PUBLIC: '0', LIVE_ORIGIN_SECRET: SECRET, VIEWER_RPS: '4000' });
+  await waitFor(() => fetch(base + '/api/health').then((r) => r.ok), 10000, 'up');
+  const admin = await adminToken(base);
+  assert.ok((await pj(base, '/api/new', { code: admin, settings: { players: 4, capital: 100000, rounds: [{ min: 5, keep: 2, lev: 20 }] } })).ok);
+  await sleep(1200);
+  const H = (i) => ({ 'x-live-secret': SECRET, 'x-viewer-ip': '10.1.' + (i >> 8) + '.' + (i & 255) });
+  const did = 'device-first-aaaaaaaaaaa';
+  assert.equal((await pj(base, '/api/viewer/cheer', { pid: 'p1', did, cid: 'cheer-first' }, H(0))).mine, 'p1');
+  // 다른 기기 6000명이 응원한 뒤(예전 공용 기억 5000칸을 넘는 수) 같은 cid를 다시 보내도 중복으로 막힌다
+  for (let k = 0; k < 6; k++) await Promise.all(Array.from({ length: 1000 }, (_, j) => { const i = k * 1000 + j + 1; return pj(base, '/api/viewer/cheer', { pid: 'p2', did: 'device-many-' + String(i).padStart(10, '0'), cid: 'c-' + i + '-xyz' }, H(i)); }));
+  const again = await pj(base, '/api/viewer/cheer', { pid: 'p3', did, cid: 'cheer-first' }, H(0));
+  assert.ok(again.dup, JSON.stringify(again)); assert.equal(again.mine, 'p1');
+  // 운영 주문 기억(CIDS)도 시청자에 밀려나지 않는다: 관리자 같은 cid 두 번 → 두 번째는 dup
+  const x = { status: 'setup', round: 0 };
+  const a1 = await pj(base, '/api/act', { code: admin, cid: 'admin-op-0001', ev: { type: 'start' }, expect: x }); assert.ok(a1.ok, JSON.stringify(a1));
+  await Promise.all(Array.from({ length: 1000 }, (_, j) => pj(base, '/api/viewer/answer', { poll: 'none', opt: 0, did: 'device-many-' + String(j + 1).padStart(10, '0'), cid: 'a-' + j + '-xyz' }, H(j + 1))));
+  assert.ok((await pj(base, '/api/act', { code: admin, cid: 'admin-op-0001', ev: { type: 'start' }, expect: x })).dup);
+
+  // 전체 한도: 초당 5(순간 10)로 띄우면 넘친 요청은 바로 429, 운영 요청은 그대로
+  const port2 = port + 1000; const base2 = 'http://127.0.0.1:' + port2;
+  start(['--venue', 'sim', '--port', String(port2), '--data', fs.mkdtempSync(path.join(os.tmpdir(), 'clash-gate3-')), '--fresh'], { STREAM_PUBLIC: '0', LIVE_ORIGIN_SECRET: SECRET, VIEWER_RPS: '5' });
+  await waitFor(() => fetch(base2 + '/api/health').then((r) => r.ok), 10000, 'up2');
+  const codes = await Promise.all(Array.from({ length: 40 }, (_, i) => fetch(base2 + '/api/viewer/state?did=device-many-' + String(i).padStart(10, '0'), { headers: H(i) }).then((r) => r.status)));
+  assert.ok(codes.filter((c) => c === 200).length <= 11, codes.join()); assert.ok(codes.filter((c) => c === 429).length >= 29, codes.join());
+  assert.equal((await fetch(base2 + '/api/health')).status, 200);
+});
