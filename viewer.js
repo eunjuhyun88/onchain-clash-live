@@ -8,6 +8,9 @@ const path = require('path');
 const DID_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const SRC_RE = /^[a-z0-9][a-z0-9_.-]{0,23}$/;
 const YT_RE = /^[A-Za-z0-9_-]{11}$/;
+// 채널: UC로 시작하는 채널 ID(24자) 또는 @핸들(한글 핸들도 있어요). 채널은 지금 라이브 중인 영상으로 바꿔서 띄운다(refreshLive)
+const CH_RE = /^(?:UC[A-Za-z0-9_-]{22}|@[\p{L}\p{N}._·-]{3,30})$/u;
+const MAX_STREAMS = 12;
 const MAX_DELAY = 300; // 순위 지연 최대 초
 const MAX_POLLS = 50;
 const MAX_SRC = 200; // 서로 다른 src 태그 수 상한(넘으면 '(other)')
@@ -23,7 +26,8 @@ const MSG = {
   slow: { ko: '너무 빨라요. 잠깐 뒤에 다시 눌러 주세요.', en: 'Too fast. Please try again in a moment.' },
   device: { ko: '기기 번호가 올바르지 않아요.', en: 'The device id is not valid.' },
   delay: { ko: '지연은 0~300초 사이 정수여야 해요.', en: 'Delay must be a whole number from 0 to 300 seconds.' },
-  youtube: { ko: '유튜브 영상 ID(11자) 또는 주소를 넣어 주세요.', en: 'Enter an 11 character YouTube video ID or a YouTube link.' },
+  youtube: { ko: '유튜브 영상 ID(11자), 영상 주소, @핸들, 채널 ID(UC…), 채널 주소 중 하나를 넣어 주세요.', en: 'Enter a YouTube video ID or link, an @handle, a channel ID (UC...), or a channel link.' },
+  streams: { ko: '추가 방송은 한 줄에 하나씩 "이름, 채널"로 적어 주세요. 이름은 30자까지, 12개까지예요.', en: 'Write one extra stream per line as "name, channel". Names are up to 30 characters, 12 streams at most.' },
   question: { ko: '질문(한국어·영어)을 모두 적어 주세요. 200자까지예요.', en: 'Write the question in both Korean and English, up to 200 characters.' },
   options: { ko: '보기는 2~6개이고, 보기마다 한국어·영어를 모두 적어야 해요. 60자까지예요.', en: 'A poll needs 2 to 6 options, each in Korean and English, up to 60 characters.' },
   closeAt: { ko: '마감 시각은 지금보다 뒤여야 해요(최대 7일).', en: 'The close time must be in the future (7 days at most).' },
@@ -50,13 +54,46 @@ function makeLimiter(cap, perSec, now) {
   };
 }
 
-/** 유튜브 ID 또는 주소 → 11자 ID, 빈 값은 ''(꺼짐), 틀리면 null */
+/** 유튜브 영상 ID·주소 → 11자 ID, 채널(@핸들·UC…·채널 주소) → '@핸들' 또는 'UC…', 빈 값은 ''(꺼짐), 틀리면 null */
 function parseYoutube(v) {
   const s = String(v == null ? '' : v).trim();
   if (!s) return '';
-  if (YT_RE.test(s)) return s;
+  if (YT_RE.test(s) || CH_RE.test(s)) return s;
   const m = /^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|live\/|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[?&#/].*)?$/.exec(s);
-  return m ? m[1] : null;
+  if (m) return m[1];
+  const c = /^https?:\/\/(?:www\.|m\.)?youtube\.com\/(?:channel\/(UC[A-Za-z0-9_-]{22})|(@[^/?#\s]+))(?:\/(?:live|streams|featured|videos)?)?\/?(?:[?#].*)?$/.exec(s);
+  if (!c) return null;
+  if (c[1]) return c[1];
+  let h; try { h = decodeURIComponent(c[2]); } catch (e) { return null; }
+  return CH_RE.test(h) ? h : null;
+}
+const isChannel = (y) => CH_RE.test(String(y || ''));
+
+/** 추가 방송 목록: 줄마다 "이름, 채널"인 글 또는 [{ name, yt }] → [{ name, yt }], 틀리면 null */
+function parseStreams(v) {
+  const raw = Array.isArray(v) ? v : String(v == null ? '' : v).split('\n').filter((x) => x.trim()).map((x) => { const i = x.lastIndexOf(','); return i < 0 ? { name: '', yt: x } : { name: x.slice(0, i), yt: x.slice(i + 1) }; });
+  if (raw.length > MAX_STREAMS) return null;
+  const out = [];
+  for (const x of raw) {
+    const name = String((x && x.name) || '').trim(); const yt = parseYoutube(x && x.yt);
+    if (!name || name.length > 30 || !yt) return null;
+    out.push({ name, yt });
+  }
+  return out;
+}
+
+/** 채널의 /live 페이지를 읽어 지금 라이브 중인 영상을 찾는다. { vid, why }: why = live | offline | upcoming | noembed | nochannel */
+async function ytLive(ref, get = fetch) {
+  const p = ref[0] === '@' ? '@' + encodeURIComponent(ref.slice(1)) : 'channel/' + ref;
+  const r = await get(`https://www.youtube.com/${p}/live`, { headers: { 'user-agent': 'Mozilla/5.0', 'accept-language': 'en' }, redirect: 'follow', signal: AbortSignal.timeout(10000) });
+  if (r.status === 404) return { vid: '', why: 'nochannel' };
+  if (!r.ok) throw new Error('http ' + r.status);
+  const h = await r.text();
+  const c = /<link rel="canonical" href="https:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})"/.exec(h);
+  if (!c) return { vid: '', why: 'offline' };
+  if (!/"isLive":true/.test(h)) return { vid: '', why: /"isUpcoming":true/.test(h) ? 'upcoming' : 'offline' };
+  if (/"playableInEmbed":false/.test(h)) return { vid: '', why: 'noembed' };
+  return { vid: c[1], why: 'live' };
 }
 
 function cleanSrc(v) {
@@ -69,11 +106,11 @@ function createViewer(opts) {
   const o = opts || {};
   const now = o.now || Date.now;
   const file = o.file || null;
-  const S = { cfg: { ytKo: '', ytEn: '', delaySec: 0 }, mid: null, cheers: {}, polls: [], seq: 1, src: {} };
+  const S = { cfg: { ytKo: '', ytEn: '', delaySec: 0, streams: [] }, mid: null, cheers: {}, polls: [], seq: 1, src: {} };
   if (file) {
     try {
       const f = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (f.cfg) { S.cfg.ytKo = parseYoutube(f.cfg.ytKo) || ''; S.cfg.ytEn = parseYoutube(f.cfg.ytEn) || ''; const d = Number(f.cfg.delaySec); if (Number.isInteger(d) && d >= 0 && d <= MAX_DELAY) S.cfg.delaySec = d; }
+      if (f.cfg) { S.cfg.ytKo = parseYoutube(f.cfg.ytKo) || ''; S.cfg.ytEn = parseYoutube(f.cfg.ytEn) || ''; const d = Number(f.cfg.delaySec); if (Number.isInteger(d) && d >= 0 && d <= MAX_DELAY) S.cfg.delaySec = d; S.cfg.streams = parseStreams(f.cfg.streams || []) || []; }
       S.mid = f.mid == null ? null : String(f.mid);
       for (const [k, v] of Object.entries(f.cheers || {})) if (DID_RE.test(k) && /^p[1-8]$/.test(v)) S.cheers[k] = v;
       S.polls = Array.isArray(f.polls) ? f.polls.slice(-MAX_POLLS) : [];
@@ -81,6 +118,11 @@ function createViewer(opts) {
       for (const [k, v] of Object.entries(f.src || {})) if (Number.isFinite(v) && v > 0) S.src[k] = Math.floor(v);
     } catch (e) { /* 처음이거나 못 읽으면 빈 상태 */ }
   }
+  // 채널 → 지금 라이브 영상. 저장하지 않는다(서버를 켜면 곧 다시 읽는다)
+  let LIVE = {};
+  const cfgOut = () => Object.assign({}, S.cfg, { streams: S.cfg.streams.map((x) => Object.assign({}, x)) });
+  const chans = () => [...new Set([S.cfg.ytKo, S.cfg.ytEn, ...S.cfg.streams.map((x) => x.yt)].filter(isChannel))];
+  const liveMap = () => { const o = {}; for (const [k, v] of Object.entries(LIVE)) if (v.vid) o[k] = v.vid; return o; };
   let timer = null;
   function flush() {
     if (timer) { clearTimeout(timer); timer = null; }
@@ -110,16 +152,28 @@ function createViewer(opts) {
 
   return {
     flush,
-    cfg: () => Object.assign({}, S.cfg),
+    cfg: () => cfgOut(),
+    // 설정에 든 채널마다 get(채널)으로 라이브 영상을 다시 읽는다. 보이는 값이 바뀌었으면 true
+    async refreshLive(get) {
+      const refs = chans();
+      const before = JSON.stringify(liveMap());
+      const next = {};
+      await Promise.all(refs.map(async (ref) => {
+        try { next[ref] = Object.assign({ at: now() }, await get(ref)); } catch (e) { next[ref] = { vid: (LIVE[ref] && LIVE[ref].vid) || '', why: 'error', at: now() }; }
+      }));
+      LIVE = next;
+      return JSON.stringify(liveMap()) !== before;
+    },
     // 경기가 바뀌면 응원은 새로 센다(투표는 경기와 상관없이 이어진다)
     matchSeen(mid) { const m = mid == null ? null : String(mid); if (m !== S.mid) { S.mid = m; S.cheers = {}; save(); } },
     limit: { ip: (k) => ipLim.take(k), dev: (k) => devLim.take(k), read: (k) => readLim.take(k) },
     hit(src) { let k = cleanSrc(src); if (!(k in S.src) && Object.keys(S.src).length >= MAX_SRC) k = '(other)'; S.src[k] = (S.src[k] || 0) + 1; save(); return k; },
     srcCounts: () => Object.assign({}, S.src),
     setConfig(b) {
-      const next = Object.assign({}, S.cfg);
+      const next = cfgOut();
       if (b.ytKo !== undefined) { const v = parseYoutube(b.ytKo); if (v === null) return fail('youtube'); next.ytKo = v; }
       if (b.ytEn !== undefined) { const v = parseYoutube(b.ytEn); if (v === null) return fail('youtube'); next.ytEn = v; }
+      if (b.streams !== undefined) { const v = parseStreams(b.streams); if (v === null) return fail('streams'); next.streams = v; }
       if (b.delaySec !== undefined) {
         const raw = typeof b.delaySec === 'string' ? b.delaySec.trim() : b.delaySec;
         const d = typeof raw === 'string' && !/^\d{1,3}$/.test(raw) ? NaN : Number(raw);
@@ -127,7 +181,7 @@ function createViewer(opts) {
         next.delaySec = d;
       }
       S.cfg = next; save();
-      return { ok: true, cfg: Object.assign({}, next) };
+      return { ok: true, cfg: cfgOut() };
     },
     cheer(did, pid, validPids) {
       if (!DID_RE.test(String(did || ''))) return fail('device');
@@ -182,15 +236,15 @@ function createViewer(opts) {
     // 시청자에게 보여 주는 전체 상태(기기별 내 선택 포함)
     state(did) {
       const t = now();
-      return { ok: true, now: t, cfg: Object.assign({}, S.cfg), cheers: counts(), mine: did ? S.cheers[did] || null : null, polls: S.polls.slice(-10).map((p) => pollPub(p, did, t)) };
+      return { ok: true, now: t, cfg: cfgOut(), live: liveMap(), cheers: counts(), mine: did ? S.cheers[did] || null : null, polls: S.polls.slice(-10).map((p) => pollPub(p, did, t)) };
     },
     // 방송·실시간 줄에 싣는 기기 없는 요약
-    pub: () => ({ cheers: counts(), cfg: Object.assign({}, S.cfg) }),
+    pub: () => ({ cheers: counts(), cfg: cfgOut(), live: liveMap() }),
     // 운영 화면: 모든 투표(집계는 마감 전에도 운영자는 본다)와 src 집계
     admin() {
       const t = now();
       return {
-        ok: true, now: t, cfg: Object.assign({}, S.cfg), cheers: counts(), src: Object.assign({}, S.src),
+        ok: true, now: t, cfg: cfgOut(), live: Object.assign({}, LIVE), cheers: counts(), src: Object.assign({}, S.src),
         polls: S.polls.map((p) => {
           const c = p.options.map(() => 0); for (const v of Object.values(p.answers)) c[v]++;
           return Object.assign(pollPub(p, null, t), { counts: c, total: c.reduce((a, b) => a + b, 0) });
@@ -200,4 +254,4 @@ function createViewer(opts) {
   };
 }
 
-module.exports = { createViewer, makeLimiter, fail, parseYoutube, cleanSrc, MSG, DID_RE, MAX_DELAY };
+module.exports = { createViewer, makeLimiter, fail, parseYoutube, parseStreams, ytLive, isChannel, cleanSrc, MSG, DID_RE, MAX_DELAY };

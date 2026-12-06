@@ -31,7 +31,7 @@ const { makeStore, makeKlines } = require('./candles.js');
 const { makeExec } = require('./exec.js');
 const { makeHlExec } = require('./exec-hl.js');
 const { makeRisexExec } = require('./exec-risex.js');
-const { createViewer, fail: vfail, DID_RE } = require('./viewer.js');
+const { createViewer, fail: vfail, DID_RE, ytLive } = require('./viewer.js');
 
 // ---------- 설정 ----------
 const ARGS = {};
@@ -933,6 +933,13 @@ function viewerSend() {
   for (const c of clients) sseRaw(c, 'viewer', x);
 }
 setInterval(viewerSend, 3000).unref();
+// 유튜브 채널로 넣은 방송: 1분마다 채널의 /live 를 읽어 지금 라이브 영상으로 바꾼다(로그인·API 키 없음). 채널이 없으면 아무것도 읽지 않는다
+let ytBusy = false;
+async function ytTick() {
+  if (ytBusy) return; ytBusy = true;
+  try { if (await VIEW.refreshLive((ref) => ytLive(ref))) viewerSend(); } catch (e) { log('[시청] 유튜브 라이브 확인 실패 · ' + e.message); } finally { ytBusy = false; }
+}
+setInterval(ytTick, 60000).unref(); ytTick();
 // 기기 번호: 쿠키(httpOnly)가 있으면 그것, 없으면 화면이 localStorage에서 보낸 값, 둘 다 없으면 새로 만든다
 function viewerId(req, bodyDid) {
   const ck = /(?:^|;\s*)oc_did=([A-Za-z0-9_-]{16,64})(?:;|$)/.exec(String(req.headers.cookie || ''));
@@ -1296,6 +1303,7 @@ const server = http.createServer(async (req, res) => {
     else if (op === 'remove') r = VIEW.removePoll(pid);
     else return json({ ok: false, reason: 'op' });
     if (r.ok) { log(`[시청] ${w.admin} · ${op}${pid ? ' ' + pid : ''}`); viewerSend(); }
+    if (r.ok && op === 'config') await ytTick(); // 새 채널은 바로 확인해서 운영 화면에 상태를 보여준다
     return json(Object.assign({}, r, { state: VIEW.admin() }));
   }
   const POSTS = ['/api/act', '/api/new', '/api/names', '/api/presets', '/api/seats', '/api/venue', '/api/venue/keys', '/api/venue/prepare', '/api/venue/flatten', '/api/venue/smoke', '/api/venue/fund'];

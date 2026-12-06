@@ -6,7 +6,7 @@ const { adminToken } = require('./admin-login');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { createViewer, makeLimiter, parseYoutube, cleanSrc } = require('../viewer.js');
+const { createViewer, makeLimiter, parseYoutube, parseStreams, ytLive, cleanSrc } = require('../viewer.js');
 
 const D1 = 'device-aaaaaaaaaaaa-1', D2 = 'device-bbbbbbbbbbbb-2';
 const PIDS = ['p1', 'p2', 'p3'];
@@ -83,11 +83,54 @@ test('순위 지연 설정: 0~300 정수만, 유튜브는 ID나 주소만', () =
   assert.strictEqual(v.setConfig({ delaySec: '45' }).cfg.delaySec, 45);
   assert.strictEqual(v.setConfig({ delaySec: 300 }).cfg.delaySec, 300);
   assert.strictEqual(v.setConfig({ ytKo: 'dQw4w9WgXcQ', ytEn: 'https://youtu.be/dQw4w9WgXcQ?t=3' }).ok, true);
-  assert.deepStrictEqual(v.cfg(), { ytKo: 'dQw4w9WgXcQ', ytEn: 'dQw4w9WgXcQ', delaySec: 300 });
+  assert.deepStrictEqual(v.cfg(), { ytKo: 'dQw4w9WgXcQ', ytEn: 'dQw4w9WgXcQ', delaySec: 300, streams: [] });
   assert.strictEqual(v.setConfig({ ytKo: 'javascript:alert(1)' }).reason, 'youtube');
   assert.strictEqual(parseYoutube('https://www.youtube.com/watch?v=dQw4w9WgXcQ&x=1'), 'dQw4w9WgXcQ');
   assert.strictEqual(parseYoutube('https://evil.example/watch?v=dQw4w9WgXcQ'), null);
   assert.strictEqual(cleanSrc('X_Space'), 'x_space'); assert.strictEqual(cleanSrc('a b<script>'), '(other)'); assert.strictEqual(cleanSrc(null), '(none)');
+});
+
+test('유튜브 채널: @핸들·채널 ID·채널 주소를 받고, 추가 방송은 "이름, 채널" 줄로', () => {
+  const UC = 'UCSJ4gkVC6NrvII8umztf0Ow';
+  assert.strictEqual(parseYoutube('@LofiGirl'), '@LofiGirl');
+  assert.strictEqual(parseYoutube('https://www.youtube.com/@LofiGirl/live'), '@LofiGirl');
+  assert.strictEqual(parseYoutube(`https://www.youtube.com/channel/${UC}/streams`), UC);
+  assert.strictEqual(parseYoutube('https://www.youtube.com/@' + encodeURIComponent('민수짱')), '@민수짱');
+  for (const bad of ['@a', '@x/y', 'https://www.youtube.com/@a"b', 'https://evil.example/@LofiGirl', 'UC123']) assert.strictEqual(parseYoutube(bad), null, bad);
+  assert.deepStrictEqual(parseStreams('민수, @minsu1\n\nOfficial, Main, ' + UC), [{ name: '민수', yt: '@minsu1' }, { name: 'Official, Main', yt: UC }]);
+  for (const bad of ['@minsu1', ', @minsu1', 'a, nope', Array.from({ length: 13 }, (_, i) => `p${i}, @chan${i}x`).join('\n'), 'x'.repeat(31) + ', @minsu1']) assert.strictEqual(parseStreams(bad), null, bad.slice(0, 40));
+  const { v } = mk();
+  assert.strictEqual(v.setConfig({ streams: 'nope' }).reason, 'streams');
+  assert.deepStrictEqual(v.setConfig({ ytKo: '@official', streams: '민수, @minsu1' }).cfg.streams, [{ name: '민수', yt: '@minsu1' }]);
+});
+
+test('유튜브 채널: 라이브 영상만 화면에 보내고, 확인이 실패하면 직전 값을 지켜요', async () => {
+  const { v } = mk();
+  v.setConfig({ ytKo: '@official', ytEn: 'dQw4w9WgXcQ', streams: '민수, @minsu1\n지수, @jisu1' });
+  const asked = [];
+  let ans = { '@official': { vid: 'AAAAAAAAAAA', why: 'live' }, '@minsu1': { vid: '', why: 'noembed' }, '@jisu1': { vid: 'BBBBBBBBBBB', why: 'live' } };
+  assert.strictEqual(await v.refreshLive(async (r) => { asked.push(r); return ans[r]; }), true);
+  assert.deepStrictEqual(asked.sort(), ['@jisu1', '@minsu1', '@official']); // 영상 ID는 묻지 않아요
+  assert.deepStrictEqual(v.pub().live, { '@official': 'AAAAAAAAAAA', '@jisu1': 'BBBBBBBBBBB' });
+  assert.strictEqual(v.admin().live['@minsu1'].why, 'noembed');
+  assert.strictEqual(await v.refreshLive(async (r) => { if (r === '@jisu1') throw new Error('net'); return ans[r]; }), false);
+  assert.strictEqual(v.pub().live['@jisu1'], 'BBBBBBBBBBB'); assert.strictEqual(v.admin().live['@jisu1'].why, 'error');
+  ans = { '@official': { vid: '', why: 'offline' }, '@minsu1': { vid: '', why: 'offline' }, '@jisu1': { vid: '', why: 'offline' } };
+  assert.strictEqual(await v.refreshLive(async (r) => ans[r]), true);
+  assert.deepStrictEqual(v.state(D1).live, {});
+});
+
+test('유튜브 채널 페이지 읽기: 라이브·꺼짐·퍼가기 꺼짐·없는 채널', async () => {
+  const page = (h, status = 200) => async () => ({ status, ok: status < 400, text: async () => h });
+  const canon = '<link rel="canonical" href="https://www.youtube.com/watch?v=4t4AQ15yj1M">';
+  assert.deepStrictEqual(await ytLive('@x1x', page(canon + '"isLive":true')), { vid: '4t4AQ15yj1M', why: 'live' });
+  assert.deepStrictEqual(await ytLive('@x1x', page(canon + '"isLive":true,"playableInEmbed":false')), { vid: '', why: 'noembed' });
+  assert.deepStrictEqual(await ytLive('@x1x', page(canon + '"isUpcoming":true')), { vid: '', why: 'upcoming' });
+  assert.deepStrictEqual(await ytLive('@x1x', page('<link rel="canonical" href="https://www.youtube.com/channel/UCSJ4gkVC6NrvII8umztf0Ow">')), { vid: '', why: 'offline' });
+  assert.deepStrictEqual(await ytLive('@x1x', page('', 404)), { vid: '', why: 'nochannel' });
+  await assert.rejects(ytLive('@x1x', page('', 500)));
+  let url = ''; await ytLive('@민수짱', async (u) => { url = u; return { status: 404 }; });
+  assert.strictEqual(url, 'https://www.youtube.com/@' + encodeURIComponent('민수짱') + '/live');
 });
 
 test('속도 제한: 토큰 버킷이 비면 막고 시간이 지나면 다시 채워요', () => {
