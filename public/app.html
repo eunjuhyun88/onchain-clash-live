@@ -3349,9 +3349,9 @@ function buildWatch() {
   el.dataset.built = '1';
   el.innerHTML = `<div class="card wide"><h3>시청 페이지 <small>/watch · 유튜브·순위 지연·응원·예측 투표</small></h3>
 <p class="hint">시청자가 보는 /watch 주소 끝에 ?src=이름 을 붙이면 어디서 왔는지 세요. 순위 지연은 시청자가 끌 수 있고, 서버는 순위를 그대로 보내요(화면에서 늦춰요).</p>
-<p class="hint">유튜브 칸에는 영상 주소 대신 채널(@핸들, UC… 채널 ID, 채널 주소)을 넣어도 돼요. 그러면 서버가 1분마다 그 채널에서 지금 라이브 중인 방송을 찾아 띄워요. 방송하는 사람이 유튜브 스튜디오에서 퍼가기(임베드)를 켜 둬야 해요.</p>
-<div class="vn-reg"><input id="wt-ko" placeholder="유튜브 영상 또는 채널 (한국어 방송)" autocomplete="off" spellcheck="false" aria-label="유튜브 한국어"><input id="wt-en" placeholder="YouTube video or channel (English stream)" autocomplete="off" spellcheck="false" aria-label="YouTube English"><input id="wt-dl" type="number" min="0" max="300" step="1" placeholder="순위 지연(초)" aria-label="순위 지연 초"><button type="button" class="pri" id="wt-save">저장</button><button type="button" id="wt-ref">새로 읽기</button></div>
-<textarea id="wt-st" rows="3" spellcheck="false" aria-label="추가 방송" style="width:100%;margin-top:8px;font:inherit" placeholder="추가 방송: 한 줄에 하나씩 '이름, 채널' · 예) 민수, @minsu · 저장을 누르면 반영돼요 · 좌석 선수가 리그 프로필에 유튜브 채널을 적었으면 여기 안 적어도 자동으로 붙어요"></textarea>
+<p class="hint">공식 채널(@핸들 또는 채널 주소) 하나만 적으면 돼요. 서버가 1분마다 그 채널의 라이브 방송을 찾아 띄워요. 선수 방송은 리그 프로필에 적은 유튜브 채널이 자동으로 붙어요. 유튜브 스튜디오에서 퍼가기(임베드)를 켜 둬야 보여요.</p>
+<div class="vn-reg"><input id="wt-ko" placeholder="공식 유튜브 채널 (@핸들 또는 채널 주소)" autocomplete="off" spellcheck="false" aria-label="공식 유튜브 채널"><input id="wt-en" hidden placeholder="YouTube video or channel (English stream)" autocomplete="off" spellcheck="false" aria-label="YouTube English"><input id="wt-dl" type="number" min="0" max="300" step="1" placeholder="순위 지연(초)" aria-label="순위 지연 초"><button type="button" class="pri" id="wt-save">저장</button><button type="button" id="wt-ref">새로 읽기</button></div>
+<textarea id="wt-st" hidden rows="3" spellcheck="false" aria-label="추가 방송" style="width:100%;margin-top:8px;font:inherit" placeholder="추가 방송: 한 줄에 하나씩 '이름, 채널' · 예) 민수, @minsu · 저장을 누르면 반영돼요 · 좌석 선수가 리그 프로필에 유튜브 채널을 적었으면 여기 안 적어도 자동으로 붙어요"></textarea>
 <p class="hint" id="wt-live" role="status"></p>
 <h4>예측 투표 만들기</h4>
 <div class="vn-reg"><input id="wt-qk" placeholder="질문 (한국어)" aria-label="질문 한국어"><input id="wt-qe" placeholder="Question (English)" aria-label="Question English"></div>
@@ -3376,7 +3376,7 @@ function renderWatch(d) {
   if (!d) return;
   const cf = d.cfg; if (document.activeElement && !['wt-ko', 'wt-en', 'wt-dl', 'wt-st'].includes(document.activeElement.id)) { $('#wt-ko').value = cf.ytKo; $('#wt-en').value = cf.ytEn; $('#wt-dl').value = cf.delaySec; $('#wt-st').value = (cf.streams || []).map((x) => x.name + ', ' + x.yt).join('\n'); }
   const WHY = { live: '라이브 중', offline: '방송 안 하는 중', upcoming: '예약만 됨', noembed: '퍼가기 꺼짐(유튜브 스튜디오에서 켜야 보여요)', nochannel: '없는 채널', error: '확인 실패(1분 뒤 다시)' };
-  const named = [['공식 한국어', cf.ytKo], ['공식 영어', cf.ytEn], ...(cf.streams || []).map((x) => [x.name, x.yt]), ...(d.auto || []).map((x) => [x.name + '(선수 프로필 자동)', x.yt])].filter(([, y]) => d.live && d.live[y]);
+  const named = [['공식', cf.ytKo], ['공식 영어', cf.ytEn], ...(cf.streams || []).map((x) => [x.name, x.yt]), ...(d.auto || []).map((x) => [x.name + '(선수 프로필 자동)', x.yt])].filter(([, y]) => d.live && d.live[y]);
   $('#wt-live').textContent = named.length ? '채널 상태 · ' + named.map(([n, y]) => `${n} ${y}: ${WHY[d.live[y].why] || d.live[y].why}`).join(' · ') : '';
   const src = Object.entries(d.src).sort((a, b) => b[1] - a[1]);
   const pl = d.polls.slice().reverse().map((p) => `<div class="it3"><div><b>${esc(p.q.ko)}</b><br><small>${esc(p.q.en)} · ${p.closed ? '마감' : new Date(p.closeAt).toLocaleTimeString('ko-KR') + ' 마감'} · ${p.total}명</small></div>
