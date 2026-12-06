@@ -94,8 +94,6 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .bwrap{overflow-x:auto;margin-top:14px;border-radius:14px}
 .bbox{position:relative;border-radius:14px;overflow:hidden;background:#141414}
 .bwrap:fullscreen{display:grid;place-items:center;background:#000;margin:0;border-radius:0}
-.bfoot{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:12px 0 0;font-size:14px;color:var(--mut)}
-.bfoot button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .stage{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0;overflow:hidden;color:var(--s-ink);background:var(--s-bg);font-family:var(--ft);color-scheme:light;--up:var(--s-up);--dn:var(--s-dn);--liq:var(--s-liq);--c-bg:light-dark(#ffffff,#1b1c1f);line-height:1.3}
 .stage.dk{color-scheme:dark}
 .stage.gl{--s-up:light-dark(#0f9f5f,#2fd27c);--s-dn:var(--s-red)}
@@ -223,8 +221,6 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .s-res li span.n{text-align:right}
 .s-res i{font-style:normal;font-size:19px;font-weight:800;background:var(--s-yel);color:#141414;border-radius:6px;padding:2px 8px;text-align:center}
 .s-why{margin:0;font-size:21px;line-height:1.45;color:var(--s-ink)}
-.bfoot p{margin:0;flex-basis:100%}
-.bfoot .camst{font-weight:700;color:var(--ink)}
 .s-main.pv{grid-template-columns:760px minmax(0,1fr);gap:24px}
 .s-main.sgm{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;align-content:start;gap:10px}
 .s-main.itm{grid-template-columns:minmax(0,1fr);align-content:start;gap:12px}
@@ -330,7 +326,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .k-out{background:var(--s-ink);color:var(--s-inv)}
 .k-rend,.k-rstart,.k-champ,.k-start{background:var(--s-panel);color:var(--s-ink);box-shadow:inset 0 0 0 3px var(--s-ink)}
 body.obs{background:#000}
-body.obs header.top,body.obs .note,body.obs .bfoot,body.obs .toast{display:none!important}
+body.obs header.top,body.obs .note,body.obs .bside,body.obs .bmon-h,body.obs .bhealth,body.obs .toast{display:none!important}
+body.obs .bcon-g{display:block}
 body.obs #v-broadcast{width:100%;max-width:none;padding:0;margin:0}
 body.obs .bwrap{margin:0;border-radius:0;overflow:hidden;height:100vh;display:grid;place-items:center}
 body.obs .bbox{border-radius:0}
@@ -340,17 +337,69 @@ body.obs .bbox{border-radius:0}
 .login p{margin:0;font-size:14px;color:var(--mut)}
 </style>
 <section class="view wrap" id="v-broadcast" hidden>
-  <div class="bwrap" id="bwrap"><div class="bbox" id="bbox"><div class="stage" id="stage"></div></div></div>
-  <div class="bfoot">
-    <div class="sg" role="group" aria-label="방송 장면"><button type="button" data-scene="auto">자동 연출</button><button type="button" data-scene="grid">전체</button><button type="button" data-scene="pov">선수</button><button type="button" data-scene="stats">지표</button><button type="button" data-scene="item">아이템전</button><button type="button" data-scene="board">순위표</button><button type="button" data-scene="round">라운드</button></div>
-    <button type="button" data-camstep="-1" aria-label="이전 선수">◀</button><button type="button" data-camstep="1" aria-label="다음 선수">▶</button>
-    <button type="button" id="bfull">크게 보기</button>
-    <button type="button" id="btheme" aria-pressed="false">어두운 방송판</button>
-    <button type="button" id="bconv" aria-pressed="false">상승 초록·하락 빨강</button>
-    <p class="camst" data-camst></p>
-    <p>자동 연출은 전체 화면 → 선수 화면 둘 → 경기 지표를 돌아요. 코인 밴·거래 취소권이 나오면 아이템전으로, 강제청산·100배 이상 진입은 그 선수 화면으로, 손익 2배·500배가 열리면 전체 화면으로, 호가를 크게 쓸어 담으면 그 선수 화면으로 넘어가요. 생존전은 라운드가 끝나면 라운드 결과(대진표)를 띄워요. 1280×720 기준이라 폰에서는 옆으로 밀어 보세요.</p>
+ <div class="bcon-g">
+  <div class="bmon">
+   <div class="bmon-h"><span class="pgm">PROGRAM</span><p class="camst" data-camst="en"></p><span class="air" id="bair">STANDBY</span></div>
+   <div class="bwrap" id="bwrap"><div class="bbox" id="bbox"><div class="stage" id="stage"></div></div></div>
+   <div class="bhealth" id="bhealth" aria-live="polite"></div>
   </div>
+  <aside class="bside" aria-label="Broadcast controls">
+   <div><h4>Scenes</h4><div class="scenes" role="group" aria-label="Broadcast scenes"><button type="button" data-scene="auto">Auto direction<kbd>1</kbd></button><button type="button" data-scene="grid">All screens<kbd>2</kbd></button><button type="button" data-scene="pov">Player cam<kbd>3</kbd></button><button type="button" data-scene="stats">Match stats<kbd>4</kbd></button><button type="button" data-scene="item">Item battle<kbd>5</kbd></button><button type="button" data-scene="board">Standings<kbd>6</kbd></button><button type="button" data-scene="round">Round recap<kbd>7</kbd></button></div></div>
+   <div><h4>Player cam</h4><div class="row2"><button type="button" data-camstep="-1" aria-label="Previous player">◀ Prev<kbd>←</kbd></button><button type="button" data-camstep="1" aria-label="Next player">Next ▶<kbd>→</kbd></button></div></div>
+   <div><h4>Output</h4><div class="scenes"><button type="button" id="bfull">Fullscreen preview<kbd>F</kbd></button><button type="button" id="btheme" aria-pressed="false">Dark board</button><button type="button" id="bconv" aria-pressed="false">Up green · down red</button><button type="button" id="bobs" hidden>Copy OBS link</button></div></div>
+   <details><summary>How auto direction works</summary><p>Auto direction cycles All screens → two Player cams → Match stats. Coin bans and trade undos cut to Item battle; liquidations, 100× or higher entries and large order-book sweeps cut to that player's cam; when PnL ×2 or 500× opens it cuts to All screens. In survival mode the Round recap (bracket) shows when a round ends. Any scene button locks that scene; Auto direction returns to the cycle. The board is 1280×720.</p></details>
+  </aside>
+ </div>
 </section>
+<style>
+/* Broadcast console (#broadcast-ko / #broadcast-en without ?obs=1): a neutral operator console around the on-air program.
+   The on-air board itself (.stage) keeps its own look. */
+body.bcon{--k-bg:#0b0d10;--k-pan:#14171c;--k-pan2:#1c2027;--k-line:#272c35;--k-ink:#e7e9ec;--k-mut:#8b929c;--k-acc:#2f6fed;--k-red:#e5484d;--k-green:#30a46c;--k-amber:#f5a524;background:var(--k-bg);color:var(--k-ink);height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+body.bcon header.top{background:var(--k-pan);color:var(--k-ink);padding-top:10px;border-bottom:1px solid var(--k-line);flex:none}
+body.bcon .top .wrap,body.bcon #v-broadcast{width:100%;max-width:none}
+body.bcon .brand b{font:700 19px/1.1 var(--ft)}
+body.bcon .brand span{color:var(--k-mut);font-weight:500}
+body.bcon .bm b{font:600 15px/1.3 var(--ft)}
+body.bcon .bm span{color:var(--k-mut);font-weight:500}
+body.bcon .bc{font:600 32px/1 var(--ft);font-variant-numeric:tabular-nums}
+body.bcon .be{background:var(--k-pan2);color:var(--k-ink)}
+body.bcon .be.on{background:var(--k-red);color:#fff}
+body.bcon .ctl #play{background:var(--k-ink);color:var(--k-bg);border-color:var(--k-ink);min-height:40px}
+body.bcon .ctl #play[data-arm]{background:var(--k-amber);border-color:var(--k-amber);color:#111}
+body.bcon .tabs{margin-top:8px}
+body.bcon .tabs a{color:var(--k-mut);min-height:38px;font-size:14px;font-weight:600}
+body.bcon .tabs a[aria-current]{background:var(--k-bg);color:var(--k-ink)}
+body.bcon .note,body.bcon .conn{display:none!important}
+body.bcon #v-broadcast{flex:1;min-height:0;padding:12px 16px}
+.bcon-g{display:grid;grid-template-columns:minmax(0,1fr) 292px;gap:12px;height:100%}
+.bmon{display:flex;flex-direction:column;gap:8px;min-height:0}
+.bmon-h{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--k-mut)}
+.bmon-h .pgm{font-weight:700;letter-spacing:.08em;color:var(--k-mut)}
+.bmon-h .camst{flex:1;margin:0;color:var(--k-ink);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.air{font-weight:700;font-size:12px;letter-spacing:.08em;padding:5px 10px;border-radius:6px;background:var(--k-pan2);color:var(--k-mut)}
+.air.on{background:var(--k-red);color:#fff}
+body.bcon .bwrap{flex:1;min-height:0;margin:0;display:grid;place-items:center;overflow:hidden;border-radius:8px;background:#000;border:1px solid var(--k-line)}
+body.bcon .bbox{border-radius:0}
+.bhealth{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.bhealth div{background:var(--k-pan);border:1px solid var(--k-line);border-radius:8px;padding:8px 12px;font-size:13px}
+.bhealth small{display:block;color:var(--k-mut);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.bhealth b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.bhealth i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:var(--k-mut);vertical-align:1px}
+.bhealth .ok i{background:var(--k-green)}.bhealth .slow i{background:var(--k-amber)}.bhealth .bad i{background:var(--k-red)}
+.bside{background:var(--k-pan);border:1px solid var(--k-line);border-radius:8px;padding:14px;overflow:auto;display:flex;flex-direction:column;gap:16px}
+.bside h4{margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--k-mut)}
+.bside .scenes{display:grid;gap:6px}
+.bside .row2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.bside button{width:100%;min-height:40px;padding:0 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--k-pan2);border:1px solid var(--k-line);color:var(--k-ink);border-radius:6px;font-size:14px;font-weight:500;text-align:left}
+.bside button:hover:not(:disabled){border-color:var(--k-mut)}
+.bside button[aria-pressed=true]{background:var(--k-acc);border-color:var(--k-acc);color:#fff}
+.bside kbd{font:600 11px/1 var(--ft);padding:3px 6px;border-radius:4px;background:rgba(255,255,255,.08);color:inherit}
+.bside details{font-size:13px;color:var(--k-mut)}
+.bside summary{cursor:pointer;color:var(--k-ink)}
+.bside details p{margin:8px 0 0}
+.sl{display:contents}
+@media(max-width:1000px){body.bcon{height:auto;overflow:visible}.bcon-g{grid-template-columns:1fr;height:auto}body.bcon .bwrap{flex:none}.bhealth{grid-template-columns:1fr 1fr}}
+</style>
 
 <style>
 .view{padding-bottom:56px}
@@ -2580,22 +2629,23 @@ function camTick(now) {
   DIR.tick(E, G.s, G.cam, now);
 }
 
-function camStatus() {
-  const c = G.cam, s = G.s, k = SCN.ko;
-  let t = '지금 방송: ' + k[c.scene];
+function camStatus(lang = 'ko') {
+  const c = G.cam, s = G.s, k = SCN[lang], en = lang === 'en';
+  let t = (en ? 'On air: ' : '지금 방송: ') + k[c.scene];
   if (c.scene === 'pov' && s.players[c.pid]) t += ' · ' + s.players[c.pid].name;
-  if (c.why && c.why !== 'auto') t += ' · ' + (WHYC.ko[c.why] || '');
-  if (c.mode !== 'auto') return t + ' · 수동으로 고정';
-  if (s.status === 'break' && c.mode === 'auto') return '지금 방송: 라운드 결과 · 다음 라운드가 시작되면 전체 화면으로 넘어가요';
-  if (s.status !== 'running') return t + ' · 경기가 돌면 넘어가요';
-  return t + ` · ${Math.ceil(Math.max(0, c.dur - (performance.now() - c.at)) / 1000)}초 뒤 ${k[SEQ[(c.seq + 1) % SEQ.length]]}`;
+  if (c.why && c.why !== 'auto') t += ' · ' + (WHYC[lang][c.why] || '');
+  if (c.mode !== 'auto') return t + (en ? ' · Locked (manual)' : ' · 수동으로 고정');
+  if (s.status === 'break' && c.mode === 'auto') return en ? 'On air: Round recap · switches to All screens when the next round starts' : '지금 방송: 라운드 결과 · 다음 라운드가 시작되면 전체 화면으로 넘어가요';
+  if (s.status !== 'running') return t + (en ? ' · advances when the match runs' : ' · 경기가 돌면 넘어가요');
+  const n = Math.ceil(Math.max(0, c.dur - (performance.now() - c.at)) / 1000), nx = k[SEQ[(c.seq + 1) % SEQ.length]];
+  return t + (en ? ` · next: ${nx} in ${n}s` : ` · ${n}초 뒤 ${nx}`);
 }
 
 function syncCamCtl() {
   const c = G.cam;
   for (const b of $$('[data-scene]')) b.setAttribute('aria-pressed', String(b.dataset.scene === 'auto' ? c.mode === 'auto' : c.mode !== 'auto' && b.dataset.scene === c.scene));
-  const t = camStatus();
-  for (const el of $$('[data-camst]')) if (el.textContent !== t) el.textContent = t;
+  const t = camStatus(), te = camStatus('en');
+  for (const el of $$('[data-camst]')) { const x = el.dataset.camst === 'en' ? te : t; if (el.textContent !== x) el.textContent = x; }
 }
 
 // 관리자: 선수 화면 전체를 모아 보는 칸(누르면 그 화면을 방송에 고정)
@@ -2774,23 +2824,28 @@ function renderStage() {
   const ps = sk.map((k) => `<span style="--sk-bg:${esc(k.bg)};--sk-fg:${esc(k.fg)}" title="${esc(k.name)}">${k.logo ? `<img src="${esc(k.logo)}" alt="${esc(k.name)}">` : esc(k.name)}</span>`).join('');
   const tk = stageCoins(8).map((k) => { const ch = G.p0[k] ? s.prices[k] / G.p0[k] - 1 : 0; return `<span><b>${k}</b><i class="n">${pxf(k, s.prices[k])}</i> <em class="n ${tone(ch)}">${pct(ch)}</em></span>`; }).join('') + `<span class="rl">${esc(foot)}</span>`;
   const tkD = 40, tkO = ((Date.now() / 1000) % tkD).toFixed(2);
-  const bar = `<div class="s-bar"><em>${sk.length ? 'PARTNERS' : 'LIVE'}</em>${sk.length ? `<div class="s-ps">${ps}</div>` : ''}<div class="s-tk"><div style="--tk-d:${tkD}s;animation-delay:-${tkO}s">${tk}${tk}</div></div><div class="s-demo">${cTag}${tagR}</div></div>`;
-  $('#stage').innerHTML = `${top}${body}${bar}${ov}`;
+  const bar = `<div class="s-bar"><em>${sk.length ? 'PARTNERS' : 'LIVE'}</em>${sk.length ? `<div class="s-ps">${ps}</div>` : ''}<div class="s-tk"><div style="--tk-d:${tkD}s;animation-delay:-__TKO__s">${tk}${tk}</div></div><div class="s-demo">${cTag}${tagR}</div></div>`;
+  // Rewrite only the parts that changed. The ticker keeps scrolling: its offset comes from the clock, so it is left out of the comparison
+  const sl = $('#stage').children;
+  if (sl.length !== 4 || !sl[0].classList.contains('sl')) $('#stage').innerHTML = '<div class="sl"></div>'.repeat(4);
+  setHTML(sl[0], top); setHTML(sl[1], body); setHTML(sl[3], ov);
+  if (sl[2].__k !== bar) { sl[2].__k = bar; sl[2].innerHTML = bar.replace('__TKO__', tkO); }
 }
 
 function fit() {
   const w = $('#bwrap'), b = $('#bbox'), fs = document.fullscreenElement === w;
-  const k = fs || document.body.classList.contains('obs') ? Math.min(innerWidth / 1280, innerHeight / 720) : Math.max(0.5, w.clientWidth / 1280);
+  const con = document.body.classList.contains('bcon') && innerWidth > 1000;
+  const k = fs || document.body.classList.contains('obs') ? Math.min(innerWidth / 1280, innerHeight / 720) : con ? Math.max(0.3, Math.min(w.clientWidth / 1280, w.clientHeight / 720)) : Math.max(0.5, w.clientWidth / 1280);
   b.style.width = 1280 * k + 'px';
   b.style.height = 720 * k + 'px';
   $('#stage').style.transform = `scale(${k})`;
 }
 
 function renderBoard() {
-  const s = G.s, c = s.cfg, ev = evInfo('ko');
-  setHTML($('#board'), `<div class="bm"><b>${esc(mlabel('ko'))}</b><span>${STAT.ko[s.status]} · ${mmss(s.t)} / ${mmss(c.durationMs)}</span></div><div class="bc tn" aria-label="남은 시간">${tnh(flowLeftU() != null ? left(flowLeftU()) : s.status === 'break' ? (LIVE ? '--:--' : left(BRK - G.brk)) : left(c.durationMs - s.t))}</div>${ev ? `<div class="be${ev.on ? ' on' : ''}">${esc(ev.t)}</div>` : ''}`);
-  const t = { setup: '시작', running: '일시정지', paused: '재개', ended: '재경기', aborted: '재경기', break: '다음 라운드' }[s.status], b = $('#play');
-  if (b.textContent !== t) b.textContent = t;
+  const s = G.s, c = s.cfg, en = document.body.classList.contains('bcon'), lg = en ? 'en' : 'ko', ev = evInfo(lg);
+  setHTML($('#board'), `<div class="bm"><b>${esc(mlabel(lg))}</b><span>${STAT[lg][s.status] || (en ? 'Round break' : STAT.ko[s.status])} · ${mmss(s.t)} / ${mmss(c.durationMs)}</span></div><div class="bc tn" aria-label="남은 시간">${tnh(flowLeftU() != null ? left(flowLeftU()) : s.status === 'break' ? (LIVE ? '--:--' : left(BRK - G.brk)) : left(c.durationMs - s.t))}</div>${ev ? `<div class="be${ev.on ? ' on' : ''}">${esc(ev.t)}</div>` : ''}`);
+  const t = (en ? { setup: 'Start match', running: 'Pause', paused: 'Resume', ended: 'Rematch', aborted: 'Rematch', break: 'Next round' } : { setup: '시작', running: '일시정지', paused: '재개', ended: '재경기', aborted: '재경기', break: '다음 라운드' })[s.status], b = $('#play');
+  if (!b.dataset.arm && b.textContent !== t) b.textContent = t;
   for (const x of $$('#speed button')) x.setAttribute('aria-pressed', String(+x.dataset.sp === G.speed));
 }
 
@@ -3017,6 +3072,12 @@ function route() {
   const sec = G.view.startsWith('broadcast') ? 'broadcast' : G.view;
   for (const v of $$('.view')) v.hidden = v.id !== 'v-' + sec;
   G.keys = {};
+  const con = sec === 'broadcast' && !document.body.classList.contains('obs'), bs = $('#brand-sub');
+  document.body.classList.toggle('bcon', con);
+  if (bs.dataset.ko == null) bs.dataset.ko = bs.textContent;
+  bs.textContent = con ? 'Broadcast console' + (LIVE ? ' · ' + ((LIVE.venueEn || LIVE.venue || '') + ' live') : ' · demo') : bs.dataset.ko;
+  $('#bobs').hidden = !LIVE;
+  for (const b of $$('.bside [data-scene],.bside [data-camstep]')) b.disabled = !!LIVE && LIVE.role !== 'admin';
   if (sec === 'broadcast') fit();
   render();
 }
@@ -3031,8 +3092,36 @@ function render() {
   if (G.view === 'admin') renderAdmin();
   else if (G.view === 'player') renderPlayer();
   else if (G.view === 'referee') renderRef();
-  else if (G.view.startsWith('broadcast')) renderStage();
+  else if (G.view.startsWith('broadcast')) { renderStage(); renderConsole(); }
 }
+
+// Console status strip: server link, price feed, match clock, players
+function renderConsole() {
+  if (!document.body.classList.contains('bcon')) return;
+  const s = G.s, st = s.status, air = $('#bair'), at = st === 'running' ? 'ON AIR' : st === 'paused' ? 'PAUSED' : 'STANDBY';
+  if (air.textContent !== at) { air.textContent = at; air.className = 'air' + (st === 'running' ? ' on' : ''); }
+  const cell = (cls, k, v) => `<div class="${cls}"><small>${k}</small><b><i></i>${esc(v)}</b></div>`;
+  let h;
+  if (LIVE) {
+    const age = G.lastMsg ? Date.now() - G.lastMsg : Infinity, cc = age < 1500 ? 'ok' : age < 5000 ? 'slow' : 'bad';
+    const f = G.feed, ages = f && f.age ? Object.entries(f.age) : [], stale = ages.filter(([, a]) => a > 3000).map(([k]) => k);
+    h = cell(cc, 'Server link', age === Infinity ? 'Connecting' : cc === 'ok' ? 'Connected' : (cc === 'slow' ? 'Delayed ' : 'Lost ') + Math.round(age / 1000) + 's')
+      + cell(!f ? 'bad' : stale.length ? 'slow' : 'ok', 'Price feed', !f ? 'Waiting' : stale.length ? 'Stale: ' + stale.join(', ') : `${LIVE.venueEn || LIVE.venue || ''} · ${ages.length} coins`);
+  } else h = cell('slow', 'Server link', 'Demo (offline)') + cell('slow', 'Price feed', 'Simulated');
+  const inn = s.order.filter((id) => s.players[id].out == null).length;
+  h += cell(st === 'running' ? 'ok' : st === 'paused' ? 'slow' : '', 'Match', `${STAT.en[st] || 'Round break'} · ${mmss(s.t)} / ${mmss(s.cfg.durationMs)}`)
+    + cell('', 'Players', `${inn} in · ${s.order.length - inn} out`);
+  setHTML($('#bhealth'), h);
+}
+// Console keys: 1–7 scenes, ←/→ player cam, F fullscreen preview
+document.addEventListener('keydown', (e) => {
+  if (!document.body.classList.contains('bcon') || e.metaKey || e.ctrlKey || e.altKey || e.repeat || $('#login')) return;
+  if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return;
+  const sel = { 1: 'auto', 2: 'grid', 3: 'pov', 4: 'stats', 5: 'item', 6: 'board', 7: 'round' }[e.key];
+  const b = sel ? $(`.bside [data-scene="${sel}"]`) : e.key === 'ArrowLeft' ? $('.bside [data-camstep="-1"]') : e.key === 'ArrowRight' ? $('.bside [data-camstep="1"]') : e.key === 'f' || e.key === 'F' ? $('#bfull') : null;
+  if (!b || b.disabled) return;
+  e.preventDefault(); b.click();
+});
 
 let last = performance.now(), acc = 0, lastR = 0, pressed = false, pressedAt = 0, holdUntil = 0;
 function frame(now) {
@@ -3058,7 +3147,14 @@ roStage.observe($('#bwrap'));
 document.addEventListener('fullscreenchange', fit);
 
 $('#play').addEventListener('click', () => {
-  const st = G.s.status;
+  const st = G.s.status, pb = $('#play');
+  // Live match: starting, next round and rematch take a second click within 3 seconds
+  if (LIVE && st !== 'running' && st !== 'paused' && !pb.dataset.arm) {
+    pb.dataset.arm = '1'; pb.textContent = document.body.classList.contains('bcon') ? 'Click again to confirm' : '한 번 더 누르면 실행';
+    clearTimeout(G.armT); G.armT = setTimeout(() => { delete pb.dataset.arm; renderBoard(); }, 3000);
+    return;
+  }
+  delete pb.dataset.arm; clearTimeout(G.armT);
   if (st === 'setup') startNow();
   else if (st === 'running') act({ type: 'pause' });
   else if (st === 'paused') act({ type: 'resume' });
@@ -3073,6 +3169,7 @@ for (const [id, k] of [['#btheme', 'theme'], ['#bconv', 'conv']]) $(id).addEvent
   stageLookSave(lang, k, k === 'theme' ? (look.dark ? 'light' : 'dark') : (look.gl ? 'kr' : 'gl'));
   render();
 });
+$('#bobs').addEventListener('click', () => copyText(location.origin + '/broadcast/' + (G.view === 'broadcast-en' ? 'en' : 'ko') + '?obs=1', 'OBS link copied'));
 $('#bfull').addEventListener('click', () => {
   const w = $('#bwrap'), p = w.requestFullscreen ? w.requestFullscreen() : null;
   if (p && p.catch) p.catch(() => toast('이 창에서는 전체 화면을 쓸 수 없어요. 링크를 새 탭으로 열면 돼요'));
