@@ -335,6 +335,7 @@ body.obs .bbox{border-radius:0}
 .login form{background:var(--pan);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:22px;display:grid;gap:10px;width:min(92vw,340px)}
 .login h3{margin:0;font-size:20px}
 .login p{margin:0;font-size:14px;color:var(--mut)}
+.login p.err{color:var(--red,#e8502a);font-weight:600}
 </style>
 <section class="view wrap" id="v-broadcast" hidden>
  <div class="bcon-g">
@@ -3804,14 +3805,14 @@ function loadLive(d) {
   quietPast();
   buildRules();
 }
-function askCode() {
+function askCode(err) {
   if (!LIVE || LIVE.role === 'broadcast' || $('#login')) return;
   const box = document.createElement('div');
   box.className = 'login'; box.id = 'login';
   if (LIVE.role === 'admin') return adminLogin(box);
-  box.innerHTML = `<form><h3>${LIVE.role === 'player' ? '좌석 코드' : '운영 코드'}</h3><p>${LIVE.role === 'player' ? '운영팀이 보낸 좌석 코드예요. 입장 링크로 들어왔다면 자동으로 들어가요.' : '서버를 켤 때 화면과 data/codes.txt에 나온 운영 코드예요.'}</p><input id="lcode" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="코드"><button class="pri" type="submit">들어가기</button></form>`;
+  box.innerHTML = `<form><h3>${LIVE.role === 'player' ? '좌석 코드' : '운영 코드'}</h3><p>${LIVE.role === 'player' ? '운영팀이 보낸 좌석 코드예요. 입장 링크로 들어왔다면 자동으로 들어가요.' : '서버를 켤 때 화면과 data/codes.txt에 나온 운영 코드예요.'}</p>${err ? '<p class="err" role="alert">' + err + '</p>' : ''}<input id="lcode" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="코드"><button class="pri" type="submit">들어가기</button></form>`;
   document.body.appendChild(box);
-  box.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); sessionStorage.setItem('clash-code-' + LIVE.role + (LIVE.seat || ''), $('#lcode').value.trim()); box.remove(); toast('코드를 넣었어요. 틀리면 주문할 때 다시 물어봐요'); ticketNow = null; retryMs = 1000; connect(); if (LIVE.role === 'admin') { loadSeats(); loadVenue(); } });
+  box.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); sessionStorage.setItem('clash-code-' + LIVE.role + (LIVE.seat || ''), $('#lcode').value.trim()); box.remove(); ticketNow = null; retryMs = 1000; connect(); if (LIVE.role === 'admin') { loadSeats(); loadVenue(); } });
   $('#lcode').focus();
 }
 // 관리자는 아이디·비밀번호로 로그인하고, 받은 세션 토큰을 운영 코드 자리에 넣어 보낸다(30일, 이 기기에 남김)
@@ -3842,7 +3843,9 @@ async function ticketFor() {
   if (LIVE.role !== 'admin' && LIVE.role !== 'player') return '';
   if (ticketNow && ticketNow.exp - Date.now() > 60e3) return ticketNow.t;
   if (!code()) return '';
-  try { const d = await jpost('/api/ticket', { code: code(), seat: LIVE.seat || null }); ticketNow = d.ok ? d : null; if (!d.ok && d.reason === 'code') askCode(); } catch (e) { ticketNow = null; }
+  try { const d = await jpost('/api/ticket', { code: code(), seat: LIVE.seat || null }); ticketNow = d.ok ? d : null;
+    // 틀린 코드는 지우고 입력창을 다시 띄운다(입장 링크의 #c= 코드도 여기서 걸러진다)
+    if (!d.ok && (d.reason === 'code' || d.reason === 'locked')) { if (LIVE.role === 'player') sessionStorage.removeItem(codeKey()); askCode(d.reason === 'locked' ? '너무 많이 틀렸어요. 5분 뒤에 다시 넣어 주세요' : '코드가 맞지 않아요. 다시 확인해 주세요'); } } catch (e) { ticketNow = null; }
   return ticketNow ? ticketNow.t : '';
 }
 async function connect() {
