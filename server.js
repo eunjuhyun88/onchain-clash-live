@@ -1109,7 +1109,7 @@ const server = http.createServer(async (req, res) => {
   const wm = /^\/watch(?:\/([A-Za-z0-9_-]{1,40}))?$/.exec(p);
   if (wm && WATCH && req.method === 'GET') {
     VIEW.hit(u.searchParams.get('src'));
-    return html(inject(WATCH, { role: 'watch', matchId: wm[1] || null }));
+    return html(inject(WATCH, { role: 'watch', matchId: wm[1] || null, league: LEAGUE_URL }));
   }
   if (p.startsWith('/api/viewer/') && p !== '/api/viewer/admin') {
     // 시청자 요청: 코드도 없고 경기·주문·키·운영 상태에는 닿지 않는다. 주소·기기별 토큰 버킷으로 속도를 막고 본문은 1KB까지

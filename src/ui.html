@@ -428,6 +428,27 @@ td.num,th.num{text-align:right}
 .ag{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;margin-top:16px;align-items:start}
 .ag .wide{grid-column:1/-1}
 body:has(#v-admin:not([hidden])) header.top{position:sticky;top:0;z-index:8}
+.r-tap{display:none}
+@media(max-width:600px){
+.r-tap{display:block}
+#r-tab tr[data-rid]{cursor:pointer}
+#r-tab tr[data-rid]:not(.open){display:flex;align-items:center;gap:12px}
+#r-tab tr[data-rid]:not(.open) td::before{display:none}
+#r-tab tr[data-rid]:not(.open) td:not(:nth-child(1)):not(:nth-child(2)):not(:nth-child(6)):not(:nth-child(12)){display:none}
+#r-tab tr[data-rid]:not(.open) td:nth-child(2){flex:1;min-width:0;font-weight:700}
+}
+@media(max-width:560px){
+body:has(#v-admin:not([hidden])) header.top{padding-top:8px}
+body:has(#v-admin:not([hidden])) .brand{display:none}
+body:has(#v-admin:not([hidden])) .bar{grid-template-columns:minmax(0,1fr) auto;gap:8px 12px}
+body:has(#v-admin:not([hidden])) .board{grid-column:auto;order:0;justify-content:flex-start;gap:4px 12px;flex-wrap:nowrap;min-width:0}
+body:has(#v-admin:not([hidden])) .bm{min-width:0}
+body:has(#v-admin:not([hidden])) .bm b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body:has(#v-admin:not([hidden])) .bm span{font-size:12px;white-space:nowrap}
+body:has(#v-admin:not([hidden])) .bc{font-size:28px}
+body:has(#v-admin:not([hidden])) .tabs{margin-top:6px}
+body:has(#v-admin:not([hidden])) .tabs a{min-height:38px;padding:0 12px}
+}
 .atabs{display:flex;gap:6px;margin-top:16px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)}
 .atabs button{flex:none;border:0;border-radius:10px 10px 0 0;background:transparent;color:var(--mut);font-weight:700;min-height:44px;padding:0 14px}
 .atabs button[aria-current]{background:var(--pan);color:var(--ink);box-shadow:inset 0 -3px 0 var(--ink)}
@@ -642,7 +663,7 @@ tr.undone td{text-decoration:line-through;color:var(--t-mut)}
 
 <section class="view wrap" id="v-referee" hidden>
   <div class="ag">
-    <div class="card wide"><h3>순위와 정산</h3><div class="scroll" id="r-tab"></div><div id="r-team"></div><p class="hint" id="r-st"></p></div>
+    <div class="card wide"><h3>순위와 정산</h3><p class="hint r-tap">선수 줄을 누르면 자세한 숫자가 펼쳐져요.</p><div class="scroll" id="r-tab"></div><div id="r-team"></div><p class="hint" id="r-st"></p></div>
     <div class="card"><h3>판정 도구</h3><div class="btns"><button type="button" id="rchk" class="pri">기록으로 다시 계산</button><button type="button" id="rcopy">기록 복사(JSON)</button><button type="button" id="rre">재경기</button></div><p class="hint" id="r-chk"></p></div>
     <div class="card"><h3>지난 경기</h3><div id="r-arc"></div></div>
     <div class="card wide"><h3>전체 기록</h3><div class="log" id="r-log"></div></div>
@@ -816,7 +837,7 @@ const skinOn = () => { const id = G.skin || (LIVE && LIVE.skin) || 'auto'; retur
 const ago = (ms) => (ms < 60000 ? Math.max(1, Math.round(ms / 1000)) + '초 전' : Math.floor(ms / 60000) + '분 전');
 const sideKo = (sd) => (sd === 'long' ? '롱' : '숏');
 
-const G = { round: 0, speed: 2, view: 'broadcast-ko', me: 'p1', cd: {}, ft: 0, ftStart: 0, cam: { mode: 'auto', scene: 'grid', pid: null, why: 'auto', item: null, lastItem: null, pend: null, at: 0, dur: 10000, seq: 0, lastN: 0 }, of: { coin: 'BTC', side: 'long', margin: 5000, lev: 20 }, ib: { target: '', coin: 'BTC' }, archive: [], hist: {}, lastS: -1e9, seen: new Map(), keys: {}, fseed: 20270129, bseed: 130, chk: '', p0: {}, lastRound: 0, brk: 0, autoNext: true, books: null, feed: null, conn: true };
+const G = { round: 0, speed: 2, view: 'broadcast-ko', me: 'p1', cd: {}, ft: 0, ftStart: 0, cam: { mode: 'auto', scene: 'grid', pid: null, why: 'auto', item: null, lastItem: null, pend: null, at: 0, dur: 10000, seq: 0, lastN: 0 }, of: { coin: 'BTC', side: 'long', margin: 5000, lev: 20 }, ib: { target: '', coin: 'BTC' }, archive: [], hist: {}, lastS: -1e9, seen: new Map(), keys: {}, fseed: 20270129, bseed: 130, chk: '', p0: {}, lastRound: 0, brk: 0, autoNext: true, books: null, feed: null, conn: true, refOpen: new Set() };
 const isHuman = (id) => !!(G.B && G.B.b[id] && G.B.b[id].human);
 
 function toast(msg) {
@@ -1643,7 +1664,7 @@ function resultLabel(r) {
 
 function renderRef() {
   const s = G.s, c = s.cfg, rows = E.standings(s);
-  $('#r-tab').innerHTML = `<table class="stack"><thead><tr><th class="num">순위</th><th>선수</th><th>${c.teams ? '팀' : c.type === 'duel' ? '역할' : '조종'}</th><th class="num">시작 자본</th><th class="num">평가자산</th><th class="num">수익률</th><th class="num">실현</th><th class="num">미실현</th><th class="num">거래</th><th class="num">청산</th><th>아이템</th><th>결과</th></tr></thead><tbody>${rows.map((r) => { const p = s.players[r.id], sp = E.pnlSplit(s, p), lab = resultLabel(r); return `<tr><td class="num">${r.rank}</td><td>${esc(p.name)}</td><td>${esc(c.teams ? p.team : c.type === 'duel' ? p.role : isHuman(r.id) ? '사람' : '봇')}</td><td class="num">${usd(p.start)}</td><td class="num">${usd(r.equity)}</td><td class="num ${tone(r.roi)}">${pct(r.roi)}</td><td class="num ${tone(sp.realized)}">${usdS(sp.realized)}</td><td class="num ${tone(sp.unrealized)}">${usdS(sp.unrealized)}</td><td class="num">${p.trades}</td><td class="num">${p.liqs}</td><td>${itemTxt(p)}</td><td>${lab === '진출' || lab === '우승' || lab === '생존' ? `<span class="tag">${lab}</span>` : lab}</td></tr>`; }).join('')}</tbody></table>`;
+  $('#r-tab').innerHTML = `<table class="stack"><thead><tr><th class="num">순위</th><th>선수</th><th>${c.teams ? '팀' : c.type === 'duel' ? '역할' : '조종'}</th><th class="num">시작 자본</th><th class="num">평가자산</th><th class="num">수익률</th><th class="num">실현</th><th class="num">미실현</th><th class="num">거래</th><th class="num">청산</th><th>아이템</th><th>결과</th></tr></thead><tbody>${rows.map((r) => { const p = s.players[r.id], sp = E.pnlSplit(s, p), lab = resultLabel(r); return `<tr data-rid="${r.id}"${G.refOpen.has(r.id) ? ' class="open"' : ''}><td class="num">${r.rank}</td><td>${esc(p.name)}</td><td>${esc(c.teams ? p.team : c.type === 'duel' ? p.role : isHuman(r.id) ? '사람' : '봇')}</td><td class="num">${usd(p.start)}</td><td class="num">${usd(r.equity)}</td><td class="num ${tone(r.roi)}">${pct(r.roi)}</td><td class="num ${tone(sp.realized)}">${usdS(sp.realized)}</td><td class="num ${tone(sp.unrealized)}">${usdS(sp.unrealized)}</td><td class="num">${p.trades}</td><td class="num">${p.liqs}</td><td>${itemTxt(p)}</td><td>${lab === '진출' || lab === '우승' || lab === '생존' ? `<span class="tag">${lab}</span>` : lab}</td></tr>`; }).join('')}</tbody></table>`;
   $('#r-team').innerHTML = c.rounds ? `<h3 style="margin-top:16px">라운드 기록</h3>${s.rounds.length ? s.rounds.map((d) => `<p class="hint"><b>${esc(c.rounds[d.r].ko)}</b> · ${d.rows.map((x) => `${x.rank}. ${esc(s.players[x.id].name)} ${usd(x.equity)} (${pct(x.roi)})${x.keep ? '' : ' 탈락'}`).join(' · ')}</p>`).join('') : '<p class="hint">아직 끝난 라운드가 없어요.</p>'}` : c.teams ? `<h3 style="margin-top:16px">팀 합산</h3><table class="stack"><thead><tr><th class="num">순위</th><th>팀</th><th class="num">평가자산 합</th><th class="num">수익률</th><th>선수</th></tr></thead><tbody>${E.teamStandings(s).map((t) => `<tr><td class="num">${t.rank}</td><td>${esc(t.team)}</td><td class="num">${usd(t.equity)}</td><td class="num ${tone(t.roi)}">${pct(t.roi)}</td><td>${t.members.map((id) => esc(s.players[id].name)).join(', ')}</td></tr>`).join('')}</tbody></table>` : '';
   $('#r-st').textContent = `${STAT.ko[s.status]} · ${mmss(s.t)} / ${mmss(c.durationMs)} · 순위는 평가자산 순, 동점이면 경기 중 최고 평가자산이 높은 선수가 앞서요.`;
   $('#r-chk').textContent = G.chk || '입력 기록만으로 경기를 처음부터 다시 돌려, 지금 화면과 같은 결과가 나오는지 확인해요.';
@@ -1843,6 +1864,13 @@ $('#v-player').addEventListener('change', (e) => {
   if (t.id === 'pvsel') { G.me = t.value; G.keys.player = ''; render(); }
   else if (t.id === 'ibT') G.ib.target = t.value;
   else if (t.id === 'ibC') G.ib.coin = t.value;
+});
+$('#r-tab').addEventListener('click', (e) => {
+  const tr = e.target.closest('tr[data-rid]');
+  if (!tr) return;
+  const id = tr.dataset.rid;
+  if (!G.refOpen.delete(id)) G.refOpen.add(id);
+  tr.classList.toggle('open', G.refOpen.has(id));
 });
 $('#v-referee').addEventListener('click', (e) => {
   const b = e.target.closest('button');

@@ -25,6 +25,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap}
 header{background:var(--yel);color:#141414;display:flex;align-items:center;gap:10px;padding:6px 12px;min-height:44px}
 header h1{margin:0;font:400 22px/1 var(--fd);letter-spacing:.01em;white-space:nowrap}
+header h1 a{color:inherit;text-decoration:none}
+#rk-s:empty{display:none}
 header .sp{flex:1}
 header .seg{display:flex;border:2px solid #141414;border-radius:10px;overflow:hidden}
 header .seg button{border:0;border-radius:0;min-height:30px;padding:0 10px;background:transparent;color:#141414;font-weight:700}
@@ -74,7 +76,7 @@ header .seg button[aria-pressed=true]{background:#141414;color:var(--yel)}
 </style>
 </head>
 <body>
-<header><h1>Onchain Clash</h1><span class="sp"></span><div class="seg" role="group" aria-label="Language"><button type="button" id="l-ko" aria-pressed="true">KO</button><button type="button" id="l-en" aria-pressed="false">EN</button></div></header>
+<header><h1><a id="home" href="/">Onchain Clash</a></h1><span class="sp"></span><div class="seg" role="group" aria-label="Language"><button type="button" id="l-ko" aria-pressed="true">KO</button><button type="button" id="l-en" aria-pressed="false">EN</button></div></header>
 <div class="main">
   <div class="vid" id="vid"><div class="off" id="vid-off"></div></div>
   <div id="side">
@@ -100,8 +102,8 @@ const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) 
 
 // ---- 말: 한국어가 기본, 영어는 토글. 브라우저 언어가 한국어가 아니면 영어로 시작해요
 const T = {
-  ko: { rank: '실시간 순위', cheer: '응원', cheered: '응원 중', spoil: (n) => `스포일러 방지: 순위를 ${n}초 늦게 보여줘요`, wait: (n) => `순위를 ${n}초 늦게 보여줘요. 잠깐만 기다려 주세요.`, delayed: (n) => `${n}초 늦은 순위예요`, live: '실시간 순위예요', roi: '수익률', none: '아직 경기가 없어요', noVideo: '방송을 준비하고 있어요', polls: '예측 투표', closesIn: '마감까지', closed: '마감', total: (n) => `${n}명 참여`, right: '맞혔어요!', wrong: '아쉬워요, 다음엔 맞혀 봐요', answered: '고른 답이 저장됐어요', correct: '정답', conn: '연결 중…', off: '연결이 끊겼어요. 다시 붙는 중이에요', other: '이 경기는 지금 열려 있지 않아요. 지금 경기는 /watch 에서 볼 수 있어요.', out: '탈락', mine: '내 선택', sec: '초', min: '분' },
-  en: { rank: 'Live ranking', cheer: 'Cheer', cheered: 'Cheering', spoil: (n) => `Spoiler safe: show the ranking ${n}s late`, wait: (n) => `Showing the ranking ${n}s late. Hang on a moment.`, delayed: (n) => `Ranking is ${n}s behind`, live: 'Live ranking', roi: 'Return', none: 'No match yet', noVideo: 'The stream is getting ready', polls: 'Predictions', closesIn: 'Closes in', closed: 'Closed', total: (n) => `${n} answered`, right: 'You got it!', wrong: 'Not this time. Try the next one!', answered: 'Your answer is saved', correct: 'Correct', conn: 'Connecting...', off: 'Connection lost. Reconnecting.', other: 'This match is not open right now. Watch the current match at /watch.', out: 'Out', mine: 'Your pick', sec: 's', min: 'm' }
+  ko: { rank: '실시간 순위', cheer: '응원', cheered: '응원 중', spoil: (n) => `스포일러 방지: 순위를 ${n}초 늦게 보여줘요`, wait: (n) => `순위를 ${n}초 늦게 보여줘요. 잠깐만 기다려 주세요.`, delayed: (n) => `${n}초 늦은 순위예요`, roi: '수익률', none: '아직 경기가 없어요', noVideo: '방송을 준비하고 있어요', polls: '예측 투표', closesIn: '마감까지', closed: '마감', total: (n) => `${n}명 참여`, right: '맞혔어요!', wrong: '아쉬워요, 다음엔 맞혀 봐요', answered: '고른 답이 저장됐어요', correct: '정답', conn: '연결 중…', off: '연결이 끊겼어요. 다시 붙는 중이에요', other: '이 경기는 지금 열려 있지 않아요. 지금 경기는 /watch 에서 볼 수 있어요.', out: '탈락', mine: '내 선택', sec: '초', min: '분' },
+  en: { rank: 'Live ranking', cheer: 'Cheer', cheered: 'Cheering', spoil: (n) => `Spoiler safe: show the ranking ${n}s late`, wait: (n) => `Showing the ranking ${n}s late. Hang on a moment.`, delayed: (n) => `Ranking is ${n}s behind`, roi: 'Return', none: 'No match yet', noVideo: 'The stream is getting ready', polls: 'Predictions', closesIn: 'Closes in', closed: 'Closed', total: (n) => `${n} answered`, right: 'You got it!', wrong: 'Not this time. Try the next one!', answered: 'Your answer is saved', correct: 'Correct', conn: 'Connecting...', off: 'Connection lost. Reconnecting.', other: 'This match is not open right now. Watch the current match at /watch.', out: 'Out', mine: 'Your pick', sec: 's', min: 'm' }
 };
 let lang = store.get('oc_lang');
 if (lang !== 'ko' && lang !== 'en') lang = /^ko/i.test(navigator.language || '') ? 'ko' : 'en';
@@ -111,6 +113,7 @@ const t = () => T[lang];
 let did = store.get('oc_did');
 if (!/^[A-Za-z0-9_-]{16,64}$/.test(did || '')) { const a = new Uint8Array(18); crypto.getRandomValues(a); did = btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); store.set('oc_did', did); }
 
+if ((window.CLASH_LIVE || {}).league) document.getElementById('home').href = window.CLASH_LIVE.league + '/';
 const G = { s: null, mid: null, cfg: { ytKo: '', ytEn: '', delaySec: 0 }, cheers: {}, mine: null, polls: [], skew: 0, buf: [], errs: {}, conn: false, loading: false, q: [] };
 const setHtml = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } };
 const spoilOn = () => store.get('oc_spoil') !== '0';
@@ -187,14 +190,14 @@ function renderRank() {
   if (!G.s) { $('#rk-s').textContent = ''; setHtml(rows, `<div class="note">${t().none}</div>`); $('#rk-r').textContent = ''; return; }
   if (!myMatch()) { $('#rk-s').textContent = ''; $('#rk-r').textContent = ''; setHtml(rows, `<div class="note">${t().other}</div>`); return; }
   const sh = shown();
-  $('#rk-s').textContent = sh.late ? (sh.snap ? t().delayed(sh.late) : t().wait(sh.late)) : t().live;
+  $('#rk-s').textContent = sh.late ? (sh.snap ? t().delayed(sh.late) : t().wait(sh.late)) : '';
   $('#rk-r').textContent = sh.snap ? sh.snap.rd : '';
   if (!sh.snap) { setHtml(rows, `<div class="note">${t().wait(sh.late)}</div>`); return; }
   setHtml(rows, sh.snap.rows.map((r, i) => {
     const nm = lang === 'ko' ? r.name : r.en || r.name;
     const pct = (r.roi * 100); const cls = pct > 0.005 ? 'u' : pct < -0.005 ? 'd' : '';
     const n = G.cheers[r.id] || 0, on = G.mine === r.id;
-    return `<div class="row${i < 3 && r.out == null ? ' top' : ''}${r.out != null ? ' out' : ''}"><span class="rk num">${r.rank}</span><span class="nm">${esc(nm)}${r.out != null ? `<small>${t().out}</small>` : ''}</span><span class="roi num ${cls}">${pct > 0 ? '+' : ''}${pct.toFixed(2)}%</span><button type="button" class="cheer num" data-pid="${esc(r.id)}" aria-pressed="${on}" aria-label="${esc(nm)} ${on ? t().cheered : t().cheer}">${on ? '★' : '☆'} ${n}</button></div>`;
+    return `<div class="row${i < 3 && r.out == null ? ' top' : ''}${r.out != null ? ' out' : ''}"><span class="rk num">${r.rank}</span><span class="nm">${esc(nm)}${r.out != null ? `<small>${t().out}</small>` : ''}</span><span class="roi num ${cls}">${pct > 0 ? '+' : ''}${pct.toFixed(2)}%</span><button type="button" class="cheer num" data-pid="${esc(r.id)}" aria-pressed="${on}" aria-label="${esc(nm)} ${on ? t().cheered : t().cheer}">${on ? '★' : '☆'} ${t().cheer} ${n}</button></div>`;
   }).join(''));
 }
 const left = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s >= 90 ? Math.round(s / 60) + t().min : s + t().sec; };
