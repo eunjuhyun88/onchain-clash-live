@@ -950,6 +950,9 @@ function viewerSend() {
   for (const c of clients) sseRaw(c, 'viewer', x);
 }
 setInterval(viewerSend, 3000).unref();
+// 응원은 몰려 들어온다: 0.25초에 한 번만 운영·방송 화면으로 보낸다
+let viewerTimer = null;
+function viewerSoon() { if (!viewerTimer) viewerTimer = setTimeout(() => { viewerTimer = null; viewerSend(); }, 250); }
 // 유튜브 채널로 넣은 방송: 1분마다 채널의 /live 를 읽어 지금 라이브 영상으로 바꾼다(로그인·API 키 없음). 채널이 없으면 아무것도 읽지 않는다
 let ytBusy = false;
 async function ytTick() {
@@ -1181,7 +1184,7 @@ const server = http.createServer(async (req, res) => {
       if (hit) { NET.dups++; return vj(Object.assign({}, hit.r, { dup: true }), 200, did); }
       if (M) VIEW.matchSeen(M.id);
       const r = p === '/api/viewer/cheer' ? VIEW.cheer(did, String(b.pid || ''), M ? Object.keys(M.s.players) : null) : VIEW.answer(did, String(b.poll || ''), b.opt);
-      if (r.ok && p === '/api/viewer/cheer') viewerSend();
+      if (r.ok && p === '/api/viewer/cheer') viewerSoon();
       const out = Object.assign(r, { id: did });
       if (cid) { CIDS.set(cid, { at: Date.now(), r: out }); if (CIDS.size > 5000) CIDS.delete(CIDS.keys().next().value); }
       return vj(out, 200, did);

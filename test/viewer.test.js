@@ -237,3 +237,18 @@ test('서버: 속도 제한이 넘치는 요청을 429로 막아요', { timeout:
   const j = await jpost(base, '/api/viewer/cheer', { pid: 'p1' }, { cookie: 'oc_did=' + D1 }).then((x) => x.json());
   assert.strictEqual(j.reason, 'slow'); assert.ok(j.msg.ko && j.msg.en);
 });
+
+test('3만 명: 응원·마감된 투표 읽기가 매번 전체를 세지 않는다', () => {
+  const { c, v } = mk();
+  v.matchSeen('m1');
+  const pid = v.createPoll({ qKo: '누가?', qEn: 'Who?', options: [{ ko: 'a', en: 'a' }, { ko: 'b', en: 'b' }], closeMin: 1 }).poll.id;
+  const ds = Array.from({ length: 30000 }, (_, i) => 'device-load-' + String(i).padStart(8, '0'));
+  const t0 = Date.now();
+  for (const [i, d] of ds.entries()) { v.cheer(d, PIDS[i % 3], PIDS); v.answer(d, pid, i % 2); }
+  c.t += 61000;
+  for (const d of ds) v.state(d);
+  assert.ok(Date.now() - t0 < 3000, 'took ' + (Date.now() - t0) + 'ms');
+  const s = v.state(ds[0]);
+  assert.deepStrictEqual(s.cheers, { p1: 10000, p2: 10000, p3: 10000 });
+  assert.deepStrictEqual(s.polls[0].counts, [15000, 15000]);
+});

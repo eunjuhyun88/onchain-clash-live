@@ -135,15 +135,23 @@ function createViewer(opts) {
   const devLim = makeLimiter(o.devCap || 6, o.devPerSec || 0.5, now);
   const readLim = makeLimiter(o.readCap || 30, o.readPerSec || 3, now);
 
-  const counts = () => { const c = {}; for (const pid of Object.values(S.cheers)) c[pid] = (c[pid] || 0) + 1; return c; };
+  // 수만 명이 누를 때 매번 전체를 세지 않게: 응원은 누를 때마다 더하고 빼며, 투표 집계는 답이 들어올 때만 다시 센다
+  const cheerN = {};
+  for (const pid of Object.values(S.cheers)) cheerN[pid] = (cheerN[pid] || 0) + 1;
+  const counts = () => { const c = {}; for (const [k, n] of Object.entries(cheerN)) if (n > 0) c[k] = n; return c; };
+  const pollMemo = new WeakMap();
+  const tally = (p) => {
+    let c = pollMemo.get(p);
+    if (!c) { c = p.options.map(() => 0); for (const v of Object.values(p.answers)) c[v]++; pollMemo.set(p, c); }
+    return c.slice();
+  };
   const isClosed = (p, t) => t >= p.closeAt;
   function pollPub(p, did, t) {
     const closed = isClosed(p, t);
     const mine = did && p.answers[did] != null ? p.answers[did] : null;
     const o2 = { id: p.id, q: p.q, options: p.options, closeAt: p.closeAt, closed, mine, resolved: p.correct != null, correct: p.correct };
     if (closed) {
-      const c = p.options.map(() => 0);
-      for (const v of Object.values(p.answers)) c[v]++;
+      const c = tally(p);
       o2.counts = c; o2.total = c.reduce((a, b) => a + b, 0);
     }
     if (closed && p.correct != null && mine != null) o2.right = mine === p.correct;
@@ -165,7 +173,7 @@ function createViewer(opts) {
       return JSON.stringify(liveMap()) !== before;
     },
     // 경기가 바뀌면 응원은 새로 센다(투표는 경기와 상관없이 이어진다)
-    matchSeen(mid) { const m = mid == null ? null : String(mid); if (m !== S.mid) { S.mid = m; S.cheers = {}; save(); } },
+    matchSeen(mid) { const m = mid == null ? null : String(mid); if (m !== S.mid) { S.mid = m; S.cheers = {}; for (const k in cheerN) delete cheerN[k]; save(); } },
     limit: { ip: (k) => ipLim.take(k), dev: (k) => devLim.take(k), read: (k) => readLim.take(k) },
     hit(src) { let k = cleanSrc(src); if (!(k in S.src) && Object.keys(S.src).length >= MAX_SRC) k = '(other)'; S.src[k] = (S.src[k] || 0) + 1; save(); return k; },
     srcCounts: () => Object.assign({}, S.src),
@@ -187,7 +195,8 @@ function createViewer(opts) {
       if (!DID_RE.test(String(did || ''))) return fail('device');
       if (!validPids) return fail('match');
       if (!validPids.includes(pid)) return fail('player');
-      S.cheers[did] = pid; save();
+      const was = S.cheers[did]; if (was) cheerN[was]--;
+      S.cheers[did] = pid; cheerN[pid] = (cheerN[pid] || 0) + 1; save();
       return { ok: true, mine: pid, cheers: counts() };
     },
     myCheer: (did) => S.cheers[did] || null,
@@ -215,7 +224,7 @@ function createViewer(opts) {
       if (isClosed(p, t)) return fail('closed'); // 마감 시각은 서버 시계로만 정한다
       if (!Number.isInteger(opt) || opt < 0 || opt >= p.options.length) return fail('option');
       if (p.answers[did] != null) return fail('answered');
-      p.answers[did] = opt; save();
+      p.answers[did] = opt; pollMemo.delete(p); save();
       return { ok: true, poll: pollPub(p, did, t) };
     },
     closePoll(pollId) {
@@ -246,7 +255,7 @@ function createViewer(opts) {
       return {
         ok: true, now: t, cfg: cfgOut(), live: Object.assign({}, LIVE), cheers: counts(), src: Object.assign({}, S.src),
         polls: S.polls.map((p) => {
-          const c = p.options.map(() => 0); for (const v of Object.values(p.answers)) c[v]++;
+          const c = tally(p);
           return Object.assign(pollPub(p, null, t), { counts: c, total: c.reduce((a, b) => a + b, 0) });
         })
       };
